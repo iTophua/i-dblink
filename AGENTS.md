@@ -7,7 +7,7 @@
 pnpm install                          # 安装依赖
 ~/go/bin/wails3 task dev              # 开发模式（Vite:5100 + Wails 窗口）
 ~/go/bin/wails3 task package          # 生产构建 → build/bin/iDBLink.app/
-                                      # wails3 v3.0.0 要求 Go ≥1.26，系统 Go 1.27 即可
+                                      # wails3 v3.1.0 要求 Go ≥1.26，系统 Go 1.27 即可
 ~/go/bin/wails3 generate bindings -ts -i   # 手动再生成前端绑定（构建时也会自动生成）
 pnpm package                          # 构建 + 创建 DMG（需要 create-dmg）
 
@@ -31,7 +31,7 @@ pnpm format:check                     # Prettier 检查
 pnpm exec -- tsc --noEmit             # TypeScript 类型检查
 ```
 
-**`wails3` CLI 路径：** `~/go/bin/wails3` v3.0.0 — 不在 PATH 中，使用完整路径（Taskfile 内部以裸 `wails3` 调用，跑 task 时需 `PATH="$HOME/go/bin:$PATH"`，`pnpm dev`/`pnpm build` 已内置）。
+**`wails3` CLI 路径：** `~/go/bin/wails3` v3.1.0 — 不在 PATH 中，使用完整路径（Taskfile 内部以裸 `wails3` 调用，跑 task 时需 `PATH="$HOME/go/bin:$PATH"`，`pnpm dev`/`pnpm build` 已内置）。
 
 ## Architecture
 
@@ -96,6 +96,16 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
     会触发 `react-refresh/only-export-components`（新文件要求 0 问题）
 - **`ConnectionInput` 等模型**：v3 绑定生成 interfaces（`-i`），前端直接用对象字面量传参，无模型类
 - **Wails 绑定**（`frontend/bindings/`）已 gitignore，`wails3 task build`/`dev` 时自动生成；跑 `tsc`/`pnpm test` 前若缺失需先 `~/go/bin/wails3 generate bindings -ts -i`（setupTests 已 mock 绑定模块，测试不依赖生成物）
+- **Wails 的三处版本要一起动**（2026-12 升到 v3.1.0）：`~/go/bin/wails3`（CLI）、`go.mod` 里的
+  `wails/v3`、`frontend/package.json` 的 `@wailsio/runtime`。只升 CLI 不会报错——任务运行器和绑定
+  生成已经走新版，应用里链接的还是旧库（2026-12-07 就是这样：CLI v3.1.0、库 v3.0.0，
+  `wails3 task --list` 照常）。升级：`go get github.com/wailsapp/wails/v3@<版本>` + `go mod tidy`，
+  `@wailsio/runtime` 改成同一个版本号再 `pnpm install`（两个包同一天发布、版本号一致）。发布说明
+  按周罗列、大半是别的平台和 CLI 的改动，要挑和本应用有关的，直接 diff 模块缓存里的两个版本
+  （`go mod download -json <模块>@<版本>` 取 `Dir`）比读说明准。编译和测试过了还不算完：macOS
+  后端（窗口、托盘面板、对话框、拖放、单实例）这边没有自动化测试，`wails3 task package` 换上
+  新包后要手动过一遍；`backend/mcpserver` 的 `stdio_test.go` 盯着真的 `os.Stdout`，换 Wails
+  版本后默认 tag 和 `-tags dev` 各跑一遍（Wails 自己的开发模式输出代码也随版本变）
 - **多窗口**：查询结果可弹出到独立窗口（`/#popup/<id>` hash 路由到 ResultPopup，
   经 popup-result:request/data 事件从源 SQLEditor 取快照；快照语义不联动）
 - **关窗=隐藏不退出**：红绿灯关闭只是 Hide（状态全保留），退出走托盘菜单/⌘Q；
@@ -467,7 +477,7 @@ pnpm lint → pnpm exec -- tsc --noEmit → pnpm test → go test ./...
 |------|-----|
 | Prettier | semi, singleQuote, printWidth=100, tabWidth=2（`frontend/.prettierrc.json`）|
 | EditorConfig | 2-space indent, LF, UTF-8（`.editorconfig`）|
-| Go module | `idblink`，Go 1.25.7 |
+| Go module | `idblink`，Go 1.26.0（wails v3 要求 ≥1.26） |
 
 ## Key files quick reference
 
