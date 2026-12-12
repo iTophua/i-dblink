@@ -25,7 +25,7 @@ import (
 )
 
 // AppVersion 应用版本号，正式打包时通过 -ldflags "-X idblink/backend.AppVersion=..." 注入。
-var AppVersion = "0.1.0"
+var AppVersion = "0.1.1"
 
 // defaultUpdateRepo GitHub Release 仓库（owner/repo）。
 const (
@@ -70,19 +70,21 @@ func scheduleUpdateQuit() {
 
 // updateState 挂载在 App 上的在线更新运行时状态（零值即可用）。
 type updateState struct {
-	mu                 sync.Mutex
-	cachedETag         string
-	cachedInfo         *UpdateInfo
-	cachedHistoryETag  string
-	cachedHistoryLimit int
-	cachedHistory      []ReleaseNoteItem
-	downloading        bool
-	cancel             context.CancelFunc
-	readyFile          string
-	readyAsset         string
-	readyMode          string
-	readyVerify        bool
-	readyWorkDir       string
+	mu                    sync.Mutex
+	cachedETag            string
+	cachedInfo            *UpdateInfo
+	cachedHistoryETag     string
+	cachedHistoryLimit    int
+	cachedHistory         []ReleaseNoteItem
+	downloading           bool
+	downloadingBackground bool
+	cancel                context.CancelFunc
+	downloadDone          chan struct{}
+	readyFile             string
+	readyAsset            string
+	readyMode             string
+	readyVerify           bool
+	readyWorkDir          string
 }
 
 // ReleaseNoteItem 单条 GitHub Release 版本更新记录。
@@ -487,69 +489,27 @@ func (a *App) CheckForUpdate() (UpdateInfo, error) {
 	return result, nil
 }
 
-// DownloadUpdate 下载匹配的更新包到本地临时目录并可选执行 SHA256 校验，过程中推送进度事件。
-func (a *App) DownloadUpdate(assetURL string, assetName string, checksumURL string) (DownloadUpdateResult, error) {
-	var res DownloadUpdateResult
-	if err := validateUpdateURL(assetURL); err != nil {
-		return res, err
-	}
-	if checksumURL != "" {
-		if err := validateUpdateURL(checksumURL); err != nil {
-			return res, err
-		}
-	}
-
-	safeName := sanitizeAssetName(assetName, assetURL)
-	if safeName == "" {
-		return res, errors.New("无法确定安装包文件名")
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	a.updater.mu.Lock()
-	if a.updater.downloading {
-		a.updater.mu.Unlock()
-		cancel()
-		return res, errors.New("已有更新正在下载中")
-	}
-	a.updater.downloading = true
-	a.updater.cancel = cancel
-	oldWorkDir := a.updater.readyWorkDir
-	a.updater.readyFile = ""
-	a.updater.readyAsset = ""
-	a.updater.readyMode = ""
-	a.updater.readyVerify = false
-	a.updater.readyWorkDir = ""
-	a.updater.mu.Unlock()
-
-	if oldWorkDir != "" {
-		_ = os.RemoveAll(oldWorkDir)
-	}
-
-	defer func() {
-		cancel()
-		a.updater.mu.Lock()
-		a.updater.downloading = false
-		a.updater.cancel = nil
-		a.updater.mu.Unlock()
-	}()
-
-	workDir, err := os.MkdirTemp("", "idblink-update-*")
-	if err != nil {
-		return res, fmt.Errorf("创建临时目录失败: %w", err)
-	}
+// downloadAndVerifyAsset 下载更新包到 workDir 并按需校验 SHA256，返回最终文件路径、实际 SHA256 与校验结果。
+func downloadAndVerifyAsset(
+	ctx context.Context,
+	workDir string,
+	safeName string,
+	assetURL string,
+	checksumURL string,
+	emitEvents bool,
+) (string, string, bool, error) {
 	partPath := filepath.Join(workDir, safeName+".part")
 	finalPath := filepath.Join(workDir, safeName)
 
-	cleanupDir := true
-	defer func() {
-		if cleanupDir {
-			_ = os.RemoveAll(workDir)
+	emit := func(p UpdateDownloadProgress) {
+		if emitEvents {
+			updateEmitEvent(updateDownloadEvent, p)
 		}
-	}()
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, assetURL, nil)
 	if err != nil {
-		return res, fmt.Errorf("创建下载请求失败: %w", err)
+		return "", "", false, fmt.Errorf("创建下载请求失败: %w", err)
 	}
 	req.Header.Set("User-Agent", "iDBLink/"+AppVersion)
 
@@ -559,28 +519,28 @@ func (a *App) DownloadUpdate(assetURL string, assetName string, checksumURL stri
 	resp, err := client.Do(req)
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
-			updateEmitEvent(updateDownloadEvent, UpdateDownloadProgress{Phase: "cancelled"})
-			return res, context.Canceled
+			emit(UpdateDownloadProgress{Phase: "cancelled"})
+			return "", "", false, context.Canceled
 		}
-		updateEmitEvent(updateDownloadEvent, UpdateDownloadProgress{Phase: "error", Error: err.Error()})
-		return res, fmt.Errorf("下载更新失败: %w", err)
+		emit(UpdateDownloadProgress{Phase: "error", Error: err.Error()})
+		return "", "", false, fmt.Errorf("下载更新失败: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		errMsg := fmt.Sprintf("下载服务器返回状态码: %d", resp.StatusCode)
-		updateEmitEvent(updateDownloadEvent, UpdateDownloadProgress{Phase: "error", Error: errMsg})
-		return res, errors.New(errMsg)
+		emit(UpdateDownloadProgress{Phase: "error", Error: errMsg})
+		return "", "", false, errors.New(errMsg)
 	}
 	if resp.ContentLength > maxUpdateAssetBytes {
 		errMsg := "更新包体积超过安全限制"
-		updateEmitEvent(updateDownloadEvent, UpdateDownloadProgress{Phase: "error", Error: errMsg})
-		return res, errors.New(errMsg)
+		emit(UpdateDownloadProgress{Phase: "error", Error: errMsg})
+		return "", "", false, errors.New(errMsg)
 	}
 
 	out, err := os.OpenFile(partPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
-		return res, fmt.Errorf("创建临时文件失败: %w", err)
+		return "", "", false, fmt.Errorf("创建临时文件失败: %w", err)
 	}
 
 	hasher := sha256.New()
@@ -591,6 +551,9 @@ func (a *App) DownloadUpdate(assetURL string, assetName string, checksumURL stri
 	lastEmit := time.Time{}
 
 	emitProgress := func(force bool) {
+		if !emitEvents {
+			return
+		}
 		now := time.Now()
 		if !force && now.Sub(lastEmit) < updateProgressIntervalMs*time.Millisecond {
 			return
@@ -625,13 +588,13 @@ func (a *App) DownloadUpdate(assetURL string, assetName string, checksumURL stri
 			if downloaded > maxUpdateAssetBytes {
 				_ = out.Close()
 				errMsg := "更新包体积超过安全限制"
-				updateEmitEvent(updateDownloadEvent, UpdateDownloadProgress{Phase: "error", Error: errMsg})
-				return res, errors.New(errMsg)
+				emit(UpdateDownloadProgress{Phase: "error", Error: errMsg})
+				return "", "", false, errors.New(errMsg)
 			}
 			if _, writeErr := out.Write(buf[:n]); writeErr != nil {
 				_ = out.Close()
-				updateEmitEvent(updateDownloadEvent, UpdateDownloadProgress{Phase: "error", Error: writeErr.Error()})
-				return res, fmt.Errorf("写入更新包失败: %w", writeErr)
+				emit(UpdateDownloadProgress{Phase: "error", Error: writeErr.Error()})
+				return "", "", false, fmt.Errorf("写入更新包失败: %w", writeErr)
 			}
 			_, _ = hasher.Write(buf[:n])
 			emitProgress(false)
@@ -642,21 +605,21 @@ func (a *App) DownloadUpdate(assetURL string, assetName string, checksumURL stri
 		if readErr != nil {
 			_ = out.Close()
 			if errors.Is(readErr, context.Canceled) || ctx.Err() != nil {
-				updateEmitEvent(updateDownloadEvent, UpdateDownloadProgress{Phase: "cancelled"})
-				return res, context.Canceled
+				emit(UpdateDownloadProgress{Phase: "cancelled"})
+				return "", "", false, context.Canceled
 			}
-			updateEmitEvent(updateDownloadEvent, UpdateDownloadProgress{Phase: "error", Error: readErr.Error()})
-			return res, fmt.Errorf("读取更新包失败: %w", readErr)
+			emit(UpdateDownloadProgress{Phase: "error", Error: readErr.Error()})
+			return "", "", false, fmt.Errorf("读取更新包失败: %w", readErr)
 		}
 	}
 	if err := out.Close(); err != nil {
-		return res, fmt.Errorf("关闭临时文件失败: %w", err)
+		return "", "", false, fmt.Errorf("关闭临时文件失败: %w", err)
 	}
 
 	actualSHA := hex.EncodeToString(hasher.Sum(nil))
 	verified := false
 	if checksumURL != "" {
-		updateEmitEvent(updateDownloadEvent, UpdateDownloadProgress{
+		emit(UpdateDownloadProgress{
 			Phase:      "verifying",
 			Downloaded: downloaded,
 			Total:      downloaded,
@@ -665,24 +628,117 @@ func (a *App) DownloadUpdate(assetURL string, assetName string, checksumURL stri
 		expectedSHA, found, err := fetchExpectedSHA256(ctx, checksumURL, safeName)
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
-				updateEmitEvent(updateDownloadEvent, UpdateDownloadProgress{Phase: "cancelled"})
-				return res, context.Canceled
+				emit(UpdateDownloadProgress{Phase: "cancelled"})
+				return "", "", false, context.Canceled
 			}
-			updateEmitEvent(updateDownloadEvent, UpdateDownloadProgress{Phase: "error", Error: err.Error()})
-			return res, fmt.Errorf("获取校验文件失败: %w", err)
+			emit(UpdateDownloadProgress{Phase: "error", Error: err.Error()})
+			return "", "", false, fmt.Errorf("获取校验文件失败: %w", err)
 		}
 		if found {
 			if !strings.EqualFold(actualSHA, expectedSHA) {
 				errMsg := fmt.Sprintf("安装包 SHA256 校验失败（期望 %s，实际 %s）", expectedSHA[:12], actualSHA[:12])
-				updateEmitEvent(updateDownloadEvent, UpdateDownloadProgress{Phase: "error", Error: errMsg})
-				return res, errors.New(errMsg)
+				emit(UpdateDownloadProgress{Phase: "error", Error: errMsg})
+				return "", "", false, errors.New(errMsg)
 			}
 			verified = true
 		}
 	}
 
 	if err := os.Rename(partPath, finalPath); err != nil {
-		return res, fmt.Errorf("准备安装包失败: %w", err)
+		return "", "", false, fmt.Errorf("准备安装包失败: %w", err)
+	}
+	return finalPath, actualSHA, verified, nil
+}
+
+// DownloadUpdate 下载匹配的更新包到本地临时目录并可选执行 SHA256 校验，过程中推送进度事件。
+func (a *App) DownloadUpdate(assetURL string, assetName string, checksumURL string) (DownloadUpdateResult, error) {
+	var res DownloadUpdateResult
+	if err := validateUpdateURL(assetURL); err != nil {
+		return res, err
+	}
+	if checksumURL != "" {
+		if err := validateUpdateURL(checksumURL); err != nil {
+			return res, err
+		}
+	}
+
+	safeName := sanitizeAssetName(assetName, assetURL)
+	if safeName == "" {
+		return res, errors.New("无法确定安装包文件名")
+	}
+
+	// 若后台静默下载正在进行，用户主动点击下载时优先让位给前台下载
+	a.updater.mu.Lock()
+	if a.updater.downloading && a.updater.downloadingBackground {
+		bgCancel := a.updater.cancel
+		bgDone := a.updater.downloadDone
+		a.updater.mu.Unlock()
+		if bgCancel != nil {
+			bgCancel()
+		}
+		if bgDone != nil {
+			select {
+			case <-bgDone:
+			case <-time.After(3 * time.Second):
+			}
+		}
+		a.updater.mu.Lock()
+	}
+
+	if a.updater.downloading {
+		a.updater.mu.Unlock()
+		return res, errors.New("已有更新正在下载中")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	doneCh := make(chan struct{})
+	a.updater.downloading = true
+	a.updater.downloadingBackground = false
+	a.updater.cancel = cancel
+	a.updater.downloadDone = doneCh
+	oldWorkDir := a.updater.readyWorkDir
+	a.updater.readyFile = ""
+	a.updater.readyAsset = ""
+	a.updater.readyMode = ""
+	a.updater.readyVerify = false
+	a.updater.readyWorkDir = ""
+	a.updater.mu.Unlock()
+
+	if oldWorkDir != "" {
+		_ = os.RemoveAll(oldWorkDir)
+	}
+
+	defer func() {
+		cancel()
+		a.updater.mu.Lock()
+		a.updater.downloading = false
+		a.updater.downloadingBackground = false
+		a.updater.cancel = nil
+		a.updater.downloadDone = nil
+		a.updater.mu.Unlock()
+		close(doneCh)
+	}()
+
+	workDir, err := os.MkdirTemp("", "idblink-update-*")
+	if err != nil {
+		return res, fmt.Errorf("创建临时目录失败: %w", err)
+	}
+
+	cleanupDir := true
+	defer func() {
+		if cleanupDir {
+			_ = os.RemoveAll(workDir)
+		}
+	}()
+
+	finalPath, _, verified, err := downloadAndVerifyAsset(ctx, workDir, safeName, assetURL, checksumURL, true)
+	if err != nil {
+		return res, err
+	}
+
+	var downloaded int64
+	if fi, statErr := os.Stat(finalPath); statErr == nil {
+		downloaded = fi.Size()
 	}
 
 	mode, canAuto := detectInstallCapability(safeName)
@@ -714,10 +770,13 @@ func (a *App) DownloadUpdate(assetURL string, assetName string, checksumURL stri
 	}, nil
 }
 
-// CancelUpdateDownload 取消正在进行的更新包下载。
+// CancelUpdateDownload 取消正在进行的前台更新包下载（不打断后台静默暂存）。
 func (a *App) CancelUpdateDownload() {
 	a.updater.mu.Lock()
-	cancel := a.updater.cancel
+	var cancel context.CancelFunc
+	if !a.updater.downloadingBackground {
+		cancel = a.updater.cancel
+	}
 	a.updater.mu.Unlock()
 	if cancel != nil {
 		cancel()
@@ -760,8 +819,8 @@ func (a *App) GetReleaseHistory(limit int) ([]ReleaseNoteItem, error) {
 	if limit <= 0 {
 		limit = 10
 	}
-	if limit > 20 {
-		limit = 20
+	if limit > 50 {
+		limit = 50
 	}
 
 	endpoint := fmt.Sprintf("%s/repos/%s/releases?per_page=%d",

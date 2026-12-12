@@ -5,6 +5,9 @@ import {
   mockCheckForUpdate,
   mockDownloadUpdate,
   mockInstallUpdate,
+  mockStageUpdate,
+  mockGetPendingUpdate,
+  mockInstallPendingUpdate,
   mockGetAppVersion,
   mockCancelUpdateDownload,
 } from '../setupTests';
@@ -12,7 +15,7 @@ import '../../i18n';
 import { UpdateDialog } from '../../components/UpdateDialog';
 import { StatusBar } from '../../components/StatusBar';
 import { useAppUpdater } from '../../hooks/useAppUpdater';
-import type { UpdateInfo } from '../../api';
+import type { PendingUpdateInfo, UpdateInfo } from '../../api';
 
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
@@ -99,8 +102,8 @@ describe('UpdateDialog', () => {
     expect(screen.getByText('支持应用内下载与自动重启')).toBeInTheDocument();
     expect(onChecked).toHaveBeenCalledWith(SAMPLE_UPDATE);
 
-    // 点击「立即下载更新」
-    fireEvent.click(screen.getByRole('button', { name: /立即下载更新|Download Update/ }));
+    // 点击「下载并更新」
+    fireEvent.click(screen.getByRole('button', { name: /下载并更新|Download & Update/ }));
     expect(mockDownloadUpdate).toHaveBeenCalledWith(
       SAMPLE_UPDATE.asset_url,
       SAMPLE_UPDATE.asset_name,
@@ -121,7 +124,7 @@ describe('UpdateDialog', () => {
     });
     expect(screen.getByText(/50%/)).toBeInTheDocument();
 
-    // 完成下载与 SHA256 校验
+    // 完成下载与 SHA256 校验后自动直接触发安装重启（无需再次点击）
     await act(async () => {
       resolveDownload({
         file_path: '/tmp/idblink-update/iDBLink-macos.zip',
@@ -133,14 +136,34 @@ describe('UpdateDialog', () => {
     });
 
     await waitFor(() => {
+      expect(mockInstallUpdate).toHaveBeenCalledWith('/tmp/idblink-update/iDBLink-macos.zip');
       expect(screen.getByText(/SHA256 已校验|SHA256 Verified/)).toBeInTheDocument();
+      expect(screen.getByText('正在替换应用并重启到新版本...')).toBeInTheDocument();
+    });
+  });
+
+  it('已后台暂存更新时直接展示立即重启更新按钮', async () => {
+    const pending: PendingUpdateInfo = {
+      version: 'v0.2.0',
+      asset_name: 'iDBLink-macos-arm64.zip',
+      file_path: '/tmp/pending-update/iDBLink-macos-arm64.zip',
+      verified: true,
+      can_auto_install: true,
+      install_mode: 'replace_restart',
+      ready_at: '2026-12-12T12:00:00Z',
+    };
+    mockInstallPendingUpdate.mockResolvedValueOnce({
+      action: 'restarting',
+      message: '正在替换应用并重启到新版本...',
     });
 
-    // 点击「立即安装并重启」
-    fireEvent.click(screen.getByRole('button', { name: /立即安装并重启|Install & Restart/ }));
+    render(
+      <UpdateDialog open onClose={vi.fn()} initialInfo={SAMPLE_UPDATE} pendingUpdate={pending} />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /立即重启更新|Restart to Update/ }));
     await waitFor(() => {
-      expect(mockInstallUpdate).toHaveBeenCalledWith('/tmp/idblink-update/iDBLink-macos.zip');
-      expect(screen.getByText('正在替换应用并重启到新版本...')).toBeInTheDocument();
+      expect(mockInstallPendingUpdate).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -186,7 +209,7 @@ describe('UpdateDialog', () => {
     mockDownloadUpdate.mockImplementationOnce(() => new Promise(() => {}));
 
     render(<UpdateDialog open onClose={vi.fn()} initialInfo={SAMPLE_UPDATE} />);
-    fireEvent.click(screen.getByRole('button', { name: /立即下载更新|Download Update/ }));
+    fireEvent.click(screen.getByRole('button', { name: /下载并更新|Download & Update/ }));
     fireEvent.click(screen.getByRole('button', { name: /取消下载|Cancel Download/ }));
 
     expect(mockCancelUpdateDownload).toHaveBeenCalledTimes(1);
@@ -246,9 +269,19 @@ describe('useAppUpdater', () => {
     cleanup();
   });
 
-  it('启动后读取版本并延迟静默检查更新，跳过该版本后隐藏提示', async () => {
+  it('启动后读取版本并延迟静默检查更新，自动后台下载暂存，跳过该版本后隐藏提示', async () => {
     mockGetAppVersion.mockResolvedValueOnce('0.1.0');
+    mockGetPendingUpdate.mockResolvedValueOnce(null);
     mockCheckForUpdate.mockResolvedValueOnce(SAMPLE_UPDATE);
+    mockStageUpdate.mockResolvedValueOnce({
+      version: 'v0.2.0',
+      asset_name: 'iDBLink-macos.zip',
+      file_path: '/tmp/pending-update/iDBLink-macos.zip',
+      verified: true,
+      can_auto_install: true,
+      install_mode: 'replace_restart',
+      ready_at: '2026-12-12T12:00:00Z',
+    });
 
     const { result } = renderHook(() => useAppUpdater());
 
@@ -258,15 +291,23 @@ describe('useAppUpdater', () => {
     expect(result.current.appVersion).toBe('0.1.0');
     expect(mockCheckForUpdate).not.toHaveBeenCalled();
 
-    // 推进 4 秒触发静默检查
+    // 推进 4 秒触发静默检查与自动后台下载暂存
     await act(async () => {
       vi.advanceTimersByTime(4000);
+      await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
     });
 
     expect(mockCheckForUpdate).toHaveBeenCalledTimes(1);
+    expect(mockStageUpdate).toHaveBeenCalledWith(
+      'v0.2.0',
+      SAMPLE_UPDATE.asset_url,
+      SAMPLE_UPDATE.asset_name,
+      SAMPLE_UPDATE.checksum_url
+    );
     expect(result.current.availableUpdate?.latest_version).toBe('v0.2.0');
+    expect(result.current.pendingUpdate?.version).toBe('v0.2.0');
 
     // 跳过 v0.2.0 后状态栏提醒隐藏
     act(() => {

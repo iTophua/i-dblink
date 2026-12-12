@@ -97,6 +97,11 @@ func runGUI() {
 	// 诊断日志要抢在 Wails 创建之前接管：框架内部的告警/错误也一并落盘
 	appLogger := backend.InitAppLogging(app.DataDir())
 
+	// 若上次后台已静默下载并校验好新版本，在创建 GUI 窗口前直接触发替换并重启到新版本
+	if backend.TryApplyPendingUpdate(app.DataDir()) {
+		return
+	}
+
 	// 双击 .sql 冷启动：记录待打开文件，前端启动后经 TakePendingOpenFile 拉取
 	if p := sqlFileFromArgs(os.Args); p != "" {
 		backend.SetPendingOpenFile(p)

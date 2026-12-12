@@ -240,16 +240,65 @@ jobs:
     needs: [build-macos, build-windows, build-linux]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
 
-      - name: Prepare release assets & SHA256 checksums
+      - name: Prepare release assets, notes & SHA256 checksums
         run: |
           mkdir -p release
           find artifacts -type f \( -name "*.dmg" -o -name "*.zip" -o -name "*.exe" -o -name "*.deb" -o -name "*.rpm" -o -name "*.AppImage" -o -name "*.tar.gz" \) -exec cp {} release/ \;
           (cd release && sha256sum * > checksums.txt)
+
+          TAG="${GITHUB_REF_NAME}"
+          VER="${TAG#v}"
+          NOTES_FILE="release/RELEASE_NOTES.md"
+
+          # 优先从 CHANGELOG.md 提取当前版本章节
+          if [ -f CHANGELOG.md ]; then
+            awk -v tag="$TAG" -v ver="$VER" '
+              BEGIN { in_sec = 0 }
+              /^## / {
+                if (in_sec) { exit }
+                if ($0 ~ "^## (\\[?" tag "\\]?|\\[?" ver "\\]?)([[:space:]]|$|-)") {
+                  in_sec = 1
+                  next
+                }
+              }
+              in_sec { print }
+            ' CHANGELOG.md | sed '/./,$!d' > "$NOTES_FILE"
+          fi
+
+          # 若 CHANGELOG.md 尚未编写该版本，则按 git log 自动归类生成变更摘要
+          if [ ! -s "$NOTES_FILE" ]; then
+            PREV_TAG=$(git tag --sort=-v:refname | grep -Fxv "$TAG" | head -n 1 || true)
+            if [ -n "$PREV_TAG" ]; then
+              RANGE="${PREV_TAG}..HEAD"
+              COMPARE_LINK="https://github.com/${GITHUB_REPOSITORY}/compare/${PREV_TAG}...${TAG}"
+            else
+              RANGE="HEAD~30..HEAD"
+              if ! git rev-parse --verify HEAD~30 >/dev/null 2>&1; then
+                RANGE="HEAD"
+              fi
+              COMPARE_LINK="https://github.com/${GITHUB_REPOSITORY}/commits/${TAG}"
+            fi
+            {
+              echo "### 更新内容"
+              echo ""
+              git log "$RANGE" --no-merges --pretty=format:"- %s (%h)"
+              echo ""
+              echo ""
+              echo "**完整提交记录**：${COMPARE_LINK}"
+            } > "$NOTES_FILE"
+          fi
+
+          echo "=== Release notes ==="
+          cat "$NOTES_FILE"
           echo "=== Release assets ==="
           ls -la release/
           echo "=== Checksums ==="
@@ -258,7 +307,45 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          body_path: release/RELEASE_NOTES.md
           draft: false
           prerelease: false
-          files: release/*
+          files: |
+            release/*.dmg
+            release/*.zip
+            release/*.exe
+            release/*.deb
+            release/*.rpm
+            release/*.AppImage
+            release/*.tar.gz
+            release/checksums.txt
+
+      - name: Update Homebrew Tap Cask
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "${HOMEBREW_TAP_TOKEN:-}" ]; then
+            echo "Skipping Homebrew Tap sync (HOMEBREW_TAP_TOKEN secret not configured)"
+            exit 0
+          fi
+
+          VER="${GITHUB_REF_NAME#v}"
+          DMG_SHA=$(awk '$2 == "iDBLink-macos-arm64.dmg" {print $1}' release/checksums.txt)
+          if [ "${#DMG_SHA}" -ne 64 ]; then
+            echo "Warning: iDBLink-macos-arm64.dmg SHA256 not found, skipping Homebrew Tap sync"
+            exit 0
+          fi
+
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/iTophua/homebrew-tap.git" /tmp/homebrew-tap
+          cd /tmp/homebrew-tap
+          sed -i "s/^  version \".*\"/  version \"${VER}\"/" Casks/idblink.rb
+          sed -i "s/^  sha256 \".*\"/  sha256 \"${DMG_SHA}\"/" Casks/idblink.rb
+          if git diff --quiet Casks/idblink.rb; then
+            echo "Homebrew Cask already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/idblink.rb
+          git commit -m "chore(cask): bump idblink to v${VER}"
+          git push origin main

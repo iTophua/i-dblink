@@ -399,9 +399,16 @@ func TestMacBundleResolutionAndScript(t *testing.T) {
 		t.Fatalf("resolveWritableMacAppBundle = (%q, %v)", bundle, ok)
 	}
 
-	// 开发模式裸二进制或 AppTranslocation 路径不允许原地覆盖
+	// 开发模式裸二进制、.dev.app 或 AppTranslocation 路径不允许原地覆盖
 	if _, ok := resolveWritableMacAppBundle("/tmp/idblink"); ok {
 		t.Fatalf("bare binary should not be treated as writable .app")
+	}
+	devExe := filepath.Join(tmp, "iDBLink.dev.app", "Contents", "MacOS", "iDBLink")
+	if err := os.MkdirAll(filepath.Dir(devExe), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := resolveWritableMacAppBundle(devExe); ok {
+		t.Fatalf(".dev.app bundle should not be treated as writable production .app")
 	}
 	if _, ok := resolveWritableMacAppBundle("/private/var/folders/x/AppTranslocation/ABC/d/iDBLink.app/Contents/MacOS/iDBLink"); ok {
 		t.Fatalf("AppTranslocation path should not be writable .app")
@@ -870,5 +877,248 @@ func TestGetReleaseHistory_RetryOnTransientEOF(t *testing.T) {
 	}
 	if attempts.Load() != 2 || len(items) != 1 || items[0].TagName != "v0.1.0" {
 		t.Fatalf("unexpected history retry result: attempts=%d items=%+v", attempts.Load(), items)
+	}
+}
+
+func TestStageUpdate_GetPending_And_TryApplyOnStartup(t *testing.T) {
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
+
+	payload := []byte("staged-release-zip-payload-v0.2.0-content")
+	digest := sha256.Sum256(payload)
+	validHash := hex.EncodeToString(digest[:])
+	checksumBody := validHash + "  iDBLink-macos-arm64.zip\n"
+
+	var dlHits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/iDBLink-macos-arm64.zip":
+			dlHits.Add(1)
+			_, _ = w.Write(payload)
+		case "/checksums.txt":
+			_, _ = w.Write([]byte(checksumBody))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	withUpdateTestHooks(t, srv)
+	AppVersion = "0.1.0"
+
+	// 模拟可写的 macOS .app 安装环境
+	fakeAppBin := filepath.Join(t.TempDir(), "iDBLink.app", "Contents", "MacOS", "iDBLink")
+	if err := os.MkdirAll(filepath.Dir(fakeAppBin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fakeAppBin, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prevExe := updateExecutablePath
+	updateExecutablePath = func() (string, error) { return fakeAppBin, nil }
+	t.Cleanup(func() { updateExecutablePath = prevExe })
+
+	var stagedEvents []PendingUpdateInfo
+	var progressEvents int
+	updateEmitEvent = func(name string, data any) {
+		if name == updateStagedEvent {
+			if info, ok := data.(PendingUpdateInfo); ok {
+				stagedEvents = append(stagedEvents, info)
+			}
+		}
+		if name == updateDownloadEvent {
+			progressEvents++
+		}
+	}
+
+	app := NewApp()
+	staged, err := app.StageUpdate("v0.2.0", srv.URL+"/iDBLink-macos-arm64.zip", "iDBLink-macos-arm64.zip", srv.URL+"/checksums.txt")
+	if err != nil {
+		t.Fatalf("StageUpdate err: %v", err)
+	}
+	if !staged.Verified || staged.Version != "v0.2.0" || staged.AssetName != "iDBLink-macos-arm64.zip" {
+		t.Fatalf("unexpected staged info: %+v", staged)
+	}
+	if progressEvents != 0 || len(stagedEvents) != 1 {
+		t.Fatalf("expected silent staging (progress=0, staged=1), got progress=%d staged=%d", progressEvents, len(stagedEvents))
+	}
+
+	// 同版本重复 StageUpdate 直接复用本地暂存，不重新下载
+	stagedAgain, err := app.StageUpdate("v0.2.0", srv.URL+"/iDBLink-macos-arm64.zip", "iDBLink-macos-arm64.zip", srv.URL+"/checksums.txt")
+	if err != nil || stagedAgain.FilePath != staged.FilePath || dlHits.Load() != 1 {
+		t.Fatalf("expected idempotent StageUpdate reuse: hits=%d err=%v", dlHits.Load(), err)
+	}
+
+	// GetPendingUpdate 返回当前已暂存更新
+	pending, err := app.GetPendingUpdate()
+	if err != nil || pending == nil || pending.Version != "v0.2.0" {
+		t.Fatalf("GetPendingUpdate = (%+v, %v)", pending, err)
+	}
+
+	// 下次启动时 TryApplyPendingUpdate 校验通过并调用安装函数（仅在可自动安装平台生效）
+	prevApply := updateApplyPendingFunc
+	var appliedFile string
+	updateApplyPendingFunc = func(filePath string, workDir string) (InstallUpdateResult, bool, error) {
+		appliedFile = filePath
+		return InstallUpdateResult{Action: "restarting"}, true, nil
+	}
+	t.Cleanup(func() { updateApplyPendingFunc = prevApply })
+
+	if runtime.GOOS == "darwin" {
+		if applied := TryApplyPendingUpdate(app.DataDir()); !applied {
+			t.Fatalf("expected TryApplyPendingUpdate to return true on darwin")
+		}
+		if appliedFile != staged.FilePath {
+			t.Fatalf("appliedFile = %q, want %q", appliedFile, staged.FilePath)
+		}
+	}
+
+	// 升级成功后 AppVersion == 0.2.0，再次检查应自动清理暂存目录
+	AppVersion = "0.2.0"
+	afterUpgrade, err := app.GetPendingUpdate()
+	if err != nil || afterUpgrade != nil {
+		t.Fatalf("expected nil pending update after upgrade, got (%+v, %v)", afterUpgrade, err)
+	}
+	if _, statErr := os.Stat(pendingUpdateDir(app.DataDir())); !os.IsNotExist(statErr) {
+		t.Fatalf("expected pending-update dir removed after version caught up")
+	}
+}
+
+func TestTryApplyPendingUpdate_GuardsTamperPathAndLoop(t *testing.T) {
+	dataDir := t.TempDir()
+	pDir := pendingUpdateDir(dataDir)
+	if err := os.MkdirAll(pDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	prevVer := AppVersion
+	AppVersion = "0.1.0"
+	t.Cleanup(func() { AppVersion = prevVer })
+
+	// 1. 文件内容被篡改（SHA256 不匹配）必须拒绝并清理
+	pkgPath := filepath.Join(pDir, "iDBLink-macos-arm64.zip")
+	if err := os.WriteFile(pkgPath, []byte("tampered-bytes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePendingManifest(dataDir, pendingUpdateManifest{
+		Version:   "v0.2.0",
+		AssetName: "iDBLink-macos-arm64.zip",
+		FilePath:  pkgPath,
+		SHA256:    strings.Repeat("a", 64),
+		Verified:  true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if TryApplyPendingUpdate(dataDir) {
+		t.Fatalf("tampered pending update must not apply")
+	}
+	if _, err := os.Stat(pDir); !os.IsNotExist(err) {
+		t.Fatalf("tampered pending-update dir should be cleaned up")
+	}
+
+	// 2. 路径穿越指向目录外文件必须拒绝
+	if err := os.MkdirAll(pDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	outsideFile := filepath.Join(dataDir, "outside.zip")
+	if err := os.WriteFile(outsideFile, []byte("outside"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outsideHash, _ := computeFileSHA256(outsideFile)
+	if err := writePendingManifest(dataDir, pendingUpdateManifest{
+		Version:   "v0.2.0",
+		AssetName: "iDBLink-macos-arm64.zip",
+		FilePath:  outsideFile,
+		SHA256:    outsideHash,
+		Verified:  true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if TryApplyPendingUpdate(dataDir) {
+		t.Fatalf("path-traversal pending update must not apply")
+	}
+
+	// 3. 超过最大重试次数必须放弃并清理，避免启动死循环
+	if err := os.MkdirAll(pDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pkgPath, []byte("valid-pkg"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	validHash, _ := computeFileSHA256(pkgPath)
+	if err := writePendingManifest(dataDir, pendingUpdateManifest{
+		Version:   "v0.2.0",
+		AssetName: "iDBLink-macos-arm64.zip",
+		FilePath:  pkgPath,
+		SHA256:    validHash,
+		Verified:  true,
+		Attempts:  maxPendingApplyAttempts,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if TryApplyPendingUpdate(dataDir) {
+		t.Fatalf("max-attempts pending update must not apply")
+	}
+	if _, err := os.Stat(pDir); !os.IsNotExist(err) {
+		t.Fatalf("max-attempts pending-update dir should be cleaned up")
+	}
+}
+
+func TestForegroundDownloadPreemptsBackgroundStage(t *testing.T) {
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	t.Setenv("USERPROFILE", homeDir)
+
+	bgStarted := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/slow-bg.zip" {
+			w.WriteHeader(http.StatusOK)
+			if f, ok := w.(http.Flusher); ok {
+				_, _ = w.Write([]byte("part"))
+				f.Flush()
+			}
+			select {
+			case bgStarted <- struct{}{}:
+			default:
+			}
+			<-r.Context().Done()
+			return
+		}
+		_, _ = w.Write([]byte("fg-zip-content"))
+	}))
+	defer srv.Close()
+
+	withUpdateTestHooks(t, srv)
+	updateEmitEvent = func(string, any) {}
+	AppVersion = "0.1.0"
+
+	app := NewApp()
+	bgErrCh := make(chan error, 1)
+	go func() {
+		_, err := app.StageUpdate("v0.2.0", srv.URL+"/slow-bg.zip", "slow-bg.zip", "")
+		bgErrCh <- err
+	}()
+
+	select {
+	case <-bgStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatalf("background staging did not start in time")
+	}
+
+	// 用户主动点击前台下载，必须抢占取消后台下载并顺利完成
+	res, err := app.DownloadUpdate(srv.URL+"/fg.zip", "fg.zip", "")
+	if err != nil {
+		t.Fatalf("foreground DownloadUpdate should preempt background stage, got err: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(res.FilePath)) })
+
+	select {
+	case bgErr := <-bgErrCh:
+		if bgErr == nil {
+			t.Fatalf("expected background stage to be canceled")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatalf("background stage did not terminate after preemption")
 	}
 }

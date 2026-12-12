@@ -43,6 +43,7 @@ import {
   GetFunctions,
   GetGroups,
   GetIndexes,
+  GetPendingUpdate,
   GetProcedureBody,
   GetProcedures,
   GetReleaseHistory,
@@ -60,6 +61,7 @@ import {
   GetUserPrivileges,
   GetUsers,
   GrantPrivilege,
+  InstallPendingUpdate,
   InstallUpdate,
   MaintainTable,
   QuitApp,
@@ -70,6 +72,7 @@ import {
   SaveConnection,
   SaveGroup,
   SaveSnippet,
+  StageUpdate,
   StreamExportTable,
   ReadSqlFile,
   SetCloseGuardState,
@@ -170,6 +173,16 @@ export interface DownloadUpdateResult {
 export interface InstallUpdateResult {
   action: 'restarting' | 'launching_installer' | 'opened_installer' | 'revealed' | string;
   message?: string;
+}
+
+export interface PendingUpdateInfo {
+  version: string;
+  asset_name: string;
+  file_path: string;
+  verified: boolean;
+  can_auto_install: boolean;
+  install_mode: 'replace_restart' | 'run_installer' | 'manual' | string;
+  ready_at: string;
 }
 
 export interface ReleaseNoteItem {
@@ -1234,6 +1247,26 @@ export const api = {
 
   async installUpdate(filePath: string): Promise<InstallUpdateResult> {
     const result = await InstallUpdate(filePath);
+    return result as unknown as InstallUpdateResult;
+  },
+
+  async stageUpdate(
+    version: string,
+    assetURL: string,
+    assetName: string,
+    checksumURL = ''
+  ): Promise<PendingUpdateInfo> {
+    const result = await StageUpdate(version, assetURL, assetName, checksumURL);
+    return result as unknown as PendingUpdateInfo;
+  },
+
+  async getPendingUpdate(): Promise<PendingUpdateInfo | null> {
+    const result = await GetPendingUpdate();
+    return (result ?? null) as unknown as PendingUpdateInfo | null;
+  },
+
+  async installPendingUpdate(): Promise<InstallUpdateResult> {
+    const result = await InstallPendingUpdate();
     return result as unknown as InstallUpdateResult;
   },
 

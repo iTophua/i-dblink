@@ -1,8 +1,8 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Button, Progress, Skeleton, Space, Switch, Tag, Typography } from 'antd';
 import {
+  ArrowUpOutlined,
   CheckCircleOutlined,
-  DatabaseOutlined,
   DownloadOutlined,
   DownOutlined,
   ExclamationCircleOutlined,
@@ -18,6 +18,7 @@ import {
   EventsOn,
   type DownloadUpdateResult,
   type InstallUpdateResult,
+  type PendingUpdateInfo,
   type ReleaseNoteItem,
   type UpdateDownloadProgress,
   type UpdateInfo,
@@ -25,12 +26,20 @@ import {
 import { useSettingsStore } from '../stores/settingsStore';
 import { MarkdownRenderer } from './AIChatPanel/MarkdownRenderer';
 import { getErrorMessage } from '../utils/getErrorMessage';
+import {
+  compareSemver,
+  hasMeaningfulReleaseBody,
+  selectVisibleReleases,
+} from '../utils/versionCompare';
+import appIconUrl from '../assets/appicon.png';
 
 const { Text } = Typography;
 
 const GITHUB_REPO_URL = 'https://github.com/iTophua/i-dblink';
 const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`;
 const GITHUB_ISSUES_URL = `${GITHUB_REPO_URL}/issues`;
+const INITIAL_HISTORY_LIMIT = 10;
+const MAX_HISTORY_LIMIT = 50;
 
 type UpdateStage =
   | 'idle'
@@ -64,6 +73,8 @@ export interface SettingsAboutPanelProps {
   active: boolean;
   appVersion?: string;
   availableUpdate?: UpdateInfo | null;
+  lastCheckedInfo?: UpdateInfo | null;
+  pendingUpdate?: PendingUpdateInfo | null;
   onUpdateChecked?: (info: UpdateInfo) => void;
 }
 
@@ -71,15 +82,20 @@ export function SettingsAboutPanel({
   active,
   appVersion,
   availableUpdate,
+  lastCheckedInfo,
+  pendingUpdate,
   onUpdateChecked,
 }: SettingsAboutPanelProps) {
   const { t } = useTranslation();
   const autoCheckUpdates = useSettingsStore((s) => s.settings.autoCheckUpdates ?? true);
+  const autoDownloadUpdates = useSettingsStore((s) => s.settings.autoDownloadUpdates ?? true);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
 
   const [resolvedVersion, setResolvedVersion] = useState(appVersion || '');
   const [stage, setStage] = useState<UpdateStage>('idle');
-  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(availableUpdate ?? null);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(
+    lastCheckedInfo ?? availableUpdate ?? null
+  );
   const [updateError, setUpdateError] = useState('');
   const [progress, setProgress] = useState<UpdateDownloadProgress | null>(null);
   const [downloadResult, setDownloadResult] = useState<DownloadUpdateResult | null>(null);
@@ -89,7 +105,10 @@ export function SettingsAboutPanel({
   const [releasesLoading, setReleasesLoading] = useState(false);
   const [releasesError, setReleasesError] = useState('');
   const [expandedTags, setExpandedTags] = useState<Record<string, boolean>>({});
+  const [showAllReleases, setShowAllReleases] = useState(false);
+  const [historyLimit, setHistoryLimit] = useState(INITIAL_HISTORY_LIMIT);
   const historyLoadedRef = useRef(false);
+  const autoCheckFiredRef = useRef(false);
 
   const stageRef = useRef<UpdateStage>(stage);
   useEffect(() => {
@@ -111,10 +130,45 @@ export function SettingsAboutPanel({
     };
   }, [active, appVersion]);
 
-  const effectiveVersion = appVersion || resolvedVersion || updateInfo?.current_version || '0.1.0';
-  const displayedUpdate = updateInfo ?? availableUpdate ?? null;
+  const displayedUpdate = updateInfo ?? lastCheckedInfo ?? availableUpdate ?? null;
+  const effectiveVersion =
+    appVersion || resolvedVersion || displayedUpdate?.current_version || '0.1.0';
 
-  // 订阅后端下载进度事件
+  const matchingPending = useMemo(() => {
+    if (!pendingUpdate?.version) return null;
+    if (compareSemver(pendingUpdate.version, effectiveVersion) <= 0) return null;
+    if (
+      displayedUpdate?.has_update &&
+      compareSemver(pendingUpdate.version, displayedUpdate.latest_version) < 0
+    ) {
+      return null;
+    }
+    return pendingUpdate;
+  }, [pendingUpdate, effectiveVersion, displayedUpdate]);
+
+  // 首次打开关于页且尚未有检查结果时，自动检查一次以立即展示「已是最新 / 需要更新」状态标识
+  useEffect(() => {
+    if (!active || displayedUpdate || autoCheckFiredRef.current) return;
+    let alive = true;
+    api
+      .checkForUpdate()
+      .then((info) => {
+        if (!alive || !info) return;
+        autoCheckFiredRef.current = true;
+        setUpdateInfo(info);
+        onUpdateChecked?.(info);
+      })
+      .catch(() => {
+        if (alive) {
+          autoCheckFiredRef.current = true;
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [active, displayedUpdate, onUpdateChecked]);
+
+  // 订阅后端前台下载进度事件
   useEffect(() => {
     if (!active) return;
     const off = EventsOn('update-download-progress', (payload) => {
@@ -132,7 +186,7 @@ export function SettingsAboutPanel({
     };
   }, [active]);
 
-  // 离开或卸载时如正在下载则取消
+  // 离开或卸载时如正在前台下载则取消
   useEffect(() => {
     return () => {
       if (stageRef.current === 'downloading' || stageRef.current === 'verifying') {
@@ -141,29 +195,55 @@ export function SettingsAboutPanel({
     };
   }, []);
 
-  const loadReleaseHistory = useCallback(async () => {
-    setReleasesLoading(true);
-    setReleasesError('');
-    try {
-      const list = await api.getReleaseHistory(10);
-      setReleases(list);
-      if (list.length > 0) {
-        setExpandedTags((prev) =>
-          Object.keys(prev).length > 0 ? prev : { [list[0].tag_name]: true }
-        );
+  const loadReleaseHistory = useCallback(
+    async (limit = historyLimit, resetExpand = false) => {
+      setReleasesLoading(true);
+      setReleasesError('');
+      try {
+        const list = await api.getReleaseHistory(limit);
+        setReleases(list);
+        setHistoryLimit(limit);
+        if (list.length > 0) {
+          const { defaultExpandedTags } = selectVisibleReleases(list, effectiveVersion, false);
+          setExpandedTags((prev) => {
+            const hasActiveMatch = list.some((item) => Boolean(prev[item.tag_name]));
+            return resetExpand || !hasActiveMatch ? defaultExpandedTags : prev;
+          });
+        }
+      } catch (err) {
+        setReleasesError(getErrorMessage(err) || t('common.aboutSettings.loadChangelogFailed'));
+      } finally {
+        setReleasesLoading(false);
       }
-    } catch (err) {
-      setReleasesError(getErrorMessage(err) || t('common.aboutSettings.loadChangelogFailed'));
-    } finally {
-      setReleasesLoading(false);
-    }
-  }, [t]);
+    },
+    [effectiveVersion, historyLimit, t]
+  );
 
   useEffect(() => {
     if (!active || historyLoadedRef.current) return;
     historyLoadedRef.current = true;
-    void loadReleaseHistory();
+    void loadReleaseHistory(INITIAL_HISTORY_LIMIT, true);
   }, [active, loadReleaseHistory]);
+
+  const { visible: visibleReleases, hiddenCount } = useMemo(
+    () => selectVisibleReleases(releases, effectiveVersion, showAllReleases),
+    [releases, effectiveVersion, showAllReleases]
+  );
+
+  const canLoadMoreRemote =
+    showAllReleases && releases.length >= historyLimit && historyLimit < MAX_HISTORY_LIMIT;
+
+  const handleShowMoreReleases = useCallback(() => {
+    if (hiddenCount > 0) {
+      setShowAllReleases(true);
+      return;
+    }
+    if (historyLimit < MAX_HISTORY_LIMIT) {
+      const nextLimit = Math.min(MAX_HISTORY_LIMIT, historyLimit + 15);
+      setShowAllReleases(true);
+      void loadReleaseHistory(nextLimit, false);
+    }
+  }, [hiddenCount, historyLimit, loadReleaseHistory]);
 
   const handleCheckUpdate = useCallback(async () => {
     setStage('checking');
@@ -208,7 +288,16 @@ export function SettingsAboutPanel({
         target.checksum_url || ''
       );
       setDownloadResult(res);
-      setStage('ready');
+      // 用户主动点击下载：下载与校验完成后直接执行更新安装，无需再次点击
+      setStage('installing');
+      try {
+        const installed = await api.installUpdate(res.file_path);
+        setInstallResult(installed);
+        setStage('installed');
+      } catch (installErr) {
+        setUpdateError(`${t('common.updateDialog.installFailed')}: ${getErrorMessage(installErr)}`);
+        setStage('ready');
+      }
     } catch (err) {
       const msg = getErrorMessage(err);
       if (msg.toLowerCase().includes('canceled') || msg.toLowerCase().includes('cancelled')) {
@@ -240,6 +329,19 @@ export function SettingsAboutPanel({
     }
   }, [downloadResult, t]);
 
+  const handleInstallPending = useCallback(async () => {
+    setUpdateError('');
+    setStage('installing');
+    try {
+      const res = await api.installPendingUpdate();
+      setInstallResult(res);
+      setStage('installed');
+    } catch (err) {
+      setUpdateError(`${t('common.updateDialog.installFailed')}: ${getErrorMessage(err)}`);
+      setStage('idle');
+    }
+  }, [t]);
+
   const installButtonLabel = (() => {
     const mode = downloadResult?.install_mode || displayedUpdate?.install_mode;
     if (mode === 'replace_restart') return t('common.updateDialog.installAndRestart');
@@ -257,8 +359,67 @@ export function SettingsAboutPanel({
     stage === 'verifying' ||
     stage === 'installing';
 
+  const statusBadge = (() => {
+    if (stage === 'checking') {
+      return (
+        <Tag
+          data-testid="about-update-status-badge"
+          color="processing"
+          icon={<LoadingOutlined spin />}
+          style={{ margin: 0 }}
+        >
+          {t('common.aboutSettings.statusChecking')}
+        </Tag>
+      );
+    }
+    if (matchingPending) {
+      return (
+        <Tag
+          data-testid="about-update-status-badge"
+          color="blue"
+          icon={<CheckCircleOutlined />}
+          style={{ margin: 0, fontVariantNumeric: 'tabular-nums' }}
+        >
+          {t('common.aboutSettings.statusPendingUpdate', {
+            version: formatVersion(matchingPending.version),
+          })}
+        </Tag>
+      );
+    }
+    if (displayedUpdate?.has_update) {
+      return (
+        <Tag
+          data-testid="about-update-status-badge"
+          color="orange"
+          icon={<ArrowUpOutlined />}
+          style={{ margin: 0, fontVariantNumeric: 'tabular-nums' }}
+        >
+          {t('common.aboutSettings.statusUpdateAvailable', {
+            version: formatVersion(displayedUpdate.latest_version),
+          })}
+        </Tag>
+      );
+    }
+    if (displayedUpdate && !displayedUpdate.has_update) {
+      return (
+        <Tag
+          data-testid="about-update-status-badge"
+          color="green"
+          icon={<CheckCircleOutlined />}
+          style={{ margin: 0 }}
+        >
+          {t('common.aboutSettings.statusLatest')}
+        </Tag>
+      );
+    }
+    return null;
+  })();
+
   return (
-    <div data-testid="settings-about-panel" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div
+      data-testid="settings-about-panel"
+      style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
+    >
       {/* 品牌概览与 GitHub 快捷外链 */}
       <div
         style={{
@@ -271,22 +432,19 @@ export function SettingsAboutPanel({
           gap: 14,
         }}
       >
-        <div
+        <img
+          src={appIconUrl}
+          alt="iDBLink"
+          data-testid="about-app-icon"
           style={{
-            width: 44,
-            height: 44,
+            width: 48,
+            height: 48,
             borderRadius: 12,
-            background: 'linear-gradient(135deg, var(--color-primary), #6366F1)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#FFFFFF',
-            fontSize: 22,
             flexShrink: 0,
+            display: 'block',
+            objectFit: 'cover',
           }}
-        >
-          <DatabaseOutlined />
-        </div>
+        />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
@@ -298,6 +456,7 @@ export function SettingsAboutPanel({
             >
               {formatVersion(effectiveVersion)}
             </Tag>
+            {statusBadge}
             <Tag style={{ margin: 0 }}>MIT License</Tag>
           </div>
           <p
@@ -374,6 +533,39 @@ export function SettingsAboutPanel({
           />
         </div>
 
+        {/* 自动后台下载开关 */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 16,
+            padding: '12px 0',
+            borderBottom: '1px solid var(--border-light, var(--border))',
+          }}
+        >
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div
+              style={{
+                fontSize: 13,
+                fontWeight: 500,
+                color: autoCheckUpdates ? 'var(--text-primary)' : 'var(--text-tertiary)',
+              }}
+            >
+              {t('common.aboutSettings.autoDownloadLabel')}
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+              {t('common.aboutSettings.autoDownloadDesc')}
+            </div>
+          </div>
+          <Switch
+            checked={autoCheckUpdates && autoDownloadUpdates}
+            disabled={!autoCheckUpdates}
+            onChange={(checked) => updateSettings({ autoDownloadUpdates: checked })}
+            aria-label={t('common.aboutSettings.autoDownloadLabel')}
+          />
+        </div>
+
         {/* 检测更新 & 实时下载/安装状态面板 */}
         <div style={{ paddingTop: 12 }}>
           <div
@@ -388,7 +580,7 @@ export function SettingsAboutPanel({
           >
             <Space size={8} wrap>
               <Button
-                type={displayedUpdate?.has_update ? 'default' : 'primary'}
+                type={displayedUpdate?.has_update || matchingPending ? 'default' : 'primary'}
                 size="small"
                 icon={<ReloadOutlined />}
                 loading={stage === 'checking'}
@@ -397,15 +589,29 @@ export function SettingsAboutPanel({
               >
                 {t('common.aboutSettings.checkNow')}
               </Button>
-              {displayedUpdate?.has_update && stage === 'idle' && (
+              {matchingPending && stage === 'idle' ? (
                 <Button
                   type="primary"
                   size="small"
-                  icon={displayedUpdate.asset_url ? <DownloadOutlined /> : <LinkOutlined />}
-                  onClick={() => void handleStartDownload()}
+                  icon={<ReloadOutlined />}
+                  onClick={() => void handleInstallPending()}
                 >
-                  {t('common.updateDialog.download')}
+                  {t('common.updateDialog.restartToUpdate')}
                 </Button>
+              ) : (
+                displayedUpdate?.has_update &&
+                stage === 'idle' && (
+                  <Button
+                    type="primary"
+                    size="small"
+                    icon={displayedUpdate.asset_url ? <DownloadOutlined /> : <LinkOutlined />}
+                    onClick={() => void handleStartDownload()}
+                  >
+                    {displayedUpdate.can_auto_install
+                      ? t('common.updateDialog.downloadAndUpdate')
+                      : t('common.updateDialog.download')}
+                  </Button>
+                )
               )}
               {(stage === 'downloading' || stage === 'verifying') && (
                 <Button size="small" onClick={handleCancelDownload}>
@@ -527,21 +733,59 @@ export function SettingsAboutPanel({
                 background: 'var(--color-primary-alpha-15)',
                 display: 'flex',
                 alignItems: 'center',
+                justifyContent: 'space-between',
                 gap: 8,
+                flexWrap: 'wrap',
               }}
             >
-              {stage === 'installing' || installResult?.action === 'restarting' ? (
-                <LoadingOutlined style={{ color: 'var(--color-primary)' }} spin />
-              ) : (
-                <CheckCircleOutlined style={{ color: 'var(--color-success)' }} />
+              <Space size={8}>
+                {stage === 'installing' || installResult?.action === 'restarting' ? (
+                  <LoadingOutlined style={{ color: 'var(--color-primary)' }} spin />
+                ) : (
+                  <CheckCircleOutlined style={{ color: 'var(--color-success)' }} />
+                )}
+                <Text style={{ fontSize: 12 }}>
+                  {installResult?.message || t('common.updateDialog.restartingNotice')}
+                </Text>
+              </Space>
+              {downloadResult?.verified && (
+                <Tag color="success" icon={<SafetyCertificateOutlined />} style={{ margin: 0 }}>
+                  {t('common.updateDialog.verifiedBadge')}
+                </Tag>
               )}
-              <Text style={{ fontSize: 12 }}>
-                {installResult?.message || t('common.updateDialog.restartingNotice')}
-              </Text>
             </div>
           )}
 
-          {stage === 'idle' && displayedUpdate && (
+          {stage === 'idle' && matchingPending && (
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 8,
+                background: 'var(--color-primary-alpha-15)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                flexWrap: 'wrap',
+              }}
+            >
+              <Space size={8}>
+                <CheckCircleOutlined style={{ color: 'var(--color-primary)' }} />
+                <Text style={{ fontSize: 12 }}>
+                  {t('common.updateDialog.pendingNextLaunchNotice', {
+                    version: formatVersion(matchingPending.version),
+                  })}
+                </Text>
+              </Space>
+              {matchingPending.verified && (
+                <Tag color="success" icon={<SafetyCertificateOutlined />} style={{ margin: 0 }}>
+                  {t('common.updateDialog.verifiedBadge')}
+                </Tag>
+              )}
+            </div>
+          )}
+
+          {stage === 'idle' && !matchingPending && displayedUpdate && (
             <div
               style={{
                 padding: '10px 12px',
@@ -606,7 +850,7 @@ export function SettingsAboutPanel({
               size="small"
               icon={<ReloadOutlined />}
               loading={releasesLoading}
-              onClick={() => void loadReleaseHistory()}
+              onClick={() => void loadReleaseHistory(historyLimit, false)}
             >
               {t('common.aboutSettings.refreshChangelog')}
             </Button>
@@ -640,11 +884,11 @@ export function SettingsAboutPanel({
             <Text type="danger" style={{ fontSize: 12 }}>
               {releasesError}
             </Text>
-            <Button size="small" onClick={() => void loadReleaseHistory()}>
+            <Button size="small" onClick={() => void loadReleaseHistory(historyLimit, false)}>
               {t('common.updateDialog.retry')}
             </Button>
           </div>
-        ) : releases.length === 0 ? (
+        ) : visibleReleases.length === 0 ? (
           <div
             style={{
               padding: '16px 14px',
@@ -660,11 +904,14 @@ export function SettingsAboutPanel({
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {releases.map((rel, idx) => {
+            {visibleReleases.map((rel, idx) => {
               const isOpen = Boolean(expandedTags[rel.tag_name]);
+              const isCurrent = compareSemver(rel.tag_name, effectiveVersion) === 0;
+              const meaningfulBody = hasMeaningfulReleaseBody(rel.body);
               return (
                 <div
                   key={rel.tag_name}
+                  data-testid={`release-note-item-${rel.tag_name}`}
                   style={{
                     borderRadius: 8,
                     border: '1px solid var(--border)',
@@ -722,6 +969,11 @@ export function SettingsAboutPanel({
                           {t('common.aboutSettings.latestBadge')}
                         </Tag>
                       )}
+                      {isCurrent && (
+                        <Tag color="blue" style={{ margin: 0, fontSize: 11 }}>
+                          {t('common.aboutSettings.currentBadge')}
+                        </Tag>
+                      )}
                       {rel.prerelease && (
                         <Tag color="orange" style={{ margin: 0, fontSize: 11 }}>
                           {t('common.aboutSettings.prereleaseBadge')}
@@ -748,7 +1000,7 @@ export function SettingsAboutPanel({
                       )}
                     </Space>
                   </div>
-                  {isOpen && rel.body && (
+                  {isOpen && (
                     <div
                       style={{
                         padding: '8px 14px 12px',
@@ -756,12 +1008,69 @@ export function SettingsAboutPanel({
                         fontSize: 12,
                       }}
                     >
-                      <MarkdownRenderer content={rel.body} />
+                      {meaningfulBody ? (
+                        <MarkdownRenderer content={rel.body} />
+                      ) : (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            flexWrap: 'wrap',
+                            color: 'var(--text-secondary)',
+                          }}
+                        >
+                          <span>{t('common.aboutSettings.noDetailedNotes')}</span>
+                          {rel.html_url && (
+                            <Button
+                              size="small"
+                              type="link"
+                              icon={<LinkOutlined />}
+                              style={{ padding: 0 }}
+                              onClick={() => void api.openExternalURL(rel.html_url)}
+                            >
+                              {t('common.aboutSettings.viewCommitsOnGithub')}
+                            </Button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
               );
             })}
+
+            {(hiddenCount > 0 || canLoadMoreRemote) && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 12,
+                  paddingTop: 4,
+                }}
+              >
+                <Button
+                  size="small"
+                  loading={releasesLoading}
+                  onClick={handleShowMoreReleases}
+                  data-testid="changelog-show-more-btn"
+                >
+                  {hiddenCount > 0
+                    ? t('common.aboutSettings.showMoreChangelog', { count: hiddenCount })
+                    : t('common.aboutSettings.loadMoreChangelog')}
+                </Button>
+                <Button
+                  size="small"
+                  type="link"
+                  icon={<LinkOutlined />}
+                  onClick={() => void api.openExternalURL(GITHUB_RELEASES_URL)}
+                >
+                  {t('common.aboutSettings.viewAllReleases')}
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </div>

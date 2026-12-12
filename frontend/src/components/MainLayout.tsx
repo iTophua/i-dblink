@@ -930,6 +930,7 @@ function MainLayoutComponent() {
           isQuerying={tabMgr.isQuerying}
           appVersion={updater.appVersion}
           availableUpdate={updater.availableUpdate}
+          pendingUpdate={updater.pendingUpdate}
           onOpenUpdateDialog={() => layout.setUpdateDialogOpen(true)}
         />
       </Layout>
@@ -964,6 +965,8 @@ function MainLayoutComponent() {
         onCancel={() => layout.setSettingsDialogOpen(false)}
         appVersion={updater.appVersion}
         availableUpdate={updater.availableUpdate}
+        lastCheckedInfo={updater.lastCheckedInfo}
+        pendingUpdate={updater.pendingUpdate}
         onUpdateChecked={updater.recordCheckedInfo}
       />
 
@@ -1079,6 +1082,7 @@ function MainLayoutComponent() {
         open={layout.updateDialogOpen}
         onClose={() => layout.setUpdateDialogOpen(false)}
         initialInfo={updater.availableUpdate}
+        pendingUpdate={updater.pendingUpdate}
         onUpdateChecked={updater.recordCheckedInfo}
         onSkipVersion={updater.skipVersion}
       />

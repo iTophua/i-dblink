@@ -72,6 +72,7 @@ export interface AppSettings {
   defaultTxMode?: DefaultTxMode; // 新建查询默认事务模式：auto / manual
   dialectDetectionEnabled?: boolean; // SQL 方言差异检测横幅，默认开启
   autoCheckUpdates?: boolean; // 启动时自动静默检查更新，默认开启
+  autoDownloadUpdates?: boolean; // 检测到新版本时后台自动下载，下次启动自动更新，默认开启
 }
 
 interface SettingsState {
@@ -98,6 +99,7 @@ const defaultSettings: AppSettings = {
   defaultTxMode: 'auto',
   dialectDetectionEnabled: true,
   autoCheckUpdates: true,
+  autoDownloadUpdates: true,
 };
 
 const VERSION = 1;

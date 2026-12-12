@@ -94,6 +94,20 @@ export const mockInstallUpdate = vi.fn().mockResolvedValue({
   action: 'restarting',
   message: '',
 });
+export const mockStageUpdate = vi.fn().mockResolvedValue({
+  version: 'v0.2.0',
+  asset_name: 'iDBLink-macos-arm64.zip',
+  file_path: '/tmp/pending-update/iDBLink-macos-arm64.zip',
+  verified: true,
+  can_auto_install: true,
+  install_mode: 'replace_restart',
+  ready_at: '2026-12-12T12:00:00Z',
+});
+export const mockGetPendingUpdate = vi.fn().mockResolvedValue(null);
+export const mockInstallPendingUpdate = vi.fn().mockResolvedValue({
+  action: 'restarting',
+  message: '',
+});
 export const mockGetReleaseHistory = vi.fn().mockResolvedValue([]);
 export const mockSetShortcutRecording = vi.fn().mockResolvedValue(undefined);
 export const mockSetMenuLanguage = vi.fn().mockResolvedValue(undefined);
@@ -222,6 +236,9 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   DownloadUpdate: mockDownloadUpdate,
   CancelUpdateDownload: mockCancelUpdateDownload,
   InstallUpdate: mockInstallUpdate,
+  StageUpdate: mockStageUpdate,
+  GetPendingUpdate: mockGetPendingUpdate,
+  InstallPendingUpdate: mockInstallPendingUpdate,
   GetReleaseHistory: mockGetReleaseHistory,
   SetNativeWindowAppearance: vi.fn(() => Promise.resolve()),
   ReadSqlFile: vi.fn().mockResolvedValue(''),

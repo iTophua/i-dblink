@@ -50,7 +50,8 @@ func resolveWritableMacAppBundle(exePath string) (string, bool) {
 	appDir := filepath.Dir(contentsDir)
 	if filepath.Base(macosDir) != "MacOS" ||
 		filepath.Base(contentsDir) != "Contents" ||
-		!strings.HasSuffix(strings.ToLower(appDir), ".app") {
+		!strings.HasSuffix(strings.ToLower(appDir), ".app") ||
+		strings.HasSuffix(strings.ToLower(appDir), ".dev.app") {
 		return "", false
 	}
 

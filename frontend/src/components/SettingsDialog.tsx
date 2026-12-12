@@ -37,7 +37,7 @@ import {
   UndoOutlined,
 } from '@ant-design/icons';
 import { useAIStore } from '../stores/aiStore';
-import { api, EventsOn, type UpdateInfo } from '../api';
+import { api, EventsOn, type PendingUpdateInfo, type UpdateInfo } from '../api';
 import {
   useSettingsStore,
   normalizeSettingsTab,
@@ -138,6 +138,8 @@ interface SettingsDialogProps {
   onCancel: () => void;
   appVersion?: string;
   availableUpdate?: UpdateInfo | null;
+  lastCheckedInfo?: UpdateInfo | null;
+  pendingUpdate?: PendingUpdateInfo | null;
   onUpdateChecked?: (info: UpdateInfo) => void;
 }
 
@@ -370,6 +372,8 @@ export function SettingsDialog({
   onCancel,
   appVersion,
   availableUpdate,
+  lastCheckedInfo,
+  pendingUpdate,
   onUpdateChecked,
 }: SettingsDialogProps) {
   const updateSettings = useSettingsStore((s) => s.updateSettings);
@@ -505,7 +509,8 @@ export function SettingsDialog({
                       {item.icon}
                     </span>
                     <span style={{ flex: 1, textAlign: 'left' }}>{t(item.labelKey)}</span>
-                    {item.key === 'about' && availableUpdate?.has_update && (
+                    {item.key === 'about' &&
+                      (availableUpdate?.has_update || Boolean(pendingUpdate?.version)) && (
                       <span
                         data-testid="settings-about-update-dot"
                         style={{
@@ -731,6 +736,8 @@ export function SettingsDialog({
                 active={open && activeTab === 'about'}
                 appVersion={appVersion}
                 availableUpdate={availableUpdate}
+                lastCheckedInfo={lastCheckedInfo}
+                pendingUpdate={pendingUpdate}
                 onUpdateChecked={onUpdateChecked}
               />
             )}

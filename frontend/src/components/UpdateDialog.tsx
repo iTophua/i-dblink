@@ -14,11 +14,13 @@ import {
   EventsOn,
   type DownloadUpdateResult,
   type InstallUpdateResult,
+  type PendingUpdateInfo,
   type UpdateDownloadProgress,
   type UpdateInfo,
 } from '../api';
 import { MarkdownRenderer } from './AIChatPanel/MarkdownRenderer';
 import { getErrorMessage } from '../utils/getErrorMessage';
+import { compareSemver } from '../utils/versionCompare';
 
 const { Text } = Typography;
 
@@ -27,6 +29,7 @@ export interface UpdateDialogProps {
   onClose: () => void;
   /** 状态栏已有可用更新时直接复用，避免再等一轮网络请求 */
   initialInfo?: UpdateInfo | null;
+  pendingUpdate?: PendingUpdateInfo | null;
   onUpdateChecked?: (info: UpdateInfo) => void;
   onSkipVersion?: (version: string) => void;
 }
@@ -60,6 +63,7 @@ function formatVersion(v: string): string {
 
 interface UpdateDialogBodyProps {
   initialInfo?: UpdateInfo | null;
+  pendingUpdate?: PendingUpdateInfo | null;
   onClose: () => void;
   onUpdateChecked?: (info: UpdateInfo) => void;
   onSkipVersion?: (version: string) => void;
@@ -67,6 +71,7 @@ interface UpdateDialogBodyProps {
 
 function UpdateDialogBody({
   initialInfo,
+  pendingUpdate,
   onClose,
   onUpdateChecked,
   onSkipVersion,
@@ -174,7 +179,16 @@ function UpdateDialogBody({
         updateInfo.checksum_url || ''
       );
       setDownloadResult(result);
-      setStage('ready');
+      // 用户主动点击下载：校验通过后直接触发安装更新，无需再次点击
+      setStage('installing');
+      try {
+        const installed = await api.installUpdate(result.file_path);
+        setInstallResult(installed);
+        setStage('installed');
+      } catch (installErr) {
+        setError(`${t('common.updateDialog.installFailed')}: ${getErrorMessage(installErr)}`);
+        setStage('ready');
+      }
     } catch (err) {
       const msg = getErrorMessage(err);
       if (msg.toLowerCase().includes('canceled') || msg.toLowerCase().includes('cancelled')) {
@@ -205,6 +219,25 @@ function UpdateDialogBody({
       setStage('ready');
     }
   }, [downloadResult, t]);
+
+  const handleInstallPending = useCallback(async () => {
+    setError('');
+    setStage('installing');
+    try {
+      const result = await api.installPendingUpdate();
+      setInstallResult(result);
+      setStage('installed');
+    } catch (err) {
+      setError(`${t('common.updateDialog.installFailed')}: ${getErrorMessage(err)}`);
+      setStage('idle');
+    }
+  }, [t]);
+
+  const hasMatchingPending = Boolean(
+    pendingUpdate?.version &&
+      updateInfo?.has_update &&
+      compareSemver(pendingUpdate.version, updateInfo.latest_version) >= 0
+  );
 
   const handleSkip = useCallback(() => {
     if (updateInfo?.latest_version) {
@@ -250,14 +283,23 @@ function UpdateDialogBody({
             {t('common.close')}
           </Button>
         )}
-        {updateInfo?.has_update && stage === 'idle' && (
-          <Button
-            type="primary"
-            icon={updateInfo.asset_url ? <DownloadOutlined /> : <LinkOutlined />}
-            onClick={() => void handleStartDownload()}
-          >
-            {t('common.updateDialog.download')}
+        {updateInfo?.has_update && stage === 'idle' && hasMatchingPending ? (
+          <Button type="primary" icon={<ReloadOutlined />} onClick={() => void handleInstallPending()}>
+            {t('common.updateDialog.restartToUpdate')}
           </Button>
+        ) : (
+          updateInfo?.has_update &&
+          stage === 'idle' && (
+            <Button
+              type="primary"
+              icon={updateInfo.asset_url ? <DownloadOutlined /> : <LinkOutlined />}
+              onClick={() => void handleStartDownload()}
+            >
+              {updateInfo.can_auto_install
+                ? t('common.updateDialog.downloadAndUpdate')
+                : t('common.updateDialog.download')}
+            </Button>
+          )
         )}
         {stage === 'ready' && downloadResult && (
           <Button type="primary" onClick={() => void handleInstall()}>
@@ -403,17 +445,54 @@ function UpdateDialogBody({
                     marginBottom: 14,
                     display: 'flex',
                     alignItems: 'center',
+                    justifyContent: 'space-between',
                     gap: 10,
+                    flexWrap: 'wrap',
                   }}
                 >
-                  {stage === 'installing' || installResult?.action === 'restarting' ? (
-                    <LoadingOutlined style={{ color: 'var(--color-primary)' }} spin />
-                  ) : (
-                    <CheckCircleOutlined style={{ color: 'var(--color-success)' }} />
+                  <Space size={10}>
+                    {stage === 'installing' || installResult?.action === 'restarting' ? (
+                      <LoadingOutlined style={{ color: 'var(--color-primary)' }} spin />
+                    ) : (
+                      <CheckCircleOutlined style={{ color: 'var(--color-success)' }} />
+                    )}
+                    <Text style={{ fontSize: 13 }}>
+                      {installResult?.message || t('common.updateDialog.restartingNotice')}
+                    </Text>
+                  </Space>
+                  {downloadResult?.verified && (
+                    <Tag color="success" icon={<SafetyCertificateOutlined />} style={{ margin: 0 }}>
+                      {t('common.updateDialog.verifiedBadge')}
+                    </Tag>
                   )}
-                  <Text style={{ fontSize: 13 }}>
-                    {installResult?.message || t('common.updateDialog.restartingNotice')}
-                  </Text>
+                </div>
+              ) : hasMatchingPending && pendingUpdate ? (
+                <div
+                  style={{
+                    padding: '10px 14px',
+                    background: 'var(--color-primary-alpha-15)',
+                    borderRadius: 8,
+                    marginBottom: 14,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <Space size={8}>
+                    <CheckCircleOutlined style={{ color: 'var(--color-primary)' }} />
+                    <Text style={{ fontSize: 13 }}>
+                      {t('common.updateDialog.pendingNextLaunchNotice', {
+                        version: formatVersion(pendingUpdate.version),
+                      })}
+                    </Text>
+                  </Space>
+                  {pendingUpdate.verified && (
+                    <Tag color="success" icon={<SafetyCertificateOutlined />} style={{ margin: 0 }}>
+                      {t('common.updateDialog.verifiedBadge')}
+                    </Tag>
+                  )}
                 </div>
               ) : (
                 <div
@@ -491,6 +570,7 @@ export function UpdateDialog({
   open,
   onClose,
   initialInfo,
+  pendingUpdate,
   onUpdateChecked,
   onSkipVersion,
 }: UpdateDialogProps) {
@@ -498,6 +578,7 @@ export function UpdateDialog({
   return (
     <UpdateDialogBody
       initialInfo={initialInfo}
+      pendingUpdate={pendingUpdate}
       onClose={onClose}
       onUpdateChecked={onUpdateChecked}
       onSkipVersion={onSkipVersion}

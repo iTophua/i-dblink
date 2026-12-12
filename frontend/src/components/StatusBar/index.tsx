@@ -3,7 +3,7 @@ import { Layout, Space, Typography, Divider, Tag, Tooltip } from 'antd';
 import { CheckCircleOutlined, DownloadOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import type { Connection } from '../../stores/appStore';
-import { api, type UpdateInfo } from '../../api';
+import { api, type PendingUpdateInfo, type UpdateInfo } from '../../api';
 
 type StatusBarProps = {
   selectedConnectionId: string | null;
@@ -17,6 +17,7 @@ type StatusBarProps = {
   isQuerying?: boolean;
   appVersion?: string;
   availableUpdate?: UpdateInfo | null;
+  pendingUpdate?: PendingUpdateInfo | null;
   onOpenUpdateDialog?: () => void;
 };
 
@@ -32,6 +33,7 @@ export function StatusBar({
   isQuerying,
   appVersion,
   availableUpdate,
+  pendingUpdate,
   onOpenUpdateDialog,
 }: StatusBarProps) {
   const { t } = useTranslation();
@@ -190,7 +192,40 @@ export function StatusBar({
           </Text>
         )}
         {!isConnected && <Text style={{ fontSize: 11 }}>UTF-8</Text>}
-        {availableUpdate?.has_update ? (
+        {pendingUpdate?.version ? (
+          <Tooltip title={t('common.updateDialog.statusBarPendingTip')}>
+            <button
+              type="button"
+              onClick={onOpenUpdateDialog}
+              data-testid="status-update-badge"
+              aria-label={t('common.updateDialog.statusBarPendingBadge', {
+                version: pendingUpdate.version,
+              })}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                height: 18,
+                padding: '0 6px',
+                borderRadius: 4,
+                border: '1px solid var(--color-primary-alpha-30)',
+                background: 'var(--color-primary-alpha-15)',
+                color: 'var(--color-primary)',
+                fontSize: 11,
+                fontWeight: 500,
+                fontVariantNumeric: 'tabular-nums',
+                cursor: 'pointer',
+              }}
+            >
+              <CheckCircleOutlined style={{ fontSize: 11 }} />
+              <span>
+                {t('common.updateDialog.statusBarPendingBadge', {
+                  version: pendingUpdate.version,
+                })}
+              </span>
+            </button>
+          </Tooltip>
+        ) : availableUpdate?.has_update ? (
           <Tooltip title={t('common.updateDialog.newVersionAvailable')}>
             <button
               type="button"

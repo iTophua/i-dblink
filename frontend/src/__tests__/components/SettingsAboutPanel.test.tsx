@@ -5,6 +5,7 @@ import {
   mockCheckForUpdate,
   mockDownloadUpdate,
   mockInstallUpdate,
+  mockInstallPendingUpdate,
   mockGetReleaseHistory,
   mockSetShortcutRecording,
 } from '../setupTests';
@@ -13,7 +14,7 @@ import { SettingsDialog } from '../../components/SettingsDialog';
 import { useSettingsStore, normalizeSettingsTab, getGridRowHeight } from '../../stores/settingsStore';
 import { useMenuShortcuts } from '../../hooks/useMenuShortcuts';
 import { isShortcutRecording } from '../../utils/shortcutRecorder';
-import type { ReleaseNoteItem, UpdateInfo } from '../../api';
+import type { PendingUpdateInfo, ReleaseNoteItem, UpdateInfo } from '../../api';
 
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
@@ -272,7 +273,7 @@ describe('SettingsDialog 分类重构与关于页', () => {
     }
   });
 
-  it('关于页支持检测更新、实时下载进度、安装重启、更新记录查看与 GitHub 跳转', async () => {
+  it('关于页展示 App 图标、版本状态标识，点击下载后直接安装重启并支持更新记录与 GitHub 跳转', async () => {
     let progressHandler: ((ev: { data: unknown }) => void) | undefined;
     vi.mocked(Events.On).mockImplementation((eventName, cb) => {
       if (eventName === 'update-download-progress') {
@@ -281,6 +282,11 @@ describe('SettingsDialog 分类重构与关于页', () => {
       return vi.fn();
     });
 
+    const latestChecked: UpdateInfo = {
+      ...SAMPLE_UPDATE,
+      latest_version: 'v0.1.0',
+      has_update: false,
+    };
     mockGetReleaseHistory.mockResolvedValueOnce(SAMPLE_RELEASES);
     mockCheckForUpdate.mockResolvedValueOnce(SAMPLE_UPDATE);
 
@@ -303,6 +309,7 @@ describe('SettingsDialog 分类重构与关于页', () => {
         onCancel={vi.fn()}
         appVersion="0.1.0"
         availableUpdate={null}
+        lastCheckedInfo={latestChecked}
         onUpdateChecked={onChecked}
       />
     );
@@ -310,15 +317,21 @@ describe('SettingsDialog 分类重构与关于页', () => {
     // 切换到「关于」页
     fireEvent.click(screen.getByRole('button', { name: '关于' }));
 
+    // 使用真实 App 图标并展示「已是最新版本」状态标识
+    const appIcon = screen.getByTestId('about-app-icon');
+    expect(appIcon.tagName).toBe('IMG');
     expect(screen.getByTestId('about-current-version')).toHaveTextContent('v0.1.0');
+    expect(screen.getByTestId('about-update-status-badge')).toHaveTextContent(
+      /已是最新版本|Up to date/
+    );
 
-    // 历史版本记录加载并默认展开最新一条
+    // 历史版本记录加载：0.1.0 -> 0.2.0 展示并默认展开新版 v0.2.0
     await waitFor(() => {
       expect(screen.getByText('v0.2.0 在线更新版')).toBeInTheDocument();
       expect(screen.getByText('新增应用内在线更新')).toBeInTheDocument();
     });
 
-    // 展开第二条历史版本记录
+    // 展开当前版本 v0.1.0 更新记录
     fireEvent.click(screen.getByRole('button', { name: /v0\.1\.0 首个公开版本/ }));
     expect(screen.getByText('支持 12 种数据库与内置 AI / MCP')).toBeInTheDocument();
 
@@ -326,20 +339,28 @@ describe('SettingsDialog 分类重构与关于页', () => {
     fireEvent.click(screen.getByRole('button', { name: /GitHub 仓库|GitHub/ }));
     expect(Browser.OpenURL).toHaveBeenCalledWith('https://github.com/iTophua/i-dblink');
 
-    // 自动检查开关联动 store
+    // 自动检查与自动后台下载开关联动 store
+    const autoDownloadSwitch = screen.getByRole('switch', {
+      name: /自动后台下载更新|Auto-download updates/,
+    });
+    expect(autoDownloadSwitch).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(autoDownloadSwitch);
+    expect(useSettingsStore.getState().settings.autoDownloadUpdates).toBe(false);
+
     const autoSwitch = screen.getByRole('switch', { name: /启动时自动检查更新|Automatically check/ });
     expect(autoSwitch).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(autoSwitch);
     expect(useSettingsStore.getState().settings.autoCheckUpdates).toBe(false);
 
-    // 点击「检查更新」→ 发现新版 → 点击下载 → 进度 → 校验完成 → 点击安装重启
+    // 点击「检查更新」→ 发现新版 → 标识切换为「需要更新」→ 点击「下载并更新」→ 进度 → 自动直接触发安装重启
     fireEvent.click(screen.getByRole('button', { name: /检查更新|Check for Updates/ }));
     await waitFor(() => {
       expect(onChecked).toHaveBeenCalledWith(SAMPLE_UPDATE);
-      expect(screen.getByRole('button', { name: /立即下载更新|Download Update/ })).toBeInTheDocument();
+      expect(screen.getByTestId('about-update-status-badge')).toHaveTextContent(/需要更新|Update available/);
+      expect(screen.getByRole('button', { name: /下载并更新|Download & Update/ })).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /立即下载更新|Download Update/ }));
+    fireEvent.click(screen.getByRole('button', { name: /下载并更新|Download & Update/ }));
     act(() => {
       progressHandler?.({
         data: {
@@ -353,6 +374,7 @@ describe('SettingsDialog 分类重构与关于页', () => {
     });
     expect(screen.getByText(/53%/)).toBeInTheDocument();
 
+    // 用户点击的下载完成后无需再次点击，直接自动调用 InstallUpdate
     await act(async () => {
       resolveDownload({
         file_path: '/tmp/iDBLink-macos.zip',
@@ -364,14 +386,124 @@ describe('SettingsDialog 分类重构与关于页', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText(/SHA256 已校验|SHA256 Verified/)).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /立即安装并重启|Install & Restart/ }));
-    await waitFor(() => {
       expect(mockInstallUpdate).toHaveBeenCalledWith('/tmp/iDBLink-macos.zip');
+      expect(screen.getByText(/SHA256 已校验|SHA256 Verified/)).toBeInTheDocument();
       expect(screen.getByText('正在替换应用并重启到新版本...')).toBeInTheDocument();
     });
+  });
+
+  it('后台已自动下载暂存更新时显示下次启动更新标识，支持一键立即重启更新', async () => {
+    const pending: PendingUpdateInfo = {
+      version: 'v0.2.0',
+      asset_name: 'iDBLink-macos-arm64.zip',
+      file_path: '/tmp/pending-update/iDBLink-macos-arm64.zip',
+      verified: true,
+      can_auto_install: true,
+      install_mode: 'replace_restart',
+      ready_at: '2026-12-12T12:00:00Z',
+    };
+    mockGetReleaseHistory.mockResolvedValueOnce(SAMPLE_RELEASES);
+    mockInstallPendingUpdate.mockResolvedValueOnce({
+      action: 'restarting',
+      message: '正在替换为新版本并自动重启...',
+    });
+
+    render(
+      <SettingsDialog
+        open
+        onCancel={vi.fn()}
+        appVersion="0.1.0"
+        availableUpdate={SAMPLE_UPDATE}
+        lastCheckedInfo={SAMPLE_UPDATE}
+        pendingUpdate={pending}
+      />
+    );
+
+    expect(screen.getByTestId('settings-about-update-dot')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '关于' }));
+
+    expect(screen.getByTestId('about-update-status-badge')).toHaveTextContent(
+      /下次启动更新 · v0\.2\.0|Ready on restart · v0\.2\.0/
+    );
+    expect(screen.getByText(/下次启动将自动更新|install automatically on next launch/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /立即重启更新|Restart to Update/ }));
+    await waitFor(() => {
+      expect(mockInstallPendingUpdate).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('正在替换为新版本并自动重启...')).toBeInTheDocument();
+    });
+  });
+
+  it('版本更新记录默认按当前版本到最新版筛选展示，点击查看更多后展开更早版本', async () => {
+    const multiReleases: ReleaseNoteItem[] = [
+      {
+        tag_name: 'v0.3.0',
+        name: 'v0.3.0',
+        body: '- 新增功能 A',
+        published_at: '2026-12-20T08:00:00Z',
+        html_url: 'https://github.com/iTophua/i-dblink/releases/tag/v0.3.0',
+        prerelease: false,
+      },
+      {
+        tag_name: 'v0.2.0',
+        name: 'v0.2.0',
+        body: '- 新增功能 B',
+        published_at: '2026-12-15T08:00:00Z',
+        html_url: 'https://github.com/iTophua/i-dblink/releases/tag/v0.2.0',
+        prerelease: false,
+      },
+      {
+        tag_name: 'v0.1.0',
+        name: 'v0.1.0',
+        body: '**Full Changelog**: https://github.com/iTophua/i-dblink/commits/v0.1.0',
+        published_at: '2026-12-12T08:00:00Z',
+        html_url: 'https://github.com/iTophua/i-dblink/releases/tag/v0.1.0',
+        prerelease: false,
+      },
+      {
+        tag_name: 'v0.0.9',
+        name: 'v0.0.9',
+        body: '- 早期测试版本',
+        published_at: '2026-12-01T08:00:00Z',
+        html_url: 'https://github.com/iTophua/i-dblink/releases/tag/v0.0.9',
+        prerelease: false,
+      },
+    ];
+
+    mockGetReleaseHistory.mockResolvedValueOnce(multiReleases);
+
+    render(
+      <SettingsDialog
+        open
+        onCancel={vi.fn()}
+        appVersion="0.2.0"
+        availableUpdate={null}
+        lastCheckedInfo={{ ...SAMPLE_UPDATE, current_version: '0.2.0', latest_version: 'v0.3.0' }}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '关于' }));
+
+    // 0.2.0 -> 0.3.0：默认展示 v0.3.0 与 v0.2.0（v0.3.0 自动展开），隐藏更早的 v0.1.0 与 v0.0.9
+    await waitFor(() => {
+      expect(screen.getByTestId('release-note-item-v0.3.0')).toBeInTheDocument();
+      expect(screen.getByTestId('release-note-item-v0.2.0')).toBeInTheDocument();
+    });
+    expect(screen.getByText('新增功能 A')).toBeInTheDocument();
+    expect(screen.queryByTestId('release-note-item-v0.1.0')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('release-note-item-v0.0.9')).not.toBeInTheDocument();
+
+    // 点击「查看更多历史版本」后展示更早版本
+    const showMoreBtn = screen.getByTestId('changelog-show-more-btn');
+    expect(showMoreBtn).toHaveTextContent(/2/);
+    fireEvent.click(showMoreBtn);
+
+    expect(screen.getByTestId('release-note-item-v0.1.0')).toBeInTheDocument();
+    expect(screen.getByTestId('release-note-item-v0.0.9')).toBeInTheDocument();
+
+    // 仅含裸 Full Changelog 链接的条目展开时给出友好提示与跳转入口
+    fireEvent.click(screen.getByRole('button', { name: /v0\.1\.0/ }));
+    expect(screen.getByText(/未填写详细更新说明|No detailed release notes/)).toBeInTheDocument();
   });
 
   it('无公开发布记录时关于页展示空态提示，有可用更新时导航项显示圆点', async () => {
@@ -382,6 +514,7 @@ describe('SettingsDialog 分类重构与关于页', () => {
         onCancel={vi.fn()}
         appVersion="0.1.0"
         availableUpdate={SAMPLE_UPDATE}
+        lastCheckedInfo={SAMPLE_UPDATE}
       />
     );
 

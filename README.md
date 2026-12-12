@@ -109,17 +109,31 @@ iDBLink 内置标准 **Model Context Protocol（MCP）Server**，无需部署额
 
 ## 下载安装
 
+### macOS（Apple Silicon / M 系列芯片）
+
+**方式一：通过 Homebrew 安装（推荐，免手动放行）**
+
+```bash
+brew install --cask --no-quarantine itophua/tap/idblink
+```
+
+> Homebrew 7+ 首次使用第三方 Tap 如提示未信任，按提示先执行 `brew trust itophua/tap` 再安装即可。
+
+**方式二：手动下载安装包**
+
+前往 [GitHub Releases](https://github.com/iTophua/i-dblink/releases) 下载 `iDBLink-macos-arm64.dmg` 拖入应用程序目录（`iDBLink-macos-arm64.zip` 供应用内自动更新）。
+
+> 由于预构建包暂未进行 Apple 签名公证，手动下载首次打开如提示「无法验证开发者」或「已损坏」，任选以下一种方式放行即可（后续通过应用内在线更新不会再弹）：
+> - **系统设置**：点击弹窗「完成」→ 打开 **系统设置 → 隐私与安全性** → 拉到底部点击 **「仍要打开」**；
+> - **终端命令**：执行 `xattr -cr /Applications/iDBLink.app` 后重新打开。
+
+### Windows / Linux
+
 前往 [GitHub Releases](https://github.com/iTophua/i-dblink/releases) 下载对应平台的安装包：
 
-- **macOS（Apple Silicon / M 系列芯片）**：下载 `iDBLink-macos-arm64.dmg` 手动安装（`iDBLink-macos-arm64.zip` 供应用内自动更新）。
 - **Windows（amd64）**：下载 `iDBLink-amd64-installer.exe` 安装包，或直接运行 `iDBLink.exe`。
 - **Linux（amd64）**：提供 `idblink-x86_64.AppImage`、`iDBLink-linux-amd64.deb`（Ubuntu 24.04+ / Debian 13+）、`iDBLink-linux-amd64.rpm`（Fedora 40+）与 `iDBLink-linux-amd64.tar.gz`；`.deb`/`.rpm`/`.tar.gz` 需系统具备 **GTK4 + WebKitGTK 6.0** 运行库。
 - **平台说明**：当前主要在 **macOS** 上持续开发与实机验证，Windows 与 Linux 包由 GitHub Actions 自动构建发布。
-- **macOS 首次打开提示**：由于预构建包暂未进行 Apple 签名公证，若系统提示「已损坏」或「无法验证开发者」，执行以下命令后再打开即可：
-
-```bash
-xattr -cr /Applications/iDBLink.app
-```
 
 ## 从源码构建
 
