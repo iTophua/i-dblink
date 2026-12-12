@@ -11,6 +11,7 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 
 	"idblink/backend"
+	"idblink/backend/db"
 	"idblink/backend/models"
 )
 
@@ -402,8 +403,8 @@ func (s *Server) resolveScope(args map[string]any) (database, schema *string, er
 	if err != nil {
 		return nil, nil, err
 	}
-	switch conn.DbType {
-	case "mysql", "mariadb", "dameng":
+	switch db.SQLFamily(conn.DbType) {
+	case "mysql", "dameng":
 		if database == nil || *database == "" {
 			database = schema
 			schema = nil

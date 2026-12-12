@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"idblink/backend/db"
 	"idblink/backend/models"
 )
 
@@ -138,7 +139,7 @@ func (h *Handler) StreamExport(w http.ResponseWriter, r *http.Request) {
 
 // buildPagedQuery 根据数据库类型构建分页查询
 func buildPagedQuery(baseSQL string, dbType string, limit int, offset int) string {
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "sqlserver":
 		// SQL Server 2012+ 使用 OFFSET FETCH
 		// 注意：需要 ORDER BY，这里假设使用默认排序
@@ -146,7 +147,7 @@ func buildPagedQuery(baseSQL string, dbType string, limit int, offset int) strin
 	case "oracle", "dameng":
 		// Oracle 12c+ 使用 OFFSET FETCH
 		return fmt.Sprintf("%s OFFSET %d ROWS FETCH NEXT %d ROWS ONLY", baseSQL, offset, limit)
-	case "mysql", "mariadb", "postgresql", "kingbase", "highgo", "vastbase", "sqlite":
+	case "mysql", "postgresql", "sqlite":
 		// 这些数据库支持 LIMIT/OFFSET
 		return fmt.Sprintf("%s LIMIT %d OFFSET %d", baseSQL, limit, offset)
 	default:

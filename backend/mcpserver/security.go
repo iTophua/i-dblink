@@ -3,6 +3,8 @@ package mcpserver
 import (
 	"strings"
 	"unicode"
+
+	"idblink/backend/db"
 )
 
 // ==================== 词法视图 ====================
@@ -29,12 +31,12 @@ type sqlLexRules struct {
 }
 
 func lexRulesFor(dbType string) sqlLexRules {
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		return sqlLexRules{backslashEscape: true, hashComment: true, dashNeedsSpace: true, execComment: true}
 	case "clickhouse", "tdengine":
 		return sqlLexRules{backslashEscape: true, dashNeedsSpace: true}
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		return sqlLexRules{dollarQuote: true, escapeString: true, nestedComments: true}
 	case "oracle", "dameng":
 		return sqlLexRules{qQuote: true}

@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+
+	"idblink/backend/db"
 )
 
 // nullStr 将 sql.NullString 转为 *string
@@ -53,22 +55,14 @@ func splitQualifiedTableName(name string) (qualifier string, table string) {
 // supportsTableQualifier 哪些库会把表名里的「限定部分.」当真去定位。
 // 其余库一律按原名查：它们的名字里带点多半就是表名本身
 func supportsTableQualifier(dbType string) bool {
-	switch dbType {
-	case "mysql", "postgresql", "kingbase", "highgo", "vastbase", "sqlserver":
-		return true
-	}
-	return false
+	return db.IsMySQLFamily(dbType) || db.IsPostgresFamily(dbType) || dbType == "sqlserver"
 }
 
 // schemaQualifiedType 限定部分是 schema 的库（PG 系、SQL Server）。库名不能当限定符拼进
 // 表引用：PG 里没有「库.表」这种写法，拼上去只会报 schema 不存在；配上 IF EXISTS 就是
 // 什么都没删却提示成功
 func schemaQualifiedType(dbType string) bool {
-	switch dbType {
-	case "postgresql", "kingbase", "highgo", "vastbase", "sqlserver":
-		return true
-	}
-	return false
+	return db.IsPostgresFamily(dbType) || dbType == "sqlserver"
 }
 
 // tableQualifier 把请求里的表名定成「表名 + 限定部分」：

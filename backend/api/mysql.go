@@ -107,36 +107,81 @@ func mysqlGetTablesCategorized(ctx context.Context, dbConn db.Executor, database
 
 	rows, err := dbConn.QueryContext(ctx, query)
 	if err != nil {
-		return result, err
+		// 部分 MySQL 协议兼容库（如 Doris / StarRocks / 受限账号）对 SHOW TABLE STATUS
+		// 支持不完整，退回 information_schema.TABLES 仍可完整列出表和视图。
+		tables, fbErr := mysqlGetTables(ctx, dbConn, database)
+		if fbErr != nil {
+			return result, err
+		}
+		return categorizeTablesWithSearch(tables, search), nil
 	}
 	defer rows.Close()
 
-	for rows.Next() {
-		var name, engine sql.NullString
-		var rowCount, dataLen, idxLen sql.NullInt64
-		// 时间列必须用 NullString：连接 DSN 固定 parseTime=false（见 backend/db/mysql.go），
-		// CREATE_TIME/UPDATE_TIME 以原始 []byte 返回，扫进 NullTime 会报
-		// "unsupported Scan, storing driver.Value type []uint8 into type *time.Time"，
-		// 且 MySQL 返回的已是 "2006-01-02 15:04:05" 格式字符串，无需再转 time.Time
-		var createTime, updateTime sql.NullString
-		var comment sql.NullString
-		var collation sql.NullString
+	// 按列名映射扫描：MySQL 返回 18 列，MariaDB 10.6+ 多出 Max_index_length/Temporary
+	// 共 19 列，TiDB/OceanBase/Doris 等列数也可能不同；硬编码 18 列在 MariaDB 11 会逐行失败。
+	cols, colErr := rows.Columns()
+	if colErr != nil || len(cols) == 0 {
+		tables, fbErr := mysqlGetTables(ctx, dbConn, database)
+		if fbErr != nil {
+			return result, colErr
+		}
+		return categorizeTablesWithSearch(tables, search), nil
+	}
+	colIdx := make(map[string]int, len(cols))
+	for i, c := range cols {
+		colIdx[strings.ToLower(c)] = i
+	}
+	nameIdx, hasName := colIdx["name"]
+	if !hasName {
+		tables, fbErr := mysqlGetTables(ctx, dbConn, database)
+		if fbErr != nil {
+			return result, fmt.Errorf("unexpected SHOW TABLE STATUS columns: %v", cols)
+		}
+		return categorizeTablesWithSearch(tables, search), nil
+	}
 
-		// SHOW TABLE STATUS 返回18列：
-		// Name, Engine, Version, Row_format, Rows, Avg_row_length, Data_length,
-		// Max_data_length, Index_length, Data_free, Auto_increment, Create_time,
-		// Update_time, Check_time, Collation, Checksum, Create_options, Comment
-		var tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9 interface{}
-		if err := rows.Scan(&name, &engine, &tmp1, &tmp2, &rowCount, &tmp3, &dataLen, &tmp4, &idxLen, &tmp5, &tmp6, &createTime, &updateTime, &tmp7, &collation, &tmp8, &tmp9, &comment); err != nil {
-			// 不再静默吞掉：此前每行扫描失败都被 continue 跳过，
-			// 最终返回「表 0 视图 0」且无任何报错，极难排查
+	rawStr := func(vals []sql.RawBytes, key string) sql.NullString {
+		idx, ok := colIdx[key]
+		if !ok || idx >= len(vals) || vals[idx] == nil {
+			return sql.NullString{}
+		}
+		return sql.NullString{String: string(vals[idx]), Valid: true}
+	}
+	rawInt64 := func(vals []sql.RawBytes, key string) sql.NullInt64 {
+		idx, ok := colIdx[key]
+		if !ok || idx >= len(vals) || len(vals[idx]) == 0 {
+			return sql.NullInt64{}
+		}
+		n, parseErr := strconv.ParseInt(string(vals[idx]), 10, 64)
+		if parseErr != nil {
+			return sql.NullInt64{}
+		}
+		return sql.NullInt64{Int64: n, Valid: true}
+	}
+
+	for rows.Next() {
+		vals := make([]sql.RawBytes, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
 			slog.Warn("mysqlGetTablesCategorized: skip row due to scan error", "error", err)
 			continue
 		}
+		name := string(vals[nameIdx])
+		engine := rawStr(vals, "engine")
+		rowCount := rawInt64(vals, "rows")
+		dataLen := rawInt64(vals, "data_length")
+		idxLen := rawInt64(vals, "index_length")
+		createTime := rawStr(vals, "create_time")
+		updateTime := rawStr(vals, "update_time")
+		collation := rawStr(vals, "collation")
+		comment := rawStr(vals, "comment")
 
 		isView := comment.Valid && strings.Contains(comment.String, "VIEW")
 		info := models.TableInfo{
-			TableName:  name.String,
+			TableName:  name,
 			TableType:  map[bool]string{true: "VIEW", false: "BASE TABLE"}[isView],
 			RowCount:   nullInt64ToUInt64(rowCount),
 			Comment:    nullStr(comment),
@@ -175,6 +220,28 @@ func mysqlGetTablesCategorized(ctx context.Context, dbConn db.Executor, database
 	}
 
 	return result, rows.Err()
+}
+
+func categorizeTablesWithSearch(tables []models.TableInfo, search *string) models.TablesResult {
+	result := models.TablesResult{
+		Tables: []models.TableInfo{},
+		Views:  []models.TableInfo{},
+	}
+	needle := ""
+	if search != nil {
+		needle = strings.ToLower(*search)
+	}
+	for _, t := range tables {
+		if needle != "" && !strings.Contains(strings.ToLower(t.TableName), needle) {
+			continue
+		}
+		if strings.Contains(strings.ToUpper(t.TableType), "VIEW") {
+			result.Views = append(result.Views, t)
+		} else {
+			result.Tables = append(result.Tables, t)
+		}
+	}
+	return result
 }
 
 func mysqlGetAllColumns(ctx context.Context, dbConn db.Executor, database *string) (models.AllColumnsResult, error) {

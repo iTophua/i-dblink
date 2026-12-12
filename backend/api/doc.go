@@ -249,10 +249,10 @@ func (h *Handler) GenerateDoc(w http.ResponseWriter, r *http.Request) {
 func getTablesCategorized(ctx context.Context, exec db.Executor, dbType string, database *string, search *string) (models.TablesResult, error) {
 	// 复用 metadata handler 的逻辑
 	var result models.TablesResult
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		return mysqlGetTablesCategorized(ctx, exec, database, search)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		return postgresGetTablesCategorized(ctx, exec, database, search)
 	case "sqlite":
 		return sqliteGetTablesCategorized(ctx, exec, database, search)
@@ -273,10 +273,10 @@ func getTablesCategorized(ctx context.Context, exec db.Executor, dbType string, 
 
 // getColumnsForDoc 获取列信息
 func getColumnsForDoc(ctx context.Context, exec db.Executor, dbType string, tableName string, database *string) ([]models.ColumnInfo, error) {
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		return mysqlGetColumns(ctx, exec, tableName, database)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		return postgresGetColumns(ctx, exec, tableName, database, nil)
 	case "sqlite":
 		return sqliteGetColumns(ctx, exec, tableName, database)
@@ -297,10 +297,10 @@ func getColumnsForDoc(ctx context.Context, exec db.Executor, dbType string, tabl
 
 // getIndexesForDoc 获取索引信息
 func getIndexesForDoc(ctx context.Context, exec db.Executor, dbType string, tableName string, database *string) ([]models.IndexInfo, error) {
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		return mysqlGetIndexes(ctx, exec, tableName, database)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		return postgresGetIndexes(ctx, exec, tableName, database, nil)
 	case "sqlite":
 		return sqliteGetIndexes(ctx, exec, tableName, database)
@@ -319,10 +319,10 @@ func getIndexesForDoc(ctx context.Context, exec db.Executor, dbType string, tabl
 
 // getForeignKeysForDoc 获取外键信息
 func getForeignKeysForDoc(ctx context.Context, exec db.Executor, dbType string, tableName string, database *string) ([]models.ForeignKeyInfo, error) {
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		return mysqlGetForeignKeys(ctx, exec, tableName, database)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		return postgresGetForeignKeys(ctx, exec, tableName, database, nil)
 	case "sqlite":
 		return sqliteGetForeignKeys(ctx, exec, tableName, database)
@@ -341,10 +341,10 @@ func getForeignKeysForDoc(ctx context.Context, exec db.Executor, dbType string, 
 
 // getRoutinesForDoc 获取存储过程/函数
 func getRoutinesForDoc(ctx context.Context, exec db.Executor, dbType string, database *string) (models.RoutinesResult, error) {
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		return mysqlGetRoutines(ctx, exec, database)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		return postgresGetRoutines(ctx, exec, database)
 	case "sqlite":
 		return models.RoutinesResult{Procedures: []models.RoutineInfo{}, Functions: []models.RoutineInfo{}}, nil
@@ -362,10 +362,10 @@ func getRoutinesForDoc(ctx context.Context, exec db.Executor, dbType string, dat
 
 // getRoutineBodyForDoc 获取存储过程/函数定义
 func getRoutineBodyForDoc(ctx context.Context, exec db.Executor, dbType string, database string, name string, routineType string) (string, error) {
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		return mysqlGetRoutineBody(ctx, exec, database, name, routineType)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		return postgresGetRoutineBody(ctx, exec, name, routineType)
 	case "dameng":
 		return damengGetRoutineBody(ctx, exec, database, name, routineType)
@@ -596,10 +596,10 @@ func writeRoutinesDocs(ctx context.Context, exec db.Executor, dbType string, dat
 func writeTriggersDocs(ctx context.Context, exec db.Executor, dbType string, database *string, md *strings.Builder, tr *docText) {
 	// 触发器需要通过 pool 访问，这里用 GetPool 的方式
 	// 由于 doc handler 已经通过 exec 执行，我们用不同方式获取触发器
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		writeTriggersFromQuery(ctx, exec, dbType, database, md, tr)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		writeTriggersFromQuery(ctx, exec, dbType, database, md, tr)
 	case "sqlserver":
 		writeTriggersFromQuery(ctx, exec, dbType, database, md, tr)
@@ -611,8 +611,8 @@ func writeTriggersDocs(ctx context.Context, exec db.Executor, dbType string, dat
 func writeTriggersFromQuery(ctx context.Context, exec db.Executor, dbType string, database *string, md *strings.Builder, tr *docText) {
 	var rows [][]interface{}
 
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		result, qErr := execQuery(ctx, exec,
 			"SELECT TRIGGER_NAME, EVENT_MANIPULATION, EVENT_OBJECT_TABLE, ACTION_TIMING, ACTION_STATEMENT "+
 				"FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ?", *database)
@@ -620,7 +620,7 @@ func writeTriggersFromQuery(ctx context.Context, exec db.Executor, dbType string
 			return
 		}
 		rows = result
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		result, qErr := execQuery(ctx, exec,
 			"SELECT tgname, tgtype::text, c.relname, '' FROM pg_trigger t "+
 				"JOIN pg_class c ON c.oid = t.tgrelid "+

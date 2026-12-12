@@ -60,10 +60,10 @@ func (h *Handler) GetServerStatus(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var status ServerStatus
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		status, err = mysqlGetServerStatus(ctx, exec)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		status, err = postgresGetServerStatus(ctx, exec)
 	case "sqlserver":
 		status, err = sqlserverGetServerStatus(ctx, exec)

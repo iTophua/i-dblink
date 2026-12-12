@@ -788,9 +788,10 @@ func isTransientNetworkError(err error) bool {
 }
 
 func openDB(args ConnectArgs) (*sql.DB, error) {
-	switch args.DbType {
-	case "mysql":
+	if IsMySQLFamily(args.DbType) {
 		return openMySQL(args)
+	}
+	switch args.DbType {
 	case "postgresql":
 		return openPostgres(args)
 	case "sqlite":

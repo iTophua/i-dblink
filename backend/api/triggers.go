@@ -48,11 +48,10 @@ func (h *Handler) GetTriggers(w http.ResponseWriter, r *http.Request) {
 // getTriggers 根据数据库类型获取触发器列表
 func getTriggers(ctx context.Context, exec db.Executor, dbType, database string) ([]map[string]interface{}, error) {
 	var triggers []map[string]interface{}
-	db := exec
 
-	switch dbType {
-	case "mysql", "mariadb":
-		rows, err := db.QueryContext(ctx,
+	switch db.SQLFamily(dbType) {
+	case "mysql":
+		rows, err := exec.QueryContext(ctx,
 			"SELECT TRIGGER_NAME, EVENT_MANIPULATION, EVENT_OBJECT_SCHEMA, EVENT_OBJECT_TABLE, "+
 				"ACTION_TIMING, CREATED, ACTION_STATEMENT FROM information_schema.TRIGGERS"+
 				" WHERE TRIGGER_SCHEMA = ?",
@@ -77,11 +76,11 @@ func getTriggers(ctx context.Context, exec db.Executor, dbType, database string)
 			}
 		}
 
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		// 触发器属于库，不按 schema 过滤，只排除系统 schema。此前把库名当 schema 传给
 		// $1::regnamespace，一律报「schema 不存在」；前端拿触发器和过程、函数一起
 		// Promise.all，它一失败，过程和函数的列表也跟着没了
-		rows, err := db.QueryContext(ctx, `
+		rows, err := exec.QueryContext(ctx, `
 			SELECT n.nspname, t.tgname, pg_get_triggerdef(t.oid), c.relname
 			FROM pg_catalog.pg_trigger t
 			JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
@@ -109,7 +108,7 @@ func getTriggers(ctx context.Context, exec db.Executor, dbType, database string)
 
 	case "sqlite":
 		// SQLite 从 sqlite_master 获取触发器
-		rows, err := db.QueryContext(ctx,
+		rows, err := exec.QueryContext(ctx,
 			"SELECT name, sql FROM sqlite_master WHERE type='trigger'",
 		)
 		if err != nil {
@@ -128,7 +127,7 @@ func getTriggers(ctx context.Context, exec db.Executor, dbType, database string)
 		}
 
 	case "dameng":
-		rows, err := db.QueryContext(ctx,
+		rows, err := exec.QueryContext(ctx,
 			"SELECT object_name, text FROM user_objects WHERE object_type = 'TRIGGER'",
 		)
 		if err != nil {
@@ -147,7 +146,7 @@ func getTriggers(ctx context.Context, exec db.Executor, dbType, database string)
 		}
 
 	case "sqlserver":
-		rows, err := db.QueryContext(ctx, `
+		rows, err := exec.QueryContext(ctx, `
 			SELECT t.name AS trigger_name,
 				OBJECT_NAME(t.parent_id) AS table_name,
 				m.definition
@@ -172,7 +171,7 @@ func getTriggers(ctx context.Context, exec db.Executor, dbType, database string)
 		}
 
 	case "oracle":
-		rows, err := db.QueryContext(ctx, `
+		rows, err := exec.QueryContext(ctx, `
 			SELECT trigger_name, table_name, trigger_body
 			FROM user_triggers
 			ORDER BY trigger_name
@@ -233,7 +232,7 @@ func (h *Handler) GetEvents(w http.ResponseWriter, r *http.Request) {
 func getEvents(pool *db.DBPool, database string) ([]map[string]interface{}, error) {
 	var events []map[string]interface{}
 
-	if pool.DbType != "mysql" && pool.DbType != "mariadb" {
+	if !db.IsMySQLFamily(pool.DbType) {
 		return events, nil
 	}
 

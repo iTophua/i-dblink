@@ -40,10 +40,10 @@ func (h *Handler) GetERDiagram(ctx context.Context, connectionID string, databas
 	ctx, cancel := context.WithTimeout(ctx, erQueryTimeout)
 	defer cancel()
 
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		return mysqlERDiagram(ctx, exec, database)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		return postgresERDiagram(ctx, exec)
 	case "sqlite":
 		return sqliteERDiagram(ctx, exec)
@@ -500,10 +500,10 @@ func genericERDiagram(ctx context.Context, exec db.Executor, dbType string, data
 }
 
 func allColumnsFor(ctx context.Context, exec db.Executor, dbType string, database *string) (models.AllColumnsResult, error) {
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "mysql":
 		return mysqlGetAllColumns(ctx, exec, database)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		return postgresGetAllColumns(ctx, exec, database)
 	case "sqlite":
 		return sqliteGetAllColumns(ctx, exec, database)
@@ -523,10 +523,10 @@ func allColumnsFor(ctx context.Context, exec db.Executor, dbType string, databas
 }
 
 func foreignKeysFor(ctx context.Context, exec db.Executor, dbType, table string, database *string) ([]models.ForeignKeyInfo, error) {
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "mysql":
 		return mysqlGetForeignKeys(ctx, exec, table, database)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		return postgresGetForeignKeys(ctx, exec, table, database, nil)
 	case "sqlite":
 		return sqliteGetForeignKeys(ctx, exec, table, database)

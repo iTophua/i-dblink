@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+
+	"idblink/backend/db"
 )
 
 // GetTableDDLRequest 获取建表语句请求
@@ -35,8 +37,7 @@ func (h *Handler) GetTableDDL(w http.ResponseWriter, r *http.Request) {
 	tableName, schema := req.TableName, req.Schema
 	// PG 系：表名可以带 schema（schema.表）；PG 不能在连接上切库，选了别的库就按库取连接——
 	// 拿默认库去查，查到的可能是另一个库里的同名表
-	switch pool.DbType {
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	if db.IsPostgresFamily(pool.DbType) {
 		tableName, schema = tableQualifier(pool.DbType, req.TableName, &req.Schema)
 		if req.Database != "" {
 			sqlDB, err = h.mgr.GetWithDatabase(req.ConnectionID, req.Database)
@@ -63,8 +64,8 @@ func (h *Handler) GetTableDDL(w http.ResponseWriter, r *http.Request) {
 func getTableDDL(sqlDB *sql.DB, dbType, tableName, database, schema string) ([]string, error) {
 	var ddls []string
 
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		// 连接未存默认库且调用方未传 database 时，取服务器端当前默认库；
 		// 仍拿不到则报可行动的错误，而不是拼出 ``.`` 触发 Error 1102 (Incorrect database name '')
 		if database == "" {
@@ -98,7 +99,7 @@ func getTableDDL(sqlDB *sql.DB, dbType, tableName, database, schema string) ([]s
 			}
 		}
 
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		ddl, err := postgresBuildTableDDL(sqlDB, schema, tableName)
 		if err != nil {
 			return nil, err

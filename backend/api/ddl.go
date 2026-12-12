@@ -9,12 +9,13 @@ import (
 	"time"
 	"unicode"
 
+	"idblink/backend/db"
 	"idblink/backend/models"
 )
 
 func quoteIdent(name string, dbType string) string {
-	switch dbType {
-	case "postgresql", "kingbase", "highgo", "vastbase", "oracle", "dameng":
+	switch db.SQLFamily(dbType) {
+	case "postgresql", "oracle", "dameng":
 		return fmt.Sprintf("\"%s\"", strings.ReplaceAll(name, "\"", "\"\""))
 	case "sqlserver":
 		return fmt.Sprintf("[%s]", strings.ReplaceAll(name, "]", "]]"))
@@ -267,20 +268,20 @@ func (h *Handler) MaintainTable(w http.ResponseWriter, r *http.Request) {
 
 	switch opLower {
 	case "optimize":
-		switch dbType {
+		switch db.SQLFamily(dbType) {
 		case "mysql":
 			sql = fmt.Sprintf("OPTIMIZE TABLE %s", tableRef)
-		case "postgresql", "kingbase", "highgo", "vastbase":
+		case "postgresql":
 			sql = fmt.Sprintf("VACUUM ANALYZE %s", tableRef)
 		default:
 			writeJSONError(w, fmt.Sprintf("OPTIMIZE 操作不支持 %s 数据库", dbType))
 			return
 		}
 	case "analyze":
-		switch dbType {
+		switch db.SQLFamily(dbType) {
 		case "mysql":
 			sql = fmt.Sprintf("ANALYZE TABLE %s", tableRef)
-		case "postgresql", "kingbase", "highgo", "vastbase":
+		case "postgresql":
 			sql = fmt.Sprintf("ANALYZE %s", tableRef)
 		case "sqlite":
 			sql = fmt.Sprintf("ANALYZE %s", tableRef)
@@ -291,7 +292,7 @@ func (h *Handler) MaintainTable(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "repair":
-		switch dbType {
+		switch db.SQLFamily(dbType) {
 		case "mysql":
 			sql = fmt.Sprintf("REPAIR TABLE %s", tableRef)
 		default:

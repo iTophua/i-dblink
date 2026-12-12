@@ -43,12 +43,12 @@ func (h *Handler) GetDatabaseDDL(w http.ResponseWriter, r *http.Request) {
 
 // getDatabaseDDL 根据数据库类型获取建库语句
 func getDatabaseDDL(pool *db.DBPool, database string) (string, error) {
-	db := pool.DB()
+	sqlDB := pool.DB()
 
-	switch pool.DbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(pool.DbType) {
+	case "mysql":
 		escapedDb := strings.ReplaceAll(database, "`", "``")
-		rows, err := db.Query(fmt.Sprintf("SHOW CREATE DATABASE `%s`", escapedDb))
+		rows, err := sqlDB.Query(fmt.Sprintf("SHOW CREATE DATABASE `%s`", escapedDb))
 		if err != nil {
 			return "", fmt.Errorf("show create database failed: %v", err)
 		}
@@ -62,7 +62,7 @@ func getDatabaseDDL(pool *db.DBPool, database string) (string, error) {
 		}
 		return "", fmt.Errorf("no DDL found for database: %s", database)
 
-	case "postgresql", "highgo", "vastbase":
+	case "postgresql":
 		ddl := fmt.Sprintf("CREATE DATABASE %s;", quoteIdentPG(database))
 		return ddl, nil
 
@@ -74,7 +74,7 @@ func getDatabaseDDL(pool *db.DBPool, database string) (string, error) {
 		ddl := fmt.Sprintf("CREATE DATABASE [%s];", database)
 		return ddl, nil
 
-	case "dameng", "kingbase":
+	case "dameng":
 		ddl := fmt.Sprintf("CREATE DATABASE \"%s\";", database)
 		return ddl, nil
 

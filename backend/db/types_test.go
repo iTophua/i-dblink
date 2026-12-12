@@ -1,0 +1,42 @@
+package db
+
+import "testing"
+
+func TestSQLFamilyAndHelpers(t *testing.T) {
+	mysqlTypes := []string{"mysql", "mariadb"}
+	for _, dt := range mysqlTypes {
+		if !IsMySQLFamily(dt) {
+			t.Errorf("IsMySQLFamily(%q) = false, want true", dt)
+		}
+		if IsPostgresFamily(dt) {
+			t.Errorf("IsPostgresFamily(%q) = true, want false", dt)
+		}
+		if got := SQLFamily(dt); got != "mysql" {
+			t.Errorf("SQLFamily(%q) = %q, want mysql", dt, got)
+		}
+	}
+
+	pgTypes := []string{"postgresql", "kingbase", "highgo", "vastbase"}
+	for _, dt := range pgTypes {
+		if !IsPostgresFamily(dt) {
+			t.Errorf("IsPostgresFamily(%q) = false, want true", dt)
+		}
+		if IsMySQLFamily(dt) {
+			t.Errorf("IsMySQLFamily(%q) = true, want false", dt)
+		}
+		if got := SQLFamily(dt); got != "postgresql" {
+			t.Errorf("SQLFamily(%q) = %q, want postgresql", dt, got)
+		}
+	}
+
+	standalone := []string{"sqlite", "sqlserver", "oracle", "dameng", "clickhouse", "tdengine"}
+	for _, dt := range standalone {
+		if got := SQLFamily(dt); got != dt {
+			t.Errorf("SQLFamily(%q) = %q, want %q", dt, got, dt)
+		}
+	}
+
+	if DefaultPort("mariadb") != 3306 {
+		t.Errorf("DefaultPort(mariadb) = %d, want 3306", DefaultPort("mariadb"))
+	}
+}

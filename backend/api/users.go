@@ -9,15 +9,16 @@ import (
 	"strings"
 	"time"
 
+	"idblink/backend/db"
 	"idblink/backend/models"
 )
 
 // UserPrivilege 用户权限信息
 type UserPrivilege struct {
-	User     string `json:"user"`
-	Host     string `json:"host"`
-	Database string `json:"database"`
-	Table    string `json:"table"`
+	User      string `json:"user"`
+	Host      string `json:"host"`
+	Database  string `json:"database"`
+	Table     string `json:"table"`
 	Privilege string `json:"privilege"`
 }
 
@@ -40,10 +41,10 @@ type DropUserRequest struct {
 
 // GrantRequest 授予权限请求
 type GrantRequest struct {
-	ConnectionID string `json:"connection_id"`
-	Database     string `json:"database,omitempty"`
-	Username     string `json:"username"`
-	Host         string `json:"host"`
+	ConnectionID string   `json:"connection_id"`
+	Database     string   `json:"database,omitempty"`
+	Username     string   `json:"username"`
+	Host         string   `json:"host"`
 	Privileges   []string `json:"privileges"`
 	DatabaseAll  bool     `json:"database_all"`
 	Table        string   `json:"table"`
@@ -51,10 +52,10 @@ type GrantRequest struct {
 
 // RevokeRequest 撤销权限请求
 type RevokeRequest struct {
-	ConnectionID string `json:"connection_id"`
-	Database     string `json:"database,omitempty"`
-	Username     string `json:"username"`
-	Host         string `json:"host"`
+	ConnectionID string   `json:"connection_id"`
+	Database     string   `json:"database,omitempty"`
+	Username     string   `json:"username"`
+	Host         string   `json:"host"`
 	Privileges   []string `json:"privileges"`
 	DatabaseAll  bool     `json:"database_all"`
 	Table        string   `json:"table"`
@@ -86,10 +87,10 @@ func (h *Handler) GetUsers(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var users []map[string]string
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		users, err = h.getMySQLUsers(ctx, exec)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		users, err = h.getPostgreSQLUsers(ctx, exec)
 	case "sqlite":
 		users = []map[string]string{{"user": "sqlite", "host": "%", "type": "builtin"}}
@@ -116,7 +117,9 @@ func (h *Handler) GetUsers(w http.ResponseWriter, r *http.Request) {
 }
 
 // getMySQLUsers 获取 MySQL 用户列表
-func (h *Handler) getMySQLUsers(ctx context.Context, exec interface{ QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) }) ([]map[string]string, error) {
+func (h *Handler) getMySQLUsers(ctx context.Context, exec interface {
+	QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error)
+}) ([]map[string]string, error) {
 	// Super_priv 在 MySQL 5.7+/8.0 与 MariaDB 的 mysql.user 中都存在，
 	// 用它区分 superuser/normal，避免前端"类型"列永远显示 "-"
 	rows, err := exec.QueryContext(ctx,
@@ -138,7 +141,9 @@ func (h *Handler) getMySQLUsers(ctx context.Context, exec interface{ QueryContex
 }
 
 // getPostgreSQLUsers 获取 PostgreSQL 用户列表
-func (h *Handler) getPostgreSQLUsers(ctx context.Context, exec interface{ QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) }) ([]map[string]string, error) {
+func (h *Handler) getPostgreSQLUsers(ctx context.Context, exec interface {
+	QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error)
+}) ([]map[string]string, error) {
 	rows, err := exec.QueryContext(ctx, "SELECT rolname AS rolname, CASE WHEN rolsuper THEN 'superuser' ELSE 'normal' END AS type FROM pg_roles WHERE rolcanlogin ORDER BY rolname")
 	if err != nil {
 		return nil, err
@@ -157,7 +162,9 @@ func (h *Handler) getPostgreSQLUsers(ctx context.Context, exec interface{ QueryC
 }
 
 // getSQLServerUsers 获取 SQL Server 用户列表
-func (h *Handler) getSQLServerUsers(ctx context.Context, exec interface{ QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) }) ([]map[string]string, error) {
+func (h *Handler) getSQLServerUsers(ctx context.Context, exec interface {
+	QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error)
+}) ([]map[string]string, error) {
 	rows, err := exec.QueryContext(ctx, "SELECT name, type_desc FROM sys.database_principals WHERE type IN ('S', 'U', 'G') AND name NOT LIKE '##%##'")
 	if err != nil {
 		return nil, err
@@ -176,7 +183,9 @@ func (h *Handler) getSQLServerUsers(ctx context.Context, exec interface{ QueryCo
 }
 
 // getOracleUsers 获取 Oracle 用户列表
-func (h *Handler) getOracleUsers(ctx context.Context, exec interface{ QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) }) ([]map[string]string, error) {
+func (h *Handler) getOracleUsers(ctx context.Context, exec interface {
+	QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error)
+}) ([]map[string]string, error) {
 	rows, err := exec.QueryContext(ctx, "SELECT username, account_status FROM dba_users WHERE account_status LIKE 'OPEN%' AND username NOT IN ('SYS', 'SYSTEM', 'OUTLN', 'DBSNMP', 'SYSMAN', 'MDSYS', 'ORDSYS', 'EXFSYS', 'WKSYS', 'CTXSYS', 'WMSYS', 'APPQOSSYS', 'AUDSYS', 'GOLDENGATE$REPLICATION$ADMIN', 'ORDDATA', 'OLAPSYS', 'SI_INFORMTN_SCHEMA', 'XDB', 'TSMSYS', 'ANONYMOUS', 'HR', 'OE', 'PM', 'SH', 'SCOTT', 'BI', 'APEX_030200', 'FLOWS_FILES', 'APEX_PUBLIC_USER', 'SPATIAL_CSW_ADMIN_USR', 'SPATIAL_WFS_ADMIN_USR', 'MDDATA', 'ORDPLUGINS', 'DV_OWNER', 'DV_WEB_ADMIN', 'DV_PUBLIC', 'LBACSYS', 'GSMADMIN_INTERNAL', 'DIP', 'RMAN', 'ORACLE_OCM')")
 	if err != nil {
 		return nil, err
@@ -195,7 +204,9 @@ func (h *Handler) getOracleUsers(ctx context.Context, exec interface{ QueryConte
 }
 
 // getDMUsers 获取达梦用户列表
-func (h *Handler) getDMUsers(ctx context.Context, exec interface{ QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) }) ([]map[string]string, error) {
+func (h *Handler) getDMUsers(ctx context.Context, exec interface {
+	QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error)
+}) ([]map[string]string, error) {
 	rows, err := exec.QueryContext(ctx, "SELECT USER_NAME, USER_TYPE FROM DBA_USERS WHERE USERNAME NOT IN ('SYSDBA', 'SYSAUDITOR', 'SYS')")
 	if err != nil {
 		return nil, err
@@ -231,10 +242,10 @@ func (h *Handler) GetPrivileges(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var privileges []UserPrivilege
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		privileges, err = h.getMySQLPrivileges(ctx, exec, req.Username, req.Host)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		privileges, err = h.getPostgreSQLPrivileges(ctx, exec, req.Username)
 	case "sqlserver":
 		privileges, err = h.getSQLServerPrivileges(ctx, exec, req.Username)
@@ -259,7 +270,9 @@ func (h *Handler) GetPrivileges(w http.ResponseWriter, r *http.Request) {
 }
 
 // getMySQLPrivileges 获取 MySQL 用户权限
-func (h *Handler) getMySQLPrivileges(ctx context.Context, exec interface{ QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) }, username, host string) ([]UserPrivilege, error) {
+func (h *Handler) getMySQLPrivileges(ctx context.Context, exec interface {
+	QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error)
+}, username, host string) ([]UserPrivilege, error) {
 	rows, err := exec.QueryContext(ctx, "SELECT PRIVILEGE_TYPE, IS_GRANTABLE FROM information_schema.USER_PRIVILEGES WHERE GRANTEE = CONCAT(\"'\", ?, \"'@'\", ?, \"'\")", username, host)
 	if err != nil {
 		return nil, err
@@ -282,7 +295,9 @@ func (h *Handler) getMySQLPrivileges(ctx context.Context, exec interface{ QueryC
 }
 
 // getPostgreSQLPrivileges 获取 PostgreSQL 用户权限
-func (h *Handler) getPostgreSQLPrivileges(ctx context.Context, exec interface{ QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) }, username string) ([]UserPrivilege, error) {
+func (h *Handler) getPostgreSQLPrivileges(ctx context.Context, exec interface {
+	QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error)
+}, username string) ([]UserPrivilege, error) {
 	rows, err := exec.QueryContext(ctx, "SELECT rolname, rolsuper, rolcreaterole, rolcreatedb, rolcanlogin, rolreplication FROM pg_roles WHERE rolname = $1", username)
 	if err != nil {
 		return nil, err
@@ -316,7 +331,9 @@ func (h *Handler) getPostgreSQLPrivileges(ctx context.Context, exec interface{ Q
 }
 
 // getSQLServerPrivileges 获取 SQL Server 用户权限
-func (h *Handler) getSQLServerPrivileges(ctx context.Context, exec interface{ QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) }, username string) ([]UserPrivilege, error) {
+func (h *Handler) getSQLServerPrivileges(ctx context.Context, exec interface {
+	QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error)
+}, username string) ([]UserPrivilege, error) {
 	rows, err := exec.QueryContext(ctx, "SELECT dp.name, dp.type_desc, CASE WHEN rp.permission_name IS NOT NULL THEN rp.permission_name ELSE 'VIEW DEFINITION' END as permission_name FROM sys.database_principals dp LEFT JOIN sys.database_permissions rp ON dp.principal_id = rp.grantee_id WHERE dp.name = @p1", username)
 	if err != nil {
 		return nil, err
@@ -338,7 +355,9 @@ func (h *Handler) getSQLServerPrivileges(ctx context.Context, exec interface{ Qu
 }
 
 // getOraclePrivileges 获取 Oracle 用户权限
-func (h *Handler) getOraclePrivileges(ctx context.Context, exec interface{ QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) }, username string) ([]UserPrivilege, error) {
+func (h *Handler) getOraclePrivileges(ctx context.Context, exec interface {
+	QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error)
+}, username string) ([]UserPrivilege, error) {
 	rows, err := exec.QueryContext(ctx, "SELECT privilege, grantee FROM dba_sys_privs WHERE grantee = $1 UNION SELECT 'TABLE_PRIVILEGE', grantee || ' on ' || owner || '.' || table_name FROM dba_tab_privs WHERE grantee = $1", username)
 	if err != nil {
 		return nil, err
@@ -360,7 +379,9 @@ func (h *Handler) getOraclePrivileges(ctx context.Context, exec interface{ Query
 }
 
 // getDMPrivileges 获取达梦用户权限
-func (h *Handler) getDMPrivileges(ctx context.Context, exec interface{ QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) }, username string) ([]UserPrivilege, error) {
+func (h *Handler) getDMPrivileges(ctx context.Context, exec interface {
+	QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error)
+}, username string) ([]UserPrivilege, error) {
 	rows, err := exec.QueryContext(ctx, "SELECT privilege_name FROM dba_sys_privs WHERE grantee_name = $1 UNION SELECT 'TABLE_PRIVILEGE: ' || owner || '.' || table_name || ':' || privilege FROM dba_tab_privs WHERE grantee_name = $1", username)
 	if err != nil {
 		return nil, err
@@ -423,8 +444,8 @@ func buildCreateUserSQL(username, password, host, dbType string) (string, error)
 	if err := validateIdentifier(username); err != nil {
 		return "", fmt.Errorf("invalid username: %w", err)
 	}
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		if host == "" {
 			host = "%"
 		}
@@ -432,7 +453,7 @@ func buildCreateUserSQL(username, password, host, dbType string) (string, error)
 		// escapeStringLiteral 已转义单引号，无需字符集校验。
 		return fmt.Sprintf("CREATE USER %s@%s IDENTIFIED BY %s",
 			escapeStringLiteral(username), escapeStringLiteral(host), escapeStringLiteral(password)), nil
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		return fmt.Sprintf("CREATE ROLE %s WITH LOGIN PASSWORD %s",
 			quoteIdent(username, dbType), escapeStringLiteral(password)), nil
 	case "sqlserver":
@@ -491,14 +512,14 @@ func buildDropUserSQL(username, host, dbType string) (string, error) {
 	if err := validateIdentifier(username); err != nil {
 		return "", fmt.Errorf("invalid username: %w", err)
 	}
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		if host == "" {
 			host = "%"
 		}
 		return fmt.Sprintf("DROP USER IF EXISTS %s@%s",
 			escapeStringLiteral(username), escapeStringLiteral(host)), nil
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		return fmt.Sprintf("DROP ROLE IF EXISTS %s", quoteIdent(username, dbType)), nil
 	case "sqlserver":
 		return fmt.Sprintf("DROP LOGIN IF EXISTS %s", quoteIdent(username, dbType)), nil
@@ -561,8 +582,8 @@ func buildGrantSQL(req GrantRequest, dbType string) (string, error) {
 		privileges = "ALL"
 	}
 
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		host := req.Host
 		if host == "" {
 			host = "%"
@@ -580,7 +601,7 @@ func buildGrantSQL(req GrantRequest, dbType string) (string, error) {
 		tableRef := fmt.Sprintf("%s.%s", quoteIdent(req.Database, dbType), quoteIdent(req.Table, dbType))
 		return fmt.Sprintf("GRANT %s ON %s TO %s@%s", privileges, tableRef,
 			escapeStringLiteral(req.Username), escapeStringLiteral(host)), nil
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		if req.DatabaseAll {
 			if containsOnlyTablePrivs(req.Privileges) {
 				return fmt.Sprintf("GRANT %s ON ALL TABLES IN SCHEMA public TO %s", privileges,
@@ -692,8 +713,8 @@ func buildRevokeSQL(req RevokeRequest, dbType string) (string, error) {
 		privileges = "ALL"
 	}
 
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		host := req.Host
 		if host == "" {
 			host = "%"
@@ -711,7 +732,7 @@ func buildRevokeSQL(req RevokeRequest, dbType string) (string, error) {
 		tableRef := fmt.Sprintf("%s.%s", quoteIdent(req.Database, dbType), quoteIdent(req.Table, dbType))
 		return fmt.Sprintf("REVOKE %s ON %s FROM %s@%s", privileges, tableRef,
 			escapeStringLiteral(req.Username), escapeStringLiteral(host)), nil
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		if req.DatabaseAll {
 			if containsOnlyTablePrivs(req.Privileges) {
 				return fmt.Sprintf("REVOKE %s ON ALL TABLES IN SCHEMA public FROM %s", privileges,
@@ -777,10 +798,10 @@ func (h *Handler) GetTablePrivileges(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var privileges []UserPrivilege
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		privileges, err = h.getMySQLTablePrivileges(ctx, exec, req.Username, req.Host, req.Database)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		privileges, err = h.getPostgreSQLTablePrivileges(ctx, exec, req.Username, req.Database)
 	case "sqlserver":
 		privileges, err = h.getSQLServerTablePrivileges(ctx, exec, req.Username, req.Database)
@@ -805,7 +826,9 @@ func (h *Handler) GetTablePrivileges(w http.ResponseWriter, r *http.Request) {
 }
 
 // getMySQLTablePrivileges 获取 MySQL 表级权限
-func (h *Handler) getMySQLTablePrivileges(ctx context.Context, exec interface{ QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) }, username, host, database string) ([]UserPrivilege, error) {
+func (h *Handler) getMySQLTablePrivileges(ctx context.Context, exec interface {
+	QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error)
+}, username, host, database string) ([]UserPrivilege, error) {
 	if database == "" {
 		return nil, nil
 	}
@@ -833,7 +856,9 @@ func (h *Handler) getMySQLTablePrivileges(ctx context.Context, exec interface{ Q
 }
 
 // getPostgreSQLTablePrivileges 获取 PostgreSQL 表级权限
-func (h *Handler) getPostgreSQLTablePrivileges(ctx context.Context, exec interface{ QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) }, username, database string) ([]UserPrivilege, error) {
+func (h *Handler) getPostgreSQLTablePrivileges(ctx context.Context, exec interface {
+	QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error)
+}, username, database string) ([]UserPrivilege, error) {
 	if database == "" {
 		return nil, nil
 	}
@@ -860,7 +885,9 @@ func (h *Handler) getPostgreSQLTablePrivileges(ctx context.Context, exec interfa
 }
 
 // getSQLServerTablePrivileges 获取 SQL Server 表级权限
-func (h *Handler) getSQLServerTablePrivileges(ctx context.Context, exec interface{ QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) }, username, database string) ([]UserPrivilege, error) {
+func (h *Handler) getSQLServerTablePrivileges(ctx context.Context, exec interface {
+	QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error)
+}, username, database string) ([]UserPrivilege, error) {
 	if database == "" {
 		return nil, nil
 	}
@@ -887,7 +914,9 @@ func (h *Handler) getSQLServerTablePrivileges(ctx context.Context, exec interfac
 }
 
 // getOracleTablePrivileges 获取 Oracle 表级权限
-func (h *Handler) getOracleTablePrivileges(ctx context.Context, exec interface{ QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) }, username, database string) ([]UserPrivilege, error) {
+func (h *Handler) getOracleTablePrivileges(ctx context.Context, exec interface {
+	QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error)
+}, username, database string) ([]UserPrivilege, error) {
 	rows, err := exec.QueryContext(ctx, "SELECT owner, table_name, privilege FROM dba_tab_privs WHERE grantee = $1", username)
 	if err != nil {
 		return nil, err
@@ -911,7 +940,9 @@ func (h *Handler) getOracleTablePrivileges(ctx context.Context, exec interface{ 
 }
 
 // getDMTablePrivileges 获取达梦表级权限
-func (h *Handler) getDMTablePrivileges(ctx context.Context, exec interface{ QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) }, username, database string) ([]UserPrivilege, error) {
+func (h *Handler) getDMTablePrivileges(ctx context.Context, exec interface {
+	QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error)
+}, username, database string) ([]UserPrivilege, error) {
 	rows, err := exec.QueryContext(ctx, "SELECT owner, table_name, privilege_name FROM dba_tab_privs WHERE grantee_name = $1", username)
 	if err != nil {
 		return nil, err

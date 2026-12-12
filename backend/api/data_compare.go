@@ -256,10 +256,10 @@ func dcDisplayCells(names []string, vals []any) map[string]models.DataCompareCel
 // ── SQL 片段 ──
 
 func dcPlaceholder(dbType string, n int) string {
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "oracle", "dameng":
 		return ":" + strconv.Itoa(n)
-	case "mysql", "mariadb", "sqlite", "clickhouse", "tdengine":
+	case "mysql", "sqlite", "clickhouse", "tdengine":
 		return "?"
 	default:
 		return "$" + strconv.Itoa(n)
@@ -292,9 +292,8 @@ func dcSelectSQL(tableRef string, keys, compare []string, dbType string, limit i
 
 // dcSupportsLimit 支持 MySQL 风格 `LIMIT n` 的方言
 func dcSupportsLimit(dbType string) bool {
-	switch dbType {
-	case "mysql", "mariadb", "sqlite", "postgresql", "kingbase", "highgo", "vastbase",
-		"clickhouse", "tdengine":
+	switch db.SQLFamily(dbType) {
+	case "mysql", "sqlite", "postgresql", "clickhouse", "tdengine":
 		return true
 	}
 	return false
@@ -479,11 +478,7 @@ func dcTypeKindOf(dataType string) dcTypeKind {
 
 // dcAcceptsOffsetLiteral `'<时间>+00:00'` 这种带偏移量的时间字面量在哪些方言里直接可用
 func dcAcceptsOffsetLiteral(dbType string) bool {
-	switch dbType {
-	case "postgresql", "kingbase", "highgo", "vastbase":
-		return true
-	}
-	return false
+	return db.IsPostgresFamily(dbType)
 }
 
 func dcAcceptsTrueFalse(dbType string) bool {
@@ -540,8 +535,8 @@ func dcTimeLiteral(t time.Time, dbType string) string {
 
 func dcStringLiteral(s, dbType string) string {
 	escaped := strings.ReplaceAll(s, "'", "''")
-	switch dbType {
-	case "mysql", "mariadb", "clickhouse", "tdengine":
+	switch db.SQLFamily(dbType) {
+	case "mysql", "clickhouse", "tdengine":
 		// 默认 sql_mode 下反斜杠是转义符，NUL 必须转义
 		escaped = strings.ReplaceAll(escaped, "\\", "\\\\")
 		escaped = strings.ReplaceAll(escaped, "\x00", "\\0")
@@ -556,8 +551,8 @@ func dcStringLiteral(s, dbType string) string {
 
 func dcBinaryLiteral(b []byte, dbType string) string {
 	h := hex.EncodeToString(b)
-	switch dbType {
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	switch db.SQLFamily(dbType) {
+	case "postgresql":
 		return "'\\x" + h + "'::bytea"
 	case "sqlite":
 		return "X'" + h + "'"
@@ -602,7 +597,7 @@ func (h *Handler) dcResolveSide(ctx context.Context, connID, database, schema, t
 		return nil, err
 	}
 	tableRef := quoteIdent(table, dbType)
-	if dbType == "postgresql" || dbType == "kingbase" || dbType == "highgo" || dbType == "vastbase" {
+	if db.IsPostgresFamily(dbType) {
 		// 表不一定在 search_path 上；重名时各 schema 的列还会被并成一份结构。先定位它所在的 schema
 		schema, err = pgResolveTableSchema(ctx, exec, table, schema)
 		if err != nil {

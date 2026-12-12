@@ -11,6 +11,7 @@ import (
 
 	"idblink/backend"
 	"idblink/backend/api"
+	"idblink/backend/db"
 	"idblink/backend/models"
 )
 
@@ -618,26 +619,7 @@ func findConnectionByServerAccount(
 
 // defaultPortForDBType 各数据库类型的默认端口（port 未提供且无同服务器连接可继承时）
 func defaultPortForDBType(dbType string) int {
-	switch dbType {
-	case "mysql", "mariadb":
-		return 3306
-	case "postgresql", "highgo", "vastbase":
-		return 5432
-	case "oracle":
-		return 1521
-	case "sqlserver":
-		return 1433
-	case "dameng":
-		return 5236
-	case "kingbase":
-		return 54321
-	case "clickhouse":
-		return 8123
-	case "tdengine":
-		return 6041
-	default:
-		return 0
-	}
+	return db.DefaultPort(dbType)
 }
 
 // findReusableConnection 查找可复用的已存在连接（同一服务器+账号）。
@@ -1126,11 +1108,7 @@ func (s *Server) handleGetFunctionBody(ctx context.Context, req mcp.CallToolRequ
 
 // pgFamily PG 系的几种库：词法、限定名这些规则都一样
 func pgFamily(dbType string) bool {
-	switch dbType {
-	case "postgresql", "kingbase", "highgo", "vastbase":
-		return true
-	}
-	return false
+	return db.IsPostgresFamily(dbType)
 }
 
 // qualifiedRoutineName 把 schema 参数并进例程名字（schema.name）。只有 PG 系的例程定义查询认
@@ -1350,10 +1328,10 @@ func killConfirmationFailed(cause error) *mcp.CallToolResult {
 func (s *Server) ownConnectionID(ctx context.Context, connID string, database *string) string {
 	dbType := s.dbTypeOf(connID)
 	var q string
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		q = "SELECT CONNECTION_ID()"
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		q = "SELECT pg_backend_pid()"
 	case "sqlserver":
 		q = "SELECT @@SPID"

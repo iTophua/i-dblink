@@ -344,8 +344,8 @@ func migrateTableData(ctx context.Context, sourceExec, targetExec db.Executor, t
 		placeholders[i] = fmt.Sprintf("$%d", i+1)
 	}
 	// 根据数据库类型调整占位符
-	switch targetType {
-	case "mysql", "mariadb", "sqlite":
+	switch db.SQLFamily(targetType) {
+	case "mysql", "sqlite":
 		for i := range placeholders {
 			placeholders[i] = "?"
 		}

@@ -90,8 +90,7 @@ func dumpValueLiteral(v any, dbType string, colTypeName string) string {
 }
 
 func dumpTableRefName(info models.TableInfo, dbType string) string {
-	switch dbType {
-	case "postgresql", "kingbase", "highgo", "vastbase", "sqlserver":
+	if schemaQualifiedType(dbType) {
 		if info.Schema != "" && !strings.Contains(info.TableName, ".") {
 			return info.Schema + "." + info.TableName
 		}
@@ -105,10 +104,10 @@ func listObjectsForDump(ctx context.Context, exec db.Executor, dbType string, da
 		dbCopy := database
 		dbPtr = &dbCopy
 	}
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		return mysqlGetTablesCategorized(ctx, exec, dbPtr, nil)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		return postgresGetTablesCategorized(ctx, exec, dbPtr, nil)
 	case "sqlite":
 		return sqliteGetTablesCategorized(ctx, exec, dbPtr, nil)
@@ -168,8 +167,7 @@ func DumpDatabaseToFile(
 	}
 	dbType := pool.DbType
 	sqlDB := pool.DB()
-	switch dbType {
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	if db.IsPostgresFamily(dbType) {
 		if opts.Database != "" {
 			sqlDB, err = mgr.GetWithDatabase(opts.ConnectionID, opts.Database)
 			if err != nil {
@@ -266,7 +264,7 @@ func DumpDatabaseToFile(
 	if err := cw.WriteString(header); err != nil {
 		return DumpSQLResult{}, err
 	}
-	if dbType == "mysql" || dbType == "mariadb" {
+	if db.IsMySQLFamily(dbType) {
 		if err := cw.WriteString("SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS = 0;\n\n"); err != nil {
 			return DumpSQLResult{}, err
 		}
@@ -291,7 +289,7 @@ func DumpDatabaseToFile(
 		plainTable, schema := tableQualifier(dbType, rawTable, nil)
 		// 仅使用表名（PG/SQLServer 保留 schema.table），不硬编码库名以便恢复到其他同名/异名库
 		refInDump := quoteIdent(plainTable, dbType)
-		if schema != "" && (dbType == "postgresql" || dbType == "kingbase" || dbType == "highgo" || dbType == "vastbase" || dbType == "sqlserver") {
+		if schema != "" && schemaQualifiedType(dbType) {
 			refInDump = fmt.Sprintf("%s.%s", quoteIdent(schema, dbType), quoteIdent(plainTable, dbType))
 		}
 		refForQuery := buildTableRef(rawTable, opts.Database, dbType)
@@ -389,7 +387,7 @@ func DumpDatabaseToFile(
 
 		plainView, schema := tableQualifier(dbType, rawView, nil)
 		refInDump := quoteIdent(plainView, dbType)
-		if schema != "" && (dbType == "postgresql" || dbType == "kingbase" || dbType == "highgo" || dbType == "vastbase" || dbType == "sqlserver") {
+		if schema != "" && schemaQualifiedType(dbType) {
 			refInDump = fmt.Sprintf("%s.%s", quoteIdent(schema, dbType), quoteIdent(plainView, dbType))
 		}
 
@@ -424,7 +422,7 @@ func DumpDatabaseToFile(
 		viewsDumped++
 	}
 
-	if dbType == "mysql" || dbType == "mariadb" {
+	if db.IsMySQLFamily(dbType) {
 		if err := cw.WriteString("SET FOREIGN_KEY_CHECKS = 1;\n"); err != nil {
 			return DumpSQLResult{}, err
 		}

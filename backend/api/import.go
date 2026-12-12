@@ -31,8 +31,8 @@ func (h *Handler) BatchImport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	quoteChar := "`"
-	switch dbType {
-	case "postgresql", "kingbase", "highgo", "vastbase", "oracle", "dameng":
+	switch db.SQLFamily(dbType) {
+	case "postgresql", "oracle", "dameng":
 		quoteChar = "\""
 	case "sqlserver":
 		quoteChar = "["
@@ -49,15 +49,14 @@ func (h *Handler) BatchImport(w http.ResponseWriter, r *http.Request) {
 	// 表引用：PG 系的限定部分是 schema（取自「schema.表」）。此前把库名拼成 "库"."表"，
 	// PG 上导入一律报 schema 不存在，等于只有 MySQL 能导入
 	tableName := quoteIdent(req.TableName, dbType)
-	switch dbType {
-	case "mysql", "mariadb", "postgresql", "kingbase", "highgo", "vastbase":
+	switch db.SQLFamily(dbType) {
+	case "mysql", "postgresql":
 		tableName = buildTableRef(req.TableName, req.Database, dbType)
 	}
 
 	// 事务和语句落在哪个库的连接池上：PG 不能在连接上切库，必须按库；其余库用连接自己的池
 	txDatabase := ""
-	switch dbType {
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	if db.IsPostgresFamily(dbType) {
 		txDatabase = req.Database
 	}
 

@@ -1,0 +1,62 @@
+package db
+
+// IsMySQLFamily 判定是否使用 MySQL 协议与方言家族。
+func IsMySQLFamily(dbType string) bool {
+	switch dbType {
+	case "mysql", "mariadb":
+		return true
+	}
+	return false
+}
+
+// IsPostgresFamily 判定是否使用 PostgreSQL 协议与方言家族。
+func IsPostgresFamily(dbType string) bool {
+	switch dbType {
+	case "postgresql", "kingbase", "highgo", "vastbase":
+		return true
+	}
+	return false
+}
+
+// IsNoSQL 判定是否为非关系型（非 database/sql）数据库。
+func IsNoSQL(dbType string) bool {
+	return false
+}
+
+// SQLFamily 将各类数据库归并到其协议与 SQL 方言家族，供 switch 统一分派：
+//   - "mysql": MySQL 协议家族（MySQL / MariaDB 等）
+//   - "postgresql": PostgreSQL 协议家族（PostgreSQL / Kingbase / HighGo / VastBase 等）
+//   - 其余类型原样返回
+func SQLFamily(dbType string) string {
+	if IsMySQLFamily(dbType) {
+		return "mysql"
+	}
+	if IsPostgresFamily(dbType) {
+		return "postgresql"
+	}
+	return dbType
+}
+
+// DefaultPort 返回数据库类型的标准默认端口（无端口如 sqlite 返回 0）。
+func DefaultPort(dbType string) int {
+	switch dbType {
+	case "mysql", "mariadb":
+		return 3306
+	case "postgresql", "highgo", "vastbase":
+		return 5432
+	case "kingbase":
+		return 54321
+	case "oracle":
+		return 1521
+	case "sqlserver":
+		return 1433
+	case "dameng":
+		return 5236
+	case "clickhouse":
+		return 8123
+	case "tdengine":
+		return 6041
+	default:
+		return 0
+	}
+}

@@ -160,13 +160,7 @@ func (h *Handler) CompareSchema(w http.ResponseWriter, r *http.Request) {
 
 // dialectFamily 同一家族的库之间，一边的 DDL 可以直接拿到另一边执行
 func dialectFamily(dbType string) string {
-	switch dbType {
-	case "mysql", "mariadb":
-		return "mysql"
-	case "postgresql", "kingbase", "highgo", "vastbase":
-		return "postgresql"
-	}
-	return dbType
+	return db.SQLFamily(dbType)
 }
 
 // tablesOnlyInTarget 目标库里有、源库里没有的表。只是告知：同步不会碰它们
@@ -235,8 +229,8 @@ func (h *Handler) compareSingleTable(
 // getTableMetadata 取一张表在比较里要用的三样东西：列、索引、外键。
 // 用的就是表结构页的查询：类型带长度（varchar(64)）、默认值的格式在真实库上验证过
 func (h *Handler) getTableMetadata(ctx context.Context, exec db.Executor, dbType string, database *string, tableName string) (models.TableStructure, error) {
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		columns, err := mysqlGetColumns(ctx, exec, tableName, database)
 		if err != nil {
 			return models.TableStructure{}, err
@@ -251,7 +245,7 @@ func (h *Handler) getTableMetadata(ctx context.Context, exec db.Executor, dbType
 		}
 		result.ForeignKeys, err = mysqlGetForeignKeys(ctx, exec, tableName, database)
 		return result, err
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		var result models.TableStructure
 		var err error
 		// 和表清单一致：只比 public schema 下的表
@@ -516,8 +510,8 @@ func buildColumnDef(col models.ColumnInfo, dbType string) string {
 	} else {
 		def += " NOT NULL"
 	}
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		def += mysqlDefaultClause(deref(col.ColumnDefault), deref(col.Extra))
 		def += mysqlExtraClause(deref(col.Extra))
 	default:
@@ -655,7 +649,7 @@ func (h *Handler) generateAlterSQL(diff *SchemaDiffResult, sourceDBType, targetD
 				unique, name, table, quoteIdentList(idx.ColumnNames, idx.ColumnName, targetDBType)))
 		case "added": // 目标表多出来的索引
 			drop := fmt.Sprintf("DROP INDEX %s", name)
-			if targetDBType == "mysql" || targetDBType == "mariadb" || targetDBType == "sqlserver" {
+			if db.IsMySQLFamily(targetDBType) || targetDBType == "sqlserver" {
 				drop = fmt.Sprintf("DROP INDEX %s ON %s", name, table)
 			}
 			notes = append(notes, fmt.Sprintf("-- 目标表多出的索引 %s（确认后手动执行）：\n-- %s", idx.IndexName, drop))
@@ -680,7 +674,7 @@ func (h *Handler) generateAlterSQL(diff *SchemaDiffResult, sourceDBType, targetD
 				quoteIdentList(fk.ReferencedColumns, fk.ReferencedColumn, targetDBType)))
 		case "added": // 目标表多出来的外键
 			drop := fmt.Sprintf("ALTER TABLE %s DROP CONSTRAINT %s", table, name)
-			if targetDBType == "mysql" || targetDBType == "mariadb" {
+			if db.IsMySQLFamily(targetDBType) {
 				drop = fmt.Sprintf("ALTER TABLE %s DROP FOREIGN KEY %s", table, name)
 			}
 			notes = append(notes, fmt.Sprintf("-- 目标表多出的外键 %s（确认后手动执行）：\n-- %s", fk.ConstraintName, drop))
@@ -708,13 +702,13 @@ func quoteIdentList(names []string, fallback string, dbType string) string {
 func (h *Handler) getTablesForCompare(ctx context.Context, exec db.Executor, dbType string, database *string) ([]string, error) {
 	var query string
 	var args []any
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		query = "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE = 'BASE TABLE' AND TABLE_SCHEMA = COALESCE(?, DATABASE()) ORDER BY TABLE_NAME"
 		if database != nil {
 			args = append(args, *database)
 		}
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		query = "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename"
 	default:
 		return nil, fmt.Errorf("unsupported database type: %s", dbType)

@@ -38,10 +38,10 @@ func (h *Handler) GetDatabases(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var databases []string
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "mysql":
 		databases, err = mysqlGetDatabases(ctx, exec)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		databases, err = postgresGetDatabases(ctx, exec)
 	case "sqlite":
 		databases = []string{"main"}
@@ -90,10 +90,10 @@ func (h *Handler) GetTables(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var tables []models.TableInfo
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "mysql":
 		tables, err = mysqlGetTables(ctx, exec, req.Database)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		tables, err = postgresGetTables(ctx, exec, req.Database)
 	case "sqlite":
 		tables, err = sqliteGetTables(ctx, exec, req.Database)
@@ -149,10 +149,10 @@ func (h *Handler) GetTablesCategorized(w http.ResponseWriter, r *http.Request) {
 		Tables: []models.TableInfo{},
 		Views:  []models.TableInfo{},
 	}
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "mysql":
 		result, err = mysqlGetTablesCategorized(ctx, exec, req.Database, req.Search)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		result, err = postgresGetTablesCategorized(ctx, exec, req.Database, req.Search)
 	case "sqlite":
 		result, err = sqliteGetTablesCategorized(ctx, exec, req.Database, req.Search)
@@ -208,10 +208,10 @@ func (h *Handler) GetColumns(w http.ResponseWriter, r *http.Request) {
 	// 限定部分：MySQL 是库名，PG 系 / SQL Server 是 schema（取自「schema.表」或请求的 schema）
 	table, qualifier := tableQualifier(dbType, *req.TableName, req.Schema)
 	getColumns := func(name string, qualifier string) ([]models.ColumnInfo, error) {
-		switch dbType {
+		switch db.SQLFamily(dbType) {
 		case "mysql":
 			return mysqlGetColumns(ctx, exec, name, mysqlDatabaseArg(req.Database, qualifier))
-		case "postgresql", "kingbase", "highgo", "vastbase":
+		case "postgresql":
 			return postgresGetColumns(ctx, exec, name, req.Database, strPtr(qualifier))
 		case "sqlite":
 			return sqliteGetColumns(ctx, exec, name, req.Database)
@@ -268,10 +268,10 @@ func (h *Handler) GetAllColumns(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var result models.AllColumnsResult
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "mysql":
 		result, err = mysqlGetAllColumns(ctx, exec, req.Database)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		result, err = postgresGetAllColumns(ctx, exec, req.Database)
 	case "sqlite":
 		result, err = sqliteGetAllColumns(ctx, exec, req.Database)
@@ -330,10 +330,10 @@ func (h *Handler) GetIndexes(w http.ResponseWriter, r *http.Request) {
 	table, qualifier := tableQualifier(dbType, *req.TableName, req.Schema)
 
 	var indexes []models.IndexInfo
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "mysql":
 		indexes, err = mysqlGetIndexes(ctx, exec, table, mysqlDatabaseArg(req.Database, qualifier))
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		indexes, err = postgresGetIndexes(ctx, exec, table, req.Database, strPtr(qualifier))
 	case "sqlite":
 		indexes, err = sqliteGetIndexes(ctx, exec, table, req.Database)
@@ -387,10 +387,10 @@ func (h *Handler) GetForeignKeys(w http.ResponseWriter, r *http.Request) {
 	table, qualifier := tableQualifier(dbType, *req.TableName, req.Schema)
 
 	var fks []models.ForeignKeyInfo
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "mysql":
 		fks, err = mysqlGetForeignKeys(ctx, exec, table, mysqlDatabaseArg(req.Database, qualifier))
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		fks, err = postgresGetForeignKeys(ctx, exec, table, req.Database, strPtr(qualifier))
 	case "sqlite":
 		fks, err = sqliteGetForeignKeys(ctx, exec, table, req.Database)
@@ -444,10 +444,10 @@ func (h *Handler) GetTableStructure(w http.ResponseWriter, r *http.Request) {
 	table, qualifier := tableQualifier(dbType, *req.TableName, req.Schema)
 
 	var structure models.TableStructure
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "mysql":
 		structure, err = mysqlGetTableStructure(ctx, exec, table, mysqlDatabaseArg(req.Database, qualifier))
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		structure, err = postgresGetTableStructure(ctx, exec, table, req.Database, strPtr(qualifier))
 	case "sqlite":
 		structure, err = sqliteGetTableStructure(ctx, exec, table, req.Database)
@@ -526,10 +526,10 @@ func (h *Handler) GetRoutines(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var result models.RoutinesResult
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "mysql":
 		result, err = mysqlGetRoutines(ctx, exec, req.Database)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		result, err = postgresGetRoutines(ctx, exec, req.Database)
 	case "sqlite":
 		result = models.RoutinesResult{Procedures: []models.RoutineInfo{}, Functions: []models.RoutineInfo{}}
@@ -572,10 +572,10 @@ func (h *Handler) GetProcedures(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var result models.RoutinesResult
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "mysql":
 		result, err = mysqlGetRoutines(ctx, exec, req.Database)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		result, err = postgresGetRoutines(ctx, exec, req.Database)
 	case "sqlite":
 		result = models.RoutinesResult{Procedures: []models.RoutineInfo{}, Functions: []models.RoutineInfo{}}
@@ -622,10 +622,10 @@ func (h *Handler) GetFunctions(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var result models.RoutinesResult
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "mysql":
 		result, err = mysqlGetRoutines(ctx, exec, req.Database)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		result, err = postgresGetRoutines(ctx, exec, req.Database)
 	case "sqlite":
 		result = models.RoutinesResult{Procedures: []models.RoutineInfo{}, Functions: []models.RoutineInfo{}}
@@ -667,8 +667,8 @@ func (h *Handler) GetProcedureBody(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Database != "" {
-		switch dbType {
-		case "postgresql", "kingbase", "highgo", "vastbase":
+		switch db.SQLFamily(dbType) {
+		case "postgresql":
 			exec, err = h.mgr.GetExecutor(req.ConnectionID, req.Database)
 			if err != nil {
 				writeJSONError(w, err.Error())
@@ -681,10 +681,10 @@ func (h *Handler) GetProcedureBody(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var body string
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "mysql":
 		body, err = mysqlGetRoutineBody(ctx, exec, req.Database, req.ProcedureName, "PROCEDURE")
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		body, err = postgresGetRoutineBody(ctx, exec, req.ProcedureName, "PROCEDURE")
 	case "dameng":
 		body, err = damengGetRoutineBody(ctx, exec, req.Database, req.ProcedureName, "PROCEDURE")
@@ -722,8 +722,8 @@ func (h *Handler) GetFunctionBody(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Database != "" {
-		switch dbType {
-		case "postgresql", "kingbase", "highgo", "vastbase":
+		switch db.SQLFamily(dbType) {
+		case "postgresql":
 			exec, err = h.mgr.GetExecutor(req.ConnectionID, req.Database)
 			if err != nil {
 				writeJSONError(w, err.Error())
@@ -736,10 +736,10 @@ func (h *Handler) GetFunctionBody(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var body string
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "mysql":
 		body, err = mysqlGetRoutineBody(ctx, exec, req.Database, req.FunctionName, "FUNCTION")
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		body, err = postgresGetRoutineBody(ctx, exec, req.FunctionName, "FUNCTION")
 	case "dameng":
 		body, err = damengGetRoutineBody(ctx, exec, req.Database, req.FunctionName, "FUNCTION")
@@ -761,8 +761,8 @@ func (h *Handler) GetFunctionBody(w http.ResponseWriter, r *http.Request) {
 
 // resolvePGExec 为 PG 系数据库解析带 database 的执行器，其他类型原样返回
 func (h *Handler) resolvePGExec(exec db.Executor, connectionID string, dbType string, database *string) (db.Executor, error) {
-	switch dbType {
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	switch db.SQLFamily(dbType) {
+	case "postgresql":
 		if database != nil && *database != "" {
 			return h.mgr.GetExecutor(connectionID, *database)
 		}
@@ -793,8 +793,8 @@ func (h *Handler) GetSequences(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var sequences []models.SequenceInfo
-	switch dbType {
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	switch db.SQLFamily(dbType) {
+	case "postgresql":
 		sequences, err = postgresGetSequences(ctx, exec, req.Database)
 	default:
 		sequences = []models.SequenceInfo{}
@@ -827,8 +827,8 @@ func (h *Handler) ResetSequence(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Database != "" {
-		switch dbType {
-		case "postgresql", "kingbase", "highgo", "vastbase":
+		switch db.SQLFamily(dbType) {
+		case "postgresql":
 			exec, err = h.mgr.GetExecutor(req.ConnectionID, req.Database)
 			if err != nil {
 				writeJSONError(w, err.Error())
@@ -840,8 +840,8 @@ func (h *Handler) ResetSequence(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	switch dbType {
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	switch db.SQLFamily(dbType) {
+	case "postgresql":
 		err = postgresResetSequence(ctx, exec, req.SequenceName, req.Value)
 	default:
 		err = fmt.Errorf("unsupported db type for sequence reset: %s", dbType)
@@ -878,8 +878,8 @@ func (h *Handler) GetSchemas(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var schemas []string
-	switch dbType {
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	switch db.SQLFamily(dbType) {
+	case "postgresql":
 		schemas, err = postgresGetSchemas(ctx, exec, req.Database)
 	default:
 		schemas = []string{}
@@ -911,8 +911,8 @@ func (h *Handler) CreateSchema(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Database != "" {
-		switch dbType {
-		case "postgresql", "kingbase", "highgo", "vastbase":
+		switch db.SQLFamily(dbType) {
+		case "postgresql":
 			exec, err = h.mgr.GetExecutor(req.ConnectionID, req.Database)
 			if err != nil {
 				writeJSONError(w, err.Error())
@@ -924,8 +924,8 @@ func (h *Handler) CreateSchema(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	switch dbType {
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	switch db.SQLFamily(dbType) {
+	case "postgresql":
 		err = postgresCreateSchema(ctx, exec, req.SchemaName)
 	default:
 		err = fmt.Errorf("unsupported db type for schema creation: %s", dbType)
@@ -957,8 +957,8 @@ func (h *Handler) DropSchema(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Database != "" {
-		switch dbType {
-		case "postgresql", "kingbase", "highgo", "vastbase":
+		switch db.SQLFamily(dbType) {
+		case "postgresql":
 			exec, err = h.mgr.GetExecutor(req.ConnectionID, req.Database)
 			if err != nil {
 				writeJSONError(w, err.Error())
@@ -970,8 +970,8 @@ func (h *Handler) DropSchema(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	switch dbType {
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	switch db.SQLFamily(dbType) {
+	case "postgresql":
 		err = postgresDropSchema(ctx, exec, req.SchemaName)
 	default:
 		err = fmt.Errorf("unsupported db type for schema drop: %s", dbType)
@@ -1015,10 +1015,10 @@ func (h *Handler) GetCheckConstraints(w http.ResponseWriter, r *http.Request) {
 	table, qualifier := tableQualifier(dbType, *req.TableName, req.Schema)
 
 	var constraints []models.CheckConstraintInfo
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		constraints, err = mysqlGetCheckConstraints(ctx, exec, table, mysqlDatabaseArg(req.Database, qualifier))
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		constraints, err = postgresGetCheckConstraints(ctx, exec, table, req.Database, strPtr(qualifier))
 	default:
 		constraints = []models.CheckConstraintInfo{}

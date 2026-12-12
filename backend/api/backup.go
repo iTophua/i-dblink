@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 
+	"idblink/backend/db"
 	"idblink/backend/models"
 )
 
@@ -49,11 +50,11 @@ type RestoreRequest struct {
 
 // checkBackupTool 检测系统是否安装了备份工具
 func checkBackupTool(dbType string) (bool, string) {
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		path, _ := exec.LookPath("mysqldump")
 		return path != "", path
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		path, _ := exec.LookPath("pg_dump")
 		return path != "", path
 	default:
@@ -108,8 +109,8 @@ func (h *Handler) Backup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var cmd *exec.Cmd
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		cmdArgs := []string{
 			fmt.Sprintf("-h%s", args.Host),
 			fmt.Sprintf("-P%d", args.Port),
@@ -132,7 +133,7 @@ func (h *Handler) Backup(w http.ResponseWriter, r *http.Request) {
 			cmd.Env = append(os.Environ(), fmt.Sprintf("MYSQL_PWD=%s", args.Password))
 		}
 
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		cmdArgs := []string{
 			fmt.Sprintf("-h%s", args.Host),
 			fmt.Sprintf("-p%d", args.Port),
@@ -206,10 +207,10 @@ func (h *Handler) Restore(w http.ResponseWriter, r *http.Request) {
 
 	dbType := args.DbType
 	var toolName string
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		toolName = "mysql"
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		toolName = "pg_restore"
 	default:
 		writeJSONError(w, "不支持的数据库类型")
@@ -229,8 +230,8 @@ func (h *Handler) Restore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var cmd *exec.Cmd
-	switch dbType {
-	case "mysql", "mariadb":
+	switch db.SQLFamily(dbType) {
+	case "mysql":
 		cmdArgs := []string{
 			fmt.Sprintf("-h%s", args.Host),
 			fmt.Sprintf("-P%d", args.Port),
@@ -250,7 +251,7 @@ func (h *Handler) Restore(w http.ResponseWriter, r *http.Request) {
 		defer inFile.Close()
 		cmd.Stdin = inFile
 
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		cmdArgs := []string{
 			fmt.Sprintf("-h%s", args.Host),
 			fmt.Sprintf("-p%d", args.Port),

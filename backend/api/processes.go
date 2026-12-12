@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"idblink/backend/db"
@@ -60,10 +61,10 @@ func (h *Handler) GetProcessList(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var processes []ProcessInfo
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "mysql":
 		processes, err = mysqlGetProcessList(ctx, exec)
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		processes, err = postgresGetProcessList(ctx, exec)
 	case "sqlserver":
 		processes, err = sqlserverGetProcessList(ctx, exec)
@@ -126,10 +127,10 @@ func (h *Handler) KillProcess(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	switch dbType {
+	switch db.SQLFamily(dbType) {
 	case "mysql":
 		_, err = exec.ExecContext(ctx, fmt.Sprintf("KILL %s", req.ProcessID))
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql":
 		_, err = exec.ExecContext(ctx, fmt.Sprintf("SELECT pg_terminate_backend(%s)", req.ProcessID))
 	case "sqlserver":
 		_, err = exec.ExecContext(ctx, fmt.Sprintf("KILL %s", req.ProcessID))
@@ -167,38 +168,48 @@ func mysqlGetProcessList(ctx context.Context, dbConn db.Executor) ([]ProcessInfo
 	}
 	defer rows.Close()
 
+	// 按列名映射扫描：MySQL 返回 8 列，MariaDB 多 Progress 共 9 列，
+	// TiDB / OceanBase / Doris / StarRocks 各自多出扩展列，不能硬编码 8 个 Scan 目标。
+	cols, err := rows.Columns()
+	if err != nil {
+		return nil, err
+	}
+	colIdx := make(map[string]int, len(cols))
+	for i, c := range cols {
+		colIdx[strings.ToLower(c)] = i
+	}
+	getPtr := func(vals []sql.RawBytes, key string) *string {
+		idx, ok := colIdx[key]
+		if !ok || idx >= len(vals) || vals[idx] == nil {
+			return nil
+		}
+		s := string(vals[idx])
+		return &s
+	}
+
 	var result []ProcessInfo
 	for rows.Next() {
-		var p ProcessInfo
-		var id int64
-		var user, host, db, command, state sql.NullString
-		var info sql.NullString
-		var t sql.NullInt64
-
-		if err := rows.Scan(&id, &user, &host, &db, &command, &t, &state, &info); err != nil {
+		vals := make([]sql.RawBytes, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
 			return nil, err
 		}
-		p.ID = fmt.Sprintf("%d", id)
-		p.User = user.String
-		if host.Valid {
-			p.Host = &host.String
+		var p ProcessInfo
+		if s := getPtr(vals, "id"); s != nil {
+			p.ID = *s
 		}
-		if db.Valid {
-			p.Database = &db.String
+		if s := getPtr(vals, "user"); s != nil {
+			p.User = *s
 		}
-		if command.Valid {
-			p.Command = &command.String
-		}
-		if state.Valid {
-			p.State = &state.String
-		}
-		if info.Valid {
-			p.Info = &info.String
-		}
-		if t.Valid {
-			s := fmt.Sprintf("%d", t.Int64)
-			p.Time = &s
-		}
+		p.Host = getPtr(vals, "host")
+		p.Database = getPtr(vals, "db")
+		p.Command = getPtr(vals, "command")
+		p.Time = getPtr(vals, "time")
+		p.State = getPtr(vals, "state")
+		p.Info = getPtr(vals, "info")
 		result = append(result, p)
 	}
 	return result, rows.Err()

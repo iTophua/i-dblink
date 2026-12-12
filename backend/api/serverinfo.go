@@ -1,7 +1,6 @@
 package api
 
 import (
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -55,44 +54,67 @@ func getServerInfo(pool *db.DBPool, database string) (ServerInfoResponse, error)
 	var resp ServerInfoResponse
 	resp.ServerType = pool.DbType
 
-	var db *sql.DB
 	if pool.DbType == "sqlite" {
 		resp.Version = "SQLite"
 		resp.CharacterSet = "utf-8"
 		return resp, nil
 	}
 
-	db = pool.DB()
+	sqlDB := pool.DB()
 
-	switch pool.DbType {
-	case "mysql", "mariadb":
+	if pool.DbType == "kingbase" {
+		var version string
+		if err := sqlDB.QueryRow("SELECT banner FROM v$version WHERE rownum = 1").Scan(&version); err != nil {
+			if err2 := sqlDB.QueryRow("SELECT version()").Scan(&version); err2 != nil {
+				return resp, fmt.Errorf("get server info failed: %v", err)
+			}
+		}
+		resp.Version = version
+		resp.CharacterSet = "utf-8"
+		return resp, nil
+	}
+
+	switch db.SQLFamily(pool.DbType) {
+	case "mysql":
 		var version, charset, collation string
 		var maxConns int
-		err := db.QueryRow("SELECT VERSION(), @@character_set_server, @@collation_server, @@global.max_connections").
+		err := sqlDB.QueryRow("SELECT VERSION(), @@character_set_server, @@collation_server, @@global.max_connections").
 			Scan(&version, &charset, &collation, &maxConns)
 		if err != nil {
-			return resp, fmt.Errorf("get server info failed: %v", err)
+			// 部分 MySQL 兼容库（如 Doris / StarRocks / OceanBase 等）缺少个别系统变量，退回基础版本查询
+			if err2 := sqlDB.QueryRow("SELECT VERSION()").Scan(&version); err2 != nil {
+				return resp, fmt.Errorf("get server info failed: %v", err)
+			}
+			resp.Version = version
+			resp.CharacterSet = "utf8mb4"
+			return resp, nil
 		}
 		resp.Version = version
 		resp.CharacterSet = charset
 		resp.Collation = collation
 		resp.MaxConnections = &maxConns
 
-	case "postgresql", "highgo", "vastbase":
+	case "postgresql":
 		var version, charset string
 		var maxConns int
-		err := db.QueryRow("SELECT version(), current_setting('client_encoding'), (SELECT setting::int FROM pg_settings WHERE name = 'max_connections')").
+		err := sqlDB.QueryRow("SELECT version(), current_setting('client_encoding'), (SELECT setting::int FROM pg_settings WHERE name = 'max_connections')").
 			Scan(&version, &charset, &maxConns)
 		if err != nil {
-			return resp, fmt.Errorf("get server info failed: %v", err)
+			// CockroachDB 等 PG 协议库无 pg_settings.max_connections，退回基础版本查询
+			if err2 := sqlDB.QueryRow("SELECT version()").Scan(&version); err2 != nil {
+				return resp, fmt.Errorf("get server info failed: %v", err)
+			}
+			resp.Version = version
+			resp.CharacterSet = "UTF8"
+			return resp, nil
 		}
 		resp.Version = version
 		resp.CharacterSet = charset
 		resp.MaxConnections = &maxConns
 
-	case "dameng", "kingbase":
+	case "dameng":
 		var version string
-		err := db.QueryRow("SELECT banner FROM v$version WHERE rownum = 1").
+		err := sqlDB.QueryRow("SELECT banner FROM v$version WHERE rownum = 1").
 			Scan(&version)
 		if err != nil {
 			return resp, fmt.Errorf("get server info failed: %v", err)
@@ -102,7 +124,7 @@ func getServerInfo(pool *db.DBPool, database string) (ServerInfoResponse, error)
 
 	case "sqlserver":
 		var version string
-		err := db.QueryRow("SELECT @@VERSION").Scan(&version)
+		err := sqlDB.QueryRow("SELECT @@VERSION").Scan(&version)
 		if err != nil {
 			return resp, fmt.Errorf("get server info failed: %v", err)
 		}
@@ -111,7 +133,7 @@ func getServerInfo(pool *db.DBPool, database string) (ServerInfoResponse, error)
 
 	case "oracle":
 		var version string
-		err := db.QueryRow("SELECT banner FROM v$version WHERE rownum = 1").Scan(&version)
+		err := sqlDB.QueryRow("SELECT banner FROM v$version WHERE rownum = 1").Scan(&version)
 		if err != nil {
 			return resp, fmt.Errorf("get server info failed: %v", err)
 		}
