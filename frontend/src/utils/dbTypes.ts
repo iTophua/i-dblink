@@ -17,7 +17,7 @@ export function isNoSQLType(dbType?: string | null): boolean {
 
 /** 是否为 MySQL 协议家族 */
 export function isMySQLFamilyType(dbType?: string | null): boolean {
-  return dbType === 'mysql' || dbType === 'mariadb';
+  return dbType === 'mysql' || dbType === 'mariadb' || dbType === 'tidb';
 }
 
 /** 是否为 PostgreSQL 协议家族 */
@@ -64,4 +64,5 @@ export const DB_DEFAULT_PORTS: Record<DatabaseType, number> = {
   tdengine: 6041,
   redis: 6379,
   mongodb: 27017,
+  tidb: 4000,
 };

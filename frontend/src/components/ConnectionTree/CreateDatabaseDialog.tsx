@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Modal, Form, Input, Select, App } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
+import { isMySQLFamilyType, isPostgresFamilyType } from '../../utils/dbTypes';
 import { getErrorMessage } from '../../utils/getErrorMessage';
 
 interface CreateDatabaseDialogProps {
@@ -73,7 +74,7 @@ export function CreateDatabaseDialog({
       try {
         const lowerDbType = (dbType || '').toLowerCase();
 
-        if (lowerDbType === 'mysql' || lowerDbType === 'mariadb') {
+        if (isMySQLFamilyType(lowerDbType)) {
           const [charsetResult, collationResult] = await Promise.all([
             api.executeQuery(connectionId, 'SHOW CHARACTER SET'),
             api.executeQuery(connectionId, 'SHOW COLLATION'),
@@ -111,7 +112,7 @@ export function CreateDatabaseDialog({
           if (defaultCollationResult.rows?.[0]) {
             form.setFieldValue('collation', String(defaultCollationResult.rows[0][1]));
           }
-        } else if (['postgresql', 'kingbase', 'highgo', 'vastbase'].includes(lowerDbType)) {
+        } else if (isPostgresFamilyType(lowerDbType)) {
           const [encodingResult, collationResult] = await Promise.all([
             api.executeQuery(
               connectionId,
@@ -199,9 +200,10 @@ export function CreateDatabaseDialog({
       const dbName = values.databaseName.trim();
 
       let sql = '';
-      const upperDbType = (dbType || '').toUpperCase();
+      const lowerType = (dbType || '').toLowerCase();
+      const upperDbType = lowerType.toUpperCase();
 
-      if (upperDbType === 'MYSQL' || upperDbType === 'MARIADB') {
+      if (isMySQLFamilyType(lowerType)) {
         sql = `CREATE DATABASE \`${dbName}\``;
         if (values.charset) {
           sql += ` DEFAULT CHARACTER SET \`${values.charset}\``;
@@ -216,12 +218,7 @@ export function CreateDatabaseDialog({
           sql += ` COLLATE ${values.collation}`;
         }
         sql += ';';
-      } else if (
-        upperDbType === 'POSTGRESQL' ||
-        upperDbType === 'KINGBASE' ||
-        upperDbType === 'HIGHGO' ||
-        upperDbType === 'VASTBASE'
-      ) {
+      } else if (isPostgresFamilyType(lowerType)) {
         sql = `CREATE DATABASE "${dbName}"`;
         if (values.charset) {
           sql += ` WITH ENCODING = '${values.charset}'`;

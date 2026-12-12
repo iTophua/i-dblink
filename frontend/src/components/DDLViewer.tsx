@@ -7,6 +7,7 @@ import { format as formatSql, type SqlLanguage } from 'sql-formatter';
 import { useThemeColors } from '../hooks/useThemeColors';
 import { useAppStore } from '../stores/appStore';
 import type { DatabaseType } from '../types/api';
+import { isMySQLFamilyType, isPostgresFamilyType } from '../utils/dbTypes';
 
 interface DDLViewerProps {
   ddl: string;
@@ -19,15 +20,9 @@ interface DDLViewerProps {
 
 // sql-formatter 的方言名与我们的 db_type 不同名，且同族数据库共用同一方言
 function dialectOf(dbType: DatabaseType | undefined): SqlLanguage {
+  if (isMySQLFamilyType(dbType)) return 'mysql';
+  if (isPostgresFamilyType(dbType)) return 'postgresql';
   switch (dbType) {
-    case 'mysql':
-    case 'mariadb':
-      return 'mysql';
-    case 'postgresql':
-    case 'kingbase':
-    case 'highgo':
-    case 'vastbase':
-      return 'postgresql';
     case 'oracle':
     case 'dameng':
       return 'plsql';

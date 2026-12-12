@@ -418,6 +418,7 @@ export function mergeCompatibleDialect(dialect: DatabaseType): DatabaseType {
 export const DB_VERSIONS: Partial<Record<DatabaseType, string[]>> = {
   mysql: ['5.7', '8.0', '8.4', '9.0'],
   mariadb: ['10.5', '10.6', '10.11', '11.0', '11.4'],
+  tidb: ['6.5', '7.1', '7.5', '8.1', '8.5'],
   postgresql: ['12', '13', '14', '15', '16', '17'],
   sqlite: ['3.35', '3.36', '3.37', '3.38', '3.39', '3.40', '3.45', '3.46'],
   sqlserver: ['2016', '2017', '2019', '2022'],

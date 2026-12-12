@@ -1,4 +1,5 @@
 import { getDialect } from './sqlDialects';
+import { isPostgresFamilyType } from './dbTypes';
 
 /**
  * 数据库标识符转义 - 根据数据库类型选择合适的引号
@@ -32,11 +33,8 @@ export interface SplitSqlOptions {
  * 这种数据库的字符串里反斜杠是不是转义符。不认识的类型按「是」处理（沿用旧行为）
  */
 export function stringBackslashIsEscape(dbType?: string): boolean {
+  if (isPostgresFamilyType(dbType)) return false;
   switch (dbType) {
-    case 'postgresql':
-    case 'kingbase':
-    case 'highgo':
-    case 'vastbase':
     case 'sqlite':
     case 'sqlserver':
     case 'oracle':

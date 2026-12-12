@@ -8,17 +8,11 @@
  * MySQL 的库是单独一个参数（database），不走这里；其余库没有 schema 这一层。
  */
 
-const SCHEMA_QUALIFIED_TYPES = new Set([
-  'postgresql',
-  'kingbase',
-  'highgo',
-  'vastbase',
-  'sqlserver',
-]);
+import { isPostgresFamilyType } from './dbTypes';
 
 /** 这种库的表名里能不能带 schema */
 export function supportsSchemaQualifier(dbType: string | null | undefined): boolean {
-  return !!dbType && SCHEMA_QUALIFIED_TYPES.has(dbType);
+  return !!dbType && (isPostgresFamilyType(dbType) || dbType === 'sqlserver');
 }
 
 /** 表的完整名字：认 schema 的库带上 schema，其余库就是表名本身 */

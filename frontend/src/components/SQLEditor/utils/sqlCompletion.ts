@@ -1,3 +1,5 @@
+import { isMySQLFamilyType, isPostgresFamilyType } from '../../../utils/dbTypes';
+
 // ========== SQL 智能补全上下文分析器 ==========
 
 /**
@@ -180,29 +182,28 @@ export function shouldSuggestTables(ctx: SqlContext): boolean {
 export function getDbSpecificDataTypes(dbType: string | undefined): string[] {
   if (!dbType) return ['INT', 'VARCHAR(255)', 'TEXT', 'DECIMAL(10,2)', 'DATETIME', 'BOOLEAN'];
 
+  if (isMySQLFamilyType(dbType)) {
+    return [
+      'INT', 'BIGINT', 'SMALLINT', 'TINYINT',
+      'VARCHAR(255)', 'TEXT', 'LONGTEXT',
+      'DECIMAL(10,2)', 'FLOAT', 'DOUBLE',
+      'DATETIME', 'TIMESTAMP', 'DATE', 'TIME',
+      'BOOLEAN', 'JSON',
+      'CHAR(1)', 'BINARY(16)', 'BLOB',
+    ];
+  }
+  if (isPostgresFamilyType(dbType)) {
+    return [
+      'INTEGER', 'BIGINT', 'SMALLINT', 'SERIAL', 'BIGSERIAL',
+      'VARCHAR(255)', 'TEXT', 'CHAR(1)',
+      'NUMERIC(10,2)', 'REAL', 'DOUBLE PRECISION',
+      'TIMESTAMP', 'TIMESTAMPTZ', 'DATE', 'TIME',
+      'BOOLEAN', 'JSON', 'JSONB', 'UUID',
+      'BYTEA', 'ARRAY', 'INTERVAL',
+    ];
+  }
+
   switch (dbType) {
-    case 'mysql':
-    case 'mariadb':
-      return [
-        'INT', 'BIGINT', 'SMALLINT', 'TINYINT',
-        'VARCHAR(255)', 'TEXT', 'LONGTEXT',
-        'DECIMAL(10,2)', 'FLOAT', 'DOUBLE',
-        'DATETIME', 'TIMESTAMP', 'DATE', 'TIME',
-        'BOOLEAN', 'JSON',
-        'CHAR(1)', 'BINARY(16)', 'BLOB',
-      ];
-    case 'postgresql':
-    case 'kingbase':
-    case 'highgo':
-    case 'vastbase':
-      return [
-        'INTEGER', 'BIGINT', 'SMALLINT', 'SERIAL', 'BIGSERIAL',
-        'VARCHAR(255)', 'TEXT', 'CHAR(1)',
-        'NUMERIC(10,2)', 'REAL', 'DOUBLE PRECISION',
-        'TIMESTAMP', 'TIMESTAMPTZ', 'DATE', 'TIME',
-        'BOOLEAN', 'JSON', 'JSONB', 'UUID',
-        'BYTEA', 'ARRAY', 'INTERVAL',
-      ];
     case 'sqlite':
       return [
         'INTEGER', 'REAL', 'TEXT', 'BLOB', 'NUMERIC',

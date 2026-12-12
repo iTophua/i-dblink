@@ -10,6 +10,7 @@
  * ```
  */
 
+import { isMySQLFamilyType, isPostgresFamilyType } from '../dbTypes';
 import type { DatabaseType } from '../../types/api';
 import type { SqlDialect } from './types';
 import { mysqlDialect } from './mysql';
@@ -26,6 +27,7 @@ const dialectRegistry: Partial<Record<DatabaseType, SqlDialect>> = {
   sqlserver: sqlserverDialect,
   oracle: oracleDialect,
   mariadb: mysqlDialect, // MariaDB 兼容 MySQL
+  tidb: mysqlDialect, // TiDB 兼容 MySQL
   dameng: oracleDialect, // Dameng 兼容 Oracle
   kingbase: postgresDialect, // Kingbase 兼容 PostgreSQL
   highgo: postgresDialect, // HighGo 兼容 PostgreSQL
@@ -42,6 +44,8 @@ const dialectRegistry: Partial<Record<DatabaseType, SqlDialect>> = {
  * @returns SQL 方言实例
  */
 export function getDialect(dbType: DatabaseType | string | undefined): SqlDialect {
+  if (isMySQLFamilyType(dbType)) return mysqlDialect;
+  if (isPostgresFamilyType(dbType)) return postgresDialect;
   const key = (dbType || 'mysql') as DatabaseType;
   const dialect = dialectRegistry[key];
   if (!dialect) {

@@ -2,6 +2,7 @@ import { AutoComplete, Input } from 'antd';
 import type { InputRef } from 'antd';
 import React, { useMemo, useCallback, useRef, useEffect, useState } from 'react';
 import { useThemeColors } from '../hooks/useThemeColors';
+import { isPostgresFamilyType } from '../utils/dbTypes';
 
 interface SqlInputProps {
   value?: string;
@@ -315,23 +316,12 @@ export const SqlInput: React.FC<SqlInputProps> = ({
 
   // 根据数据库类型确定引号字符
   const getQuoteChar = useCallback(() => {
-    switch (dbType?.toLowerCase()) {
-      case 'mysql':
-      case 'mariadb':
-      case 'sqlite':
-        return '`';
-      case 'sqlserver':
-        return '['; // SQL Server 使用方括号，需要在末尾添加 ]
-      case 'postgresql':
-      case 'oracle':
-      case 'dameng':
-      case 'kingbase':
-      case 'highgo':
-      case 'vastbase':
-        return '"';
-      default:
-        return '`';
+    const dt = dbType?.toLowerCase();
+    if (dt === 'sqlserver') return '[';
+    if (dt === 'oracle' || dt === 'dameng' || isPostgresFamilyType(dt)) {
+      return '"';
     }
+    return '`';
   }, [dbType]);
 
   // 包装列名（根据数据库类型使用正确的引号）

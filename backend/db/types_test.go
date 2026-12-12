@@ -3,7 +3,7 @@ package db
 import "testing"
 
 func TestSQLFamilyAndHelpers(t *testing.T) {
-	mysqlTypes := []string{"mysql", "mariadb"}
+	mysqlTypes := []string{"mysql", "mariadb", "tidb"}
 	for _, dt := range mysqlTypes {
 		if !IsMySQLFamily(dt) {
 			t.Errorf("IsMySQLFamily(%q) = false, want true", dt)
@@ -38,5 +38,8 @@ func TestSQLFamilyAndHelpers(t *testing.T) {
 
 	if DefaultPort("mariadb") != 3306 {
 		t.Errorf("DefaultPort(mariadb) = %d, want 3306", DefaultPort("mariadb"))
+	}
+	if DefaultPort("tidb") != 4000 || !SupportsTx("tidb") {
+		t.Errorf("tidb port/tx mismatch: port=%d tx=%v", DefaultPort("tidb"), SupportsTx("tidb"))
 	}
 }

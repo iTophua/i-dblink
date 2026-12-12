@@ -116,6 +116,7 @@ export const DB_TYPE_COLORS: Record<string, string> = {
   tdengine: '#00AAE7', // TDengine 品牌蓝
   redis: '#DC382D', // Redis 品牌红
   mongodb: '#00AA55', // MongoDB 品牌绿
+  tidb: '#E30C34', // TiDB 品牌红
   default: '#4479A1',
 };
 

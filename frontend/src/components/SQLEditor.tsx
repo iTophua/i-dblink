@@ -18,6 +18,7 @@ import { ExpandAltOutlined, CopyOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { SQLOptimizePanel } from './SQLEditor/components/SQLOptimizePanel';
 import { useThemeColors } from '../hooks/useThemeColors';
+import { isPostgresFamilyType } from '../utils/dbTypes';
 import { api } from '../api';
 import { Events } from '@wailsio/runtime';
 import { useAppStore } from '../stores/appStore';
@@ -459,21 +460,21 @@ export function SQLEditor({
       message.success(t('common.sqlEditor.sqlRestored'));
       return;
     }
-    const dialectMap: Record<string, string> = {
-      mysql: 'mysql',
-      mariadb: 'mariadb',
-      postgresql: 'postgresql',
-      sqlite: 'sqlite',
-      sqlserver: 'transactsql',
-      oracle: 'plsql',
-      dameng: 'plsql', // 达梦兼容 Oracle
-      kingbase: 'postgresql', // 金仓兼容 PostgreSQL
-      highgo: 'postgresql', // 神通兼容 PostgreSQL
-      vastbase: 'postgresql', // 海量兼容 PostgreSQL
-    };
+    const formatterLang =
+      dbType === 'mariadb'
+        ? 'mariadb'
+        : dbType === 'sqlite'
+          ? 'sqlite'
+          : dbType === 'sqlserver'
+            ? 'transactsql'
+            : dbType === 'oracle' || dbType === 'dameng'
+              ? 'plsql'
+              : isPostgresFamilyType(dbType)
+                ? 'postgresql'
+                : 'mysql';
     try {
       const formatted = formatSql(sql, {
-        language: (dialectMap[dbType || ''] || 'mysql') as any,
+        language: formatterLang as any,
         keywordCase: 'upper',
         indentStyle: 'standard',
         linesBetweenQueries: 2,

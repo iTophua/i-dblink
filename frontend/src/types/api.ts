@@ -12,7 +12,8 @@ export type DatabaseType =
   | 'clickhouse'
   | 'tdengine'
   | 'redis'
-  | 'mongodb';
+  | 'mongodb'
+  | 'tidb';
 
 export type ConnectionStatus = 'connected' | 'disconnected' | 'loading';
 
