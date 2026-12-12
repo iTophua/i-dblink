@@ -5,6 +5,7 @@ export const isBaseTable = (tableType: string): boolean => {
     normalizedType === 'BASE TABLE' ||
     normalizedType === 'TABLE' ||
     normalizedType === 'BASE_TABLE' ||
+    normalizedType === 'COLLECTION' ||
     normalizedType === 'SYSTEM TABLE' ||
     normalizedType === 'SYSTEM TABLES' ||
     normalizedType === 'LOCAL TEMPORARY' ||

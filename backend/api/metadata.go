@@ -28,17 +28,31 @@ func (h *Handler) GetDatabases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if dbType, err := h.mgr.GetDBType(req.ConnectionID); err == nil && db.IsRedisFamily(dbType) {
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-		defer cancel()
-		databases, err := h.redisListDatabaseNames(ctx, req.ConnectionID)
-		w.Header().Set("Content-Type", "application/json")
-		if err != nil {
-			writeJSONError(w, err.Error())
+	if dbType, err := h.mgr.GetDBType(req.ConnectionID); err == nil {
+		if db.IsRedisFamily(dbType) {
+			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+			defer cancel()
+			databases, err := h.redisListDatabaseNames(ctx, req.ConnectionID)
+			w.Header().Set("Content-Type", "application/json")
+			if err != nil {
+				writeJSONError(w, err.Error())
+				return
+			}
+			json.NewEncoder(w).Encode(databases)
 			return
 		}
-		json.NewEncoder(w).Encode(databases)
-		return
+		if db.IsMongoDB(dbType) {
+			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+			defer cancel()
+			databases, err := h.mongoGetDatabases(ctx, req.ConnectionID)
+			w.Header().Set("Content-Type", "application/json")
+			if err != nil {
+				writeJSONError(w, err.Error())
+				return
+			}
+			json.NewEncoder(w).Encode(databases)
+			return
+		}
 	}
 
 	exec, dbType, err := h.getConnAndType(req.ConnectionID)
@@ -88,17 +102,32 @@ func (h *Handler) GetTables(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if dbType, err := h.mgr.GetDBType(req.ConnectionID); err == nil && db.IsRedisFamily(dbType) {
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-		defer cancel()
-		tables, err := h.redisGetTables(ctx, req.ConnectionID, req.Database, nil)
-		w.Header().Set("Content-Type", "application/json")
-		if err != nil {
-			writeJSONError(w, err.Error())
+	if dbType, err := h.mgr.GetDBType(req.ConnectionID); err == nil {
+		if db.IsRedisFamily(dbType) {
+			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+			defer cancel()
+			tables, err := h.redisGetTables(ctx, req.ConnectionID, req.Database, nil)
+			w.Header().Set("Content-Type", "application/json")
+			if err != nil {
+				writeJSONError(w, err.Error())
+				return
+			}
+			json.NewEncoder(w).Encode(tables)
 			return
 		}
-		json.NewEncoder(w).Encode(tables)
-		return
+		if db.IsMongoDB(dbType) {
+			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+			defer cancel()
+			res, err := h.mongoGetCollections(ctx, req.ConnectionID, req.Database, nil)
+			w.Header().Set("Content-Type", "application/json")
+			if err != nil {
+				writeJSONError(w, err.Error())
+				return
+			}
+			tables := append(res.Tables, res.Views...)
+			json.NewEncoder(w).Encode(tables)
+			return
+		}
 	}
 
 	exec, dbType, err := h.getConnAndType(req.ConnectionID)
@@ -157,17 +186,31 @@ func (h *Handler) GetTablesCategorized(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if dbType, err := h.mgr.GetDBType(req.ConnectionID); err == nil && db.IsRedisFamily(dbType) {
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-		defer cancel()
-		tables, err := h.redisGetTables(ctx, req.ConnectionID, req.Database, req.Search)
-		w.Header().Set("Content-Type", "application/json")
-		if err != nil {
-			writeJSONError(w, err.Error())
+	if dbType, err := h.mgr.GetDBType(req.ConnectionID); err == nil {
+		if db.IsRedisFamily(dbType) {
+			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+			defer cancel()
+			tables, err := h.redisGetTables(ctx, req.ConnectionID, req.Database, req.Search)
+			w.Header().Set("Content-Type", "application/json")
+			if err != nil {
+				writeJSONError(w, err.Error())
+				return
+			}
+			json.NewEncoder(w).Encode(models.TablesResult{Tables: tables, Views: []models.TableInfo{}})
 			return
 		}
-		json.NewEncoder(w).Encode(models.TablesResult{Tables: tables, Views: []models.TableInfo{}})
-		return
+		if db.IsMongoDB(dbType) {
+			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+			defer cancel()
+			res, err := h.mongoGetCollections(ctx, req.ConnectionID, req.Database, req.Search)
+			w.Header().Set("Content-Type", "application/json")
+			if err != nil {
+				writeJSONError(w, err.Error())
+				return
+			}
+			json.NewEncoder(w).Encode(res)
+			return
+		}
 	}
 
 	exec, dbType, err := h.getConnAndType(req.ConnectionID)
@@ -227,6 +270,23 @@ func (h *Handler) GetColumns(w http.ResponseWriter, r *http.Request) {
 
 	if req.TableName == nil {
 		writeJSONError(w, "table_name is required")
+		return
+	}
+
+	if dbType, err := h.mgr.GetDBType(req.ConnectionID); err == nil && db.IsMongoDB(dbType) {
+		dbName := ""
+		if req.Database != nil {
+			dbName = *req.Database
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		cols, err := h.mongoInferColumns(ctx, req.ConnectionID, dbName, *req.TableName)
+		w.Header().Set("Content-Type", "application/json")
+		if err != nil {
+			writeJSONError(w, err.Error())
+			return
+		}
+		json.NewEncoder(w).Encode(cols)
 		return
 	}
 
@@ -352,6 +412,23 @@ func (h *Handler) GetIndexes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if dbType, err := h.mgr.GetDBType(req.ConnectionID); err == nil && db.IsMongoDB(dbType) {
+		dbName := ""
+		if req.Database != nil {
+			dbName = *req.Database
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		idxs, err := h.mongoGetIndexes(ctx, req.ConnectionID, dbName, *req.TableName)
+		w.Header().Set("Content-Type", "application/json")
+		if err != nil {
+			writeJSONError(w, err.Error())
+			return
+		}
+		json.NewEncoder(w).Encode(idxs)
+		return
+	}
+
 	exec, dbType, err := h.getConnAndType(req.ConnectionID)
 	if err != nil {
 		writeJSONError(w, err.Error())
@@ -463,6 +540,31 @@ func (h *Handler) GetTableStructure(w http.ResponseWriter, r *http.Request) {
 
 	if req.TableName == nil {
 		writeJSONError(w, "table_name is required")
+		return
+	}
+
+	if dbType, err := h.mgr.GetDBType(req.ConnectionID); err == nil && db.IsMongoDB(dbType) {
+		dbName := ""
+		if req.Database != nil {
+			dbName = *req.Database
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		cols, cErr := h.mongoInferColumns(ctx, req.ConnectionID, dbName, *req.TableName)
+		idxs, iErr := h.mongoGetIndexes(ctx, req.ConnectionID, dbName, *req.TableName)
+		w.Header().Set("Content-Type", "application/json")
+		if cErr != nil {
+			json.NewEncoder(w).Encode(models.TableStructure{Columns: []models.ColumnInfo{}, Indexes: []models.IndexInfo{}, ForeignKeys: []models.ForeignKeyInfo{}, Error: cErr.Error()})
+			return
+		}
+		if iErr != nil {
+			idxs = []models.IndexInfo{}
+		}
+		json.NewEncoder(w).Encode(models.TableStructure{
+			Columns:     cols,
+			Indexes:     idxs,
+			ForeignKeys: []models.ForeignKeyInfo{},
+		})
 		return
 	}
 

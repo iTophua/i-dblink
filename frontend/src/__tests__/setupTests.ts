@@ -133,6 +133,29 @@ export const mockRedisExecuteCommand = vi.fn().mockResolvedValue({
   output: 'PONG',
   execution_time_ms: 1,
 });
+export const mockMongoFindDocuments = vi.fn().mockResolvedValue({
+  documents: [],
+  columns: [],
+  total: 0,
+  execution_time_ms: 1,
+});
+export const mockMongoInsertDocument = vi.fn().mockResolvedValue({
+  inserted_count: 1,
+  inserted_ids: ['1'],
+});
+export const mockMongoUpdateDocument = vi.fn().mockResolvedValue(undefined);
+export const mockMongoDeleteDocuments = vi.fn().mockResolvedValue(1);
+export const mockMongoAggregate = vi.fn().mockResolvedValue({
+  documents: [],
+  columns: [],
+  total: 0,
+  execution_time_ms: 1,
+});
+export const mockMongoCreateCollection = vi.fn().mockResolvedValue(undefined);
+export const mockMongoRunCommand = vi.fn().mockResolvedValue({
+  output: '{ "ok": 1 }',
+  execution_time_ms: 1,
+});
 export const mockSetShortcutRecording = vi.fn().mockResolvedValue(undefined);
 export const mockSetMenuLanguage = vi.fn().mockResolvedValue(undefined);
 export const mockGetConnectionSSHCredentials = vi.fn().mockResolvedValue({ password: '', passphrase: '' });
@@ -285,6 +308,13 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   RedisDeleteKeys: mockRedisDeleteKeys,
   RedisFlushDB: mockRedisFlushDB,
   RedisExecuteCommand: mockRedisExecuteCommand,
+  MongoFindDocuments: mockMongoFindDocuments,
+  MongoInsertDocument: mockMongoInsertDocument,
+  MongoUpdateDocument: mockMongoUpdateDocument,
+  MongoDeleteDocuments: mockMongoDeleteDocuments,
+  MongoAggregate: mockMongoAggregate,
+  MongoCreateCollection: mockMongoCreateCollection,
+  MongoRunCommand: mockMongoRunCommand,
 }));
 
 vi.mock('@wailsio/runtime', () => ({

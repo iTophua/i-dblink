@@ -5,9 +5,14 @@ export function isRedisType(dbType?: string | null): boolean {
   return dbType === 'redis';
 }
 
+/** 是否为 MongoDB */
+export function isMongoDBType(dbType?: string | null): boolean {
+  return dbType === 'mongodb';
+}
+
 /** 是否为 NoSQL（非 SQL 工作台）数据库 */
 export function isNoSQLType(dbType?: string | null): boolean {
-  return isRedisType(dbType);
+  return isRedisType(dbType) || isMongoDBType(dbType);
 }
 
 /** 是否为 MySQL 协议家族 */
@@ -25,14 +30,14 @@ export function isPostgresFamilyType(dbType?: string | null): boolean {
   );
 }
 
-/** 用户名可留空的数据库类型（本地文件、Redis 传统无 ACL 模式等） */
+/** 用户名可留空的数据库类型（本地文件、Redis 传统无 ACL 模式、无鉴权 MongoDB 等） */
 export function isUsernameOptionalType(dbType?: string | null): boolean {
-  return dbType === 'sqlite' || isRedisType(dbType);
+  return dbType === 'sqlite' || isNoSQLType(dbType);
 }
 
 /** 新建连接时密码可留空的数据库类型 */
 export function isPasswordOptionalType(dbType?: string | null): boolean {
-  return dbType === 'sqlite' || isRedisType(dbType);
+  return dbType === 'sqlite' || isNoSQLType(dbType);
 }
 
 /** 解析 Redis 逻辑库编号："" -> 0，"db3" -> 3，"3" -> 3 */
@@ -58,4 +63,5 @@ export const DB_DEFAULT_PORTS: Record<DatabaseType, number> = {
   clickhouse: 8123,
   tdengine: 6041,
   redis: 6379,
+  mongodb: 27017,
 };

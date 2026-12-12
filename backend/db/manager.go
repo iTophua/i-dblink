@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 // isSQLite 判断是否为 SQLite 类型（单文件、写入需串行化）
@@ -25,13 +26,14 @@ type Executor interface {
 	QueryRowContext(ctx context.Context, query string, args ...interface{}) *sql.Row
 }
 
-// connInfo 保存连接池及其类型和参数（兼容 SQL 连接池与 Redis 等 NoSQL 客户端）
+// connInfo 保存连接池及其类型和参数（兼容 SQL 连接池与 Redis/MongoDB 等 NoSQL 客户端）
 type connInfo struct {
 	db       *sql.DB
 	dbType   string
 	args     ConnectArgs // 保存连接参数以便创建带数据库的连接
 	redis    *redis.Client
 	redisDBs map[int]*redis.Client
+	mongo    *mongo.Client
 }
 
 func (c *connInfo) close() error {
@@ -51,6 +53,14 @@ func (c *connInfo) close() error {
 			if err := rc.Close(); err != nil && firstErr == nil {
 				firstErr = err
 			}
+		}
+	}
+	if c.mongo != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err := c.mongo.Disconnect(ctx)
+		cancel()
+		if err != nil && firstErr == nil {
+			firstErr = err
 		}
 	}
 	return firstErr
@@ -186,6 +196,9 @@ func (m *Manager) Connect(connectionID string, req ConnectArgs) error {
 	if IsRedisFamily(req.DbType) {
 		return m.connectRedis(connectionID, req)
 	}
+	if IsMongoDB(req.DbType) {
+		return m.connectMongo(connectionID, req)
+	}
 
 	db, err := openDB(req)
 	if err != nil {
@@ -313,6 +326,78 @@ func (m *Manager) connectRedis(connectionID string, req ConnectArgs) error {
 	return nil
 }
 
+func (m *Manager) connectMongo(connectionID string, req ConnectArgs) error {
+	pingCtx, cancelPing := context.WithCancel(context.Background())
+	cancelEntry := &connectCancelEntry{cancel: cancelPing}
+	m.mu.Lock()
+	m.connectCancels[connectionID] = cancelEntry
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		if cur, ok := m.connectCancels[connectionID]; ok && cur == cancelEntry {
+			delete(m.connectCancels, connectionID)
+		}
+		m.mu.Unlock()
+		cancelPing()
+	}()
+
+	tryConnect := func(authSource string) (*mongo.Client, error) {
+		client, err := openMongoDB(req, authSource)
+		if err != nil {
+			return nil, err
+		}
+		retryDelays := []time.Duration{500 * time.Millisecond, time.Second, 2 * time.Second}
+		var pingErr error
+		for attempt := 0; ; attempt++ {
+			pingTimeoutCtx, cancel := context.WithTimeout(pingCtx, 15*time.Second)
+			pingErr = client.Ping(pingTimeoutCtx, nil)
+			cancel()
+			if pingErr == nil || pingCtx.Err() != nil {
+				break
+			}
+			if attempt >= len(retryDelays) || !isTransientNetworkError(pingErr) {
+				break
+			}
+			select {
+			case <-time.After(retryDelays[attempt]):
+			case <-pingCtx.Done():
+			}
+		}
+		if pingErr != nil {
+			dcCtx, dcCancel := context.WithTimeout(context.Background(), 3*time.Second)
+			_ = client.Disconnect(dcCtx)
+			dcCancel()
+			if pingCtx.Err() != nil {
+				return nil, fmt.Errorf("connection cancelled")
+			}
+			return nil, fmt.Errorf("ping failed: %w", pingErr)
+		}
+		return client, nil
+	}
+
+	// 若填了用户名和默认库：先用 admin 认证（root 用户常见）；若认证失败且默认库非 admin 再试默认库 authSource
+	client, err := tryConnect("admin")
+	if err != nil && strings.TrimSpace(req.Username) != "" && req.Database != "" && req.Database != "admin" && pingCtx.Err() == nil {
+		if strings.Contains(strings.ToLower(err.Error()), "auth") {
+			if c2, err2 := tryConnect(req.Database); err2 == nil {
+				client, err = c2, nil
+			}
+		}
+	}
+	if err != nil {
+		return err
+	}
+
+	m.mu.Lock()
+	m.pools[connectionID] = &connInfo{
+		dbType: req.DbType,
+		args:   req,
+		mongo:  client,
+	}
+	m.mu.Unlock()
+	return nil
+}
+
 // CancelConnect 取消进行中的连接（或断开刚建立完成的连接）。
 // 网络不通时拨号可能长时间等待，用户可主动取消而不必等超时。
 func (m *Manager) CancelConnect(connectionID string) error {
@@ -410,6 +495,9 @@ func (m *Manager) Ping(connID string) error {
 	defer cancel()
 	if info.redis != nil {
 		return info.redis.Ping(ctx).Err()
+	}
+	if info.mongo != nil {
+		return info.mongo.Ping(ctx, nil)
 	}
 	if info.db == nil {
 		return fmt.Errorf("connection %s has no active handle", connID)

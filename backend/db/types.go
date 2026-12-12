@@ -23,9 +23,14 @@ func IsRedisFamily(dbType string) bool {
 	return dbType == "redis"
 }
 
+// IsMongoDB 判定是否为 MongoDB 连接。
+func IsMongoDB(dbType string) bool {
+	return dbType == "mongodb"
+}
+
 // IsNoSQL 判定是否为非关系型（非 database/sql）数据库。
 func IsNoSQL(dbType string) bool {
-	return IsRedisFamily(dbType)
+	return IsRedisFamily(dbType) || IsMongoDB(dbType)
 }
 
 // SQLFamily 将各类数据库归并到其协议与 SQL 方言家族，供 switch 统一分派：
@@ -63,6 +68,8 @@ func DefaultPort(dbType string) int {
 		return 6041
 	case "redis":
 		return 6379
+	case "mongodb":
+		return 27017
 	default:
 		return 0
 	}

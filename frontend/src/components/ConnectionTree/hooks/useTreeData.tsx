@@ -27,7 +27,7 @@ import { CONTEXT_MENU_ALIGN } from '../types';
 import { GroupIcon } from '../components/GroupIcon';
 import { useThemeColors } from '../../../hooks/useThemeColors';
 import { badgeColorsFor, iconColorFor } from '../../../utils/colorContrast';
-import { isRedisType } from '../../../utils/dbTypes';
+import { isMongoDBType, isRedisType } from '../../../utils/dbTypes';
 import type { ChangeEvent, MouseEvent } from 'react';
 
 function getConnIcon(dbType: string, connected = true) {
@@ -902,16 +902,24 @@ export function useTreeData({
                 ],
       };
 
-      const dbChildren = sq
-        ? [
-            ...(filteredTables.length ? [tablesNode] : []),
-            ...(filteredViews.length ? [viewsNode] : []),
-            proceduresNode,
-            functionsNode,
-            triggersNode,
-            sequencesNode,
-          ]
-        : [tablesNode, viewsNode, proceduresNode, functionsNode, triggersNode, sequencesNode];
+      const isMongo = isMongoDBType(connDbType);
+      const dbChildren = isMongo
+        ? sq
+          ? [
+              ...(filteredTables.length ? [tablesNode] : []),
+              ...(filteredViews.length ? [viewsNode] : []),
+            ]
+          : [tablesNode, viewsNode]
+        : sq
+          ? [
+              ...(filteredTables.length ? [tablesNode] : []),
+              ...(filteredViews.length ? [viewsNode] : []),
+              proceduresNode,
+              functionsNode,
+              triggersNode,
+              sequencesNode,
+            ]
+          : [tablesNode, viewsNode, proceduresNode, functionsNode, triggersNode, sequencesNode];
 
       return {
         key: `db::${connId}::${db.database}`,

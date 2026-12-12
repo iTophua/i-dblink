@@ -11,7 +11,8 @@ export type DatabaseType =
   | 'vastbase'
   | 'clickhouse'
   | 'tdengine'
-  | 'redis';
+  | 'redis'
+  | 'mongodb';
 
 export type ConnectionStatus = 'connected' | 'disconnected' | 'loading';
 
@@ -408,6 +409,47 @@ export interface RedisMutateKeyRequest {
 export interface RedisCommandResponse {
   output: string;
   raw?: unknown;
+  execution_time_ms: number;
+  error?: string;
+}
+
+// ── MongoDB（backend/api/mongodb.go） ──
+
+export interface MongoDocument {
+  id_json: string;
+  json: string;
+  doc: Record<string, unknown>;
+}
+
+export interface MongoFindRequest {
+  connection_id: string;
+  database: string;
+  collection: string;
+  filter?: string;
+  sort?: string;
+  projection?: string;
+  skip: number;
+  limit: number;
+}
+
+export interface MongoFindResponse {
+  documents: MongoDocument[];
+  columns: string[];
+  total: number;
+  execution_time_ms: number;
+  error?: string;
+}
+
+export interface MongoInsertResponse {
+  inserted_count: number;
+  inserted_ids?: string[];
+  error?: string;
+}
+
+export interface MongoCommandResponse {
+  output: string;
+  documents?: MongoDocument[];
+  columns?: string[];
   execution_time_ms: number;
   error?: string;
 }

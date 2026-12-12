@@ -115,6 +115,7 @@ export const DB_TYPE_COLORS: Record<string, string> = {
   clickhouse: '#F9C33C', // ClickHouse 品牌黄（AIoTHouse 同类型沿用）
   tdengine: '#00AAE7', // TDengine 品牌蓝
   redis: '#DC382D', // Redis 品牌红
+  mongodb: '#00AA55', // MongoDB 品牌绿
   default: '#4479A1',
 };
 

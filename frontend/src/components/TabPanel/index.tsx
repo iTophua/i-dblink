@@ -60,7 +60,9 @@ import { RoutineList } from '../RoutineList';
 import { isRoutineKind } from '../routineMeta';
 import { RedisBrowser } from '../RedisBrowser';
 import { RedisConsole } from '../RedisBrowser/RedisConsole';
-import { isRedisType } from '../../utils/dbTypes';
+import { MongoBrowser } from '../MongoBrowser';
+import { MongoConsole } from '../MongoBrowser/MongoConsole';
+import { isMongoDBType, isRedisType } from '../../utils/dbTypes';
 
 interface TabPanelProps {
   selectedConnectionId: string | null;
@@ -1745,7 +1747,13 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
               </span>
             </Tooltip>
           ),
-          children: (
+          children: isMongoDBType(getDbType(table.connectionId)) ? (
+            <MongoBrowser
+              connectionId={table.connectionId}
+              database={table.database || 'admin'}
+              collection={table.name}
+            />
+          ) : (
             <DataTabView
               tabKey={dataTabKey}
               tableName={table.name}
@@ -1822,6 +1830,16 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
               <RedisConsole
                 connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
                 database={sqlTab.database}
+              />
+            ) : isMongoDBType(getDbType(sqlTab.connectionId || selectedConnectionId)) ? (
+              <MongoConsole
+                connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
+                database={sqlTab.database}
+                availableDatabases={
+                  availableDatabasesByConnection[
+                    (sqlTab.connectionId || selectedConnectionId) as string
+                  ]
+                }
               />
             ) : (
               <SQLEditor
@@ -2172,6 +2190,13 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
                 key={`${selectedConnectionId}::${selectedDatabase ?? ''}`}
                 connectionId={selectedConnectionId as string}
                 database={selectedDatabase}
+              />
+            ) : selectedTable && isMongoDBType(getDbType(selectedConnectionId)) ? (
+              <MongoBrowser
+                key={`${selectedConnectionId}::${selectedDatabase ?? ''}::${selectedTable}`}
+                connectionId={selectedConnectionId as string}
+                database={selectedDatabase || 'admin'}
+                collection={selectedTable}
               />
             ) : selectedTable ? (
               // 单击表 → 展示表结构

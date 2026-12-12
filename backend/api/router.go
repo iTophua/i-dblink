@@ -145,6 +145,15 @@ func RegisterRoutes(mux *http.ServeMux, manager *db.Manager) {
 	mux.HandleFunc("POST /redis/key/delete", recoverMiddleware(h.RedisDeleteKeys))
 	mux.HandleFunc("POST /redis/db/flush", recoverMiddleware(h.RedisFlushDB))
 	mux.HandleFunc("POST /redis/command", recoverMiddleware(h.RedisExecuteCommand))
+
+	// MongoDB 原生接口
+	mux.HandleFunc("POST /mongo/find", recoverMiddleware(h.MongoFindDocuments))
+	mux.HandleFunc("POST /mongo/insert", recoverMiddleware(h.MongoInsertDocument))
+	mux.HandleFunc("POST /mongo/update", recoverMiddleware(h.MongoUpdateDocument))
+	mux.HandleFunc("POST /mongo/delete", recoverMiddleware(h.MongoDeleteDocuments))
+	mux.HandleFunc("POST /mongo/aggregate", recoverMiddleware(h.MongoAggregate))
+	mux.HandleFunc("POST /mongo/create-collection", recoverMiddleware(h.MongoCreateCollection))
+	mux.HandleFunc("POST /mongo/command", recoverMiddleware(h.MongoRunCommand))
 }
 
 // Handler HTTP 处理器

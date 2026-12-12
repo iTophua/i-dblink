@@ -25,7 +25,7 @@ import React from 'react';
 import type { Connection, ConnectionGroup } from '../../../stores/appStore';
 import { api } from '../../../api';
 import { getErrorMessage } from '../../../utils/getErrorMessage';
-import { isRedisType, parseRedisDbIndex } from '../../../utils/dbTypes';
+import { isMongoDBType, isRedisType, parseRedisDbIndex } from '../../../utils/dbTypes';
 import { GroupIcon } from '../components/GroupIcon';
 
 interface DialogSetters {
@@ -381,6 +381,63 @@ export function useContextMenuMenus(
                   try {
                     await api.redisFlushDB(connId, parseRedisDbIndex(dbName));
                     message.success(t('common.redis.flushed', { name: dbName }));
+                    callbacks.onDatabaseRefresh?.(connId, dbName);
+                  } catch (err: unknown) {
+                    message.error(getErrorMessage(err));
+                  }
+                },
+              });
+            }
+          },
+        };
+      }
+      if (isMongoDBType(conn?.db_type)) {
+        return {
+          items: [
+            { key: 'new-query', label: t('common.mongodb.openConsole'), icon: <PlayCircleOutlined /> },
+            { key: 'create-collection', label: t('common.mongodb.createCollection'), icon: <PlusOutlined /> },
+            { key: 'refresh-db', label: t('common.refresh'), icon: <ReloadOutlined /> },
+          ],
+          onClick: ({ key }) => {
+            if (key === 'new-query') {
+              callbacks.onNewQuery(connId);
+            } else if (key === 'refresh-db') {
+              callbacks.onDatabaseRefresh?.(connId, dbName);
+            } else if (key === 'create-collection') {
+              let collName = '';
+              appModal.confirm({
+                title: t('common.mongodb.createCollection'),
+                content: (
+                  <div style={{ marginTop: 8 }}>
+                    <label style={{ display: 'block', marginBottom: 4, fontSize: 12 }}>
+                      {t('common.mongodb.collectionName')}
+                    </label>
+                    <input
+                      autoFocus
+                      placeholder="users"
+                      onChange={(e) => {
+                        collName = e.target.value;
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '6px 8px',
+                        border: '1px solid var(--border)',
+                        borderRadius: 6,
+                        background: 'var(--background)',
+                        color: 'var(--text-primary)',
+                      }}
+                    />
+                  </div>
+                ),
+                okText: t('common.confirm'),
+                cancelText: t('common.cancel'),
+                transitionName: '',
+                maskTransitionName: '',
+                onOk: async () => {
+                  if (!collName.trim()) return;
+                  try {
+                    await api.mongoCreateCollection(connId, dbName, collName.trim());
+                    message.success(t('common.mongodb.collectionCreated', { name: collName.trim() }));
                     callbacks.onDatabaseRefresh?.(connId, dbName);
                   } catch (err: unknown) {
                     message.error(getErrorMessage(err));

@@ -45,6 +45,52 @@ func (s *Server) registerNoSQLTools() {
 		),
 		s.handleRedisExecute,
 	)
+
+	// mongodb_find — 只读 MongoDB 文档查询或只读聚合（禁止 $out / $merge）
+	s.addTool(
+		mcp.NewTool("mongodb_find",
+			mcp.WithDescription("Query documents from a MongoDB collection (read-only). "+
+				"Pass filter/sort/projection as Extended JSON, or pass pipeline (JSON array) to run a read-only aggregation ($out/$merge rejected)."),
+			mcp.WithString("connection_id", mcp.Required(),
+				mcp.Description("MongoDB connection ID, or a unique host/name fragment")),
+			mcp.WithString("database", mcp.Required(),
+				mcp.Description("Target MongoDB database name")),
+			mcp.WithString("collection", mcp.Required(),
+				mcp.Description("Target collection name")),
+			mcp.WithString("filter",
+				mcp.Description("Optional Extended JSON filter document, e.g. '{\"age\":{\"$gte\":18}}'")),
+			mcp.WithString("sort",
+				mcp.Description("Optional sort JSON, e.g. '{\"created_at\":-1}'")),
+			mcp.WithString("projection",
+				mcp.Description("Optional projection JSON, e.g. '{\"name\":1,\"email\":1}'")),
+			mcp.WithString("pipeline",
+				mcp.Description("Optional aggregation pipeline JSON array (when provided, runs read-only aggregate instead of find)")),
+			mcp.WithNumber("skip",
+				mcp.Description("Optional skip offset for pagination (default 0)")),
+			mcp.WithNumber("limit",
+				mcp.Description("Max documents to return (default 50, max 200)")),
+			timeoutParam(),
+			mcp.WithReadOnlyHintAnnotation(true),
+		),
+		s.handleMongoFind,
+	)
+
+	// mongodb_execute — 执行 MongoDB 写/管理命令（JSON 命令或 mongosh 风格命令）
+	s.addTool(
+		mcp.NewTool("mongodb_execute",
+			mcp.WithDescription("Execute a MongoDB command or mongosh-style statement (insertOne, insertMany, updateOne, updateMany, deleteOne, deleteMany, raw JSON runCommand). "+
+				"Confirm with the user before destructive writes or drops."),
+			mcp.WithString("connection_id", mcp.Required(),
+				mcp.Description("MongoDB connection ID, or a unique host/name fragment")),
+			mcp.WithString("database", mcp.Required(),
+				mcp.Description("Target MongoDB database name")),
+			mcp.WithString("command", mcp.Required(),
+				mcp.Description("MongoDB JSON command (e.g. '{\"collStats\":\"users\"}') or mongosh syntax (e.g. 'db.users.insertOne({\"name\":\"Alice\"})')")),
+			timeoutParam(),
+			mcp.WithDestructiveHintAnnotation(true),
+		),
+		s.handleMongoExecute,
+	)
 }
 
 func (s *Server) handleRedisRead(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -91,4 +137,83 @@ func (s *Server) execRedisTool(ctx context.Context, req mcp.CallToolRequest, rea
 		return mcp.NewToolResultError("Redis error: " + res.Error), nil
 	}
 	return jsonResult(res, nil, "Redis command failed")
+}
+
+func (s *Server) handleMongoFind(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := req.GetArguments()
+	connID := argStr(args, "connection_id")
+	database := argStr(args, "database")
+	collection := argStr(args, "collection")
+	if connID == "" || database == "" || collection == "" {
+		return mcp.NewToolResultError("connection_id, database, and collection are required"), nil
+	}
+	dbType := s.dbTypeOf(connID)
+	if !db.IsMongoDB(dbType) {
+		return mcp.NewToolResultError(fmt.Sprintf("connection %s has db_type=%q, not MongoDB", connID, dbType)), nil
+	}
+
+	callCtx, cancel := callContext(ctx, args)
+	defer cancel()
+
+	if pipeline := strings.TrimSpace(argStr(args, "pipeline")); pipeline != "" {
+		stages, err := api.ParseMongoPipeline(pipeline)
+		if err != nil {
+			return mcp.NewToolResultError("invalid pipeline: " + err.Error()), nil
+		}
+		if !api.IsReadOnlyMongoPipeline(stages) {
+			return mcp.NewToolResultError("mongodb_find rejects pipelines containing $out or $merge; use mongodb_execute instead"), nil
+		}
+		res, err := s.app.MongoAggregateCtx(callCtx, connID, database, collection, pipeline)
+		return jsonResult(res, err, "MongoDB aggregate failed")
+	}
+
+	limit := argInt(args, "limit", 50)
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	skip := argInt(args, "skip", 0)
+	if skip < 0 {
+		skip = 0
+	}
+
+	res, err := s.app.MongoFindDocumentsCtx(callCtx, api.MongoFindRequest{
+		ConnectionID: connID,
+		Database:     database,
+		Collection:   collection,
+		Filter:       argStr(args, "filter"),
+		Sort:         argStr(args, "sort"),
+		Projection:   argStr(args, "projection"),
+		Skip:         int64(skip),
+		Limit:        int64(limit),
+	})
+	return jsonResult(res, err, "MongoDB find failed")
+}
+
+func (s *Server) handleMongoExecute(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := req.GetArguments()
+	connID := argStr(args, "connection_id")
+	database := argStr(args, "database")
+	command := strings.TrimSpace(argStr(args, "command"))
+	if connID == "" || database == "" || command == "" {
+		return mcp.NewToolResultError("connection_id, database, and command are required"), nil
+	}
+	dbType := s.dbTypeOf(connID)
+	if !db.IsMongoDB(dbType) {
+		return mcp.NewToolResultError(fmt.Sprintf("connection %s has db_type=%q, not MongoDB", connID, dbType)), nil
+	}
+
+	callCtx, cancel := callContext(ctx, args)
+	defer cancel()
+
+	res, err := s.app.MongoRunCommandCtx(callCtx, connID, database, command)
+	if err != nil {
+		return mcp.NewToolResultErrorFromErr("MongoDB command failed", err), nil
+	}
+	if res.Error != "" {
+		return mcp.NewToolResultError("MongoDB error: " + res.Error), nil
+	}
+	return jsonResult(res, nil, "MongoDB command failed")
 }

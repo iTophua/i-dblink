@@ -373,6 +373,7 @@ export const QuickStartGuide: React.FC<{
     { key: 'mysql', label: 'MySQL', abbr: 'My' },
     { key: 'postgresql', label: 'PostgreSQL', abbr: 'Pg' },
     { key: 'redis', label: 'Redis', abbr: 'Rd' },
+    { key: 'mongodb', label: 'MongoDB', abbr: 'Mg' },
     { key: 'sqlite', label: 'SQLite', abbr: 'Lt' },
     { key: 'sqlserver', label: 'SQL Server', abbr: 'Ms' },
     { key: 'oracle', label: 'Oracle', abbr: 'Or' },

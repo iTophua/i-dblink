@@ -113,6 +113,13 @@ import {
   RedisDeleteKeys,
   RedisFlushDB,
   RedisExecuteCommand,
+  MongoFindDocuments,
+  MongoInsertDocument,
+  MongoUpdateDocument,
+  MongoDeleteDocuments,
+  MongoAggregate,
+  MongoCreateCollection,
+  MongoRunCommand,
 } from '../../bindings/idblink/backend/app';
 import type {
   ConnectionOutput,
@@ -137,6 +144,10 @@ import type {
   RedisSetKeyRequest,
   RedisMutateKeyRequest,
   RedisCommandResponse,
+  MongoFindRequest,
+  MongoFindResponse,
+  MongoInsertResponse,
+  MongoCommandResponse,
 } from '../types/api';
 
 /**
@@ -1367,6 +1378,79 @@ export const api = {
   ): Promise<RedisCommandResponse> {
     const result = await RedisExecuteCommand(connectionId, dbIndex, command);
     return result as unknown as RedisCommandResponse;
+  },
+
+  // ── MongoDB 原生操作 ──
+
+  async mongoFindDocuments(req: MongoFindRequest): Promise<MongoFindResponse> {
+    const result = await MongoFindDocuments(req as any);
+    return (result ?? {
+      documents: [],
+      columns: [],
+      total: 0,
+      execution_time_ms: 0,
+    }) as unknown as MongoFindResponse;
+  },
+
+  async mongoInsertDocument(
+    connectionId: string,
+    database: string,
+    collection: string,
+    documentJSON: string
+  ): Promise<MongoInsertResponse> {
+    const result = await MongoInsertDocument(connectionId, database, collection, documentJSON);
+    return result as unknown as MongoInsertResponse;
+  },
+
+  async mongoUpdateDocument(
+    connectionId: string,
+    database: string,
+    collection: string,
+    idJSON: string,
+    documentJSON: string
+  ): Promise<void> {
+    await MongoUpdateDocument(connectionId, database, collection, idJSON, documentJSON);
+  },
+
+  async mongoDeleteDocuments(
+    connectionId: string,
+    database: string,
+    collection: string,
+    idJSONs: string[]
+  ): Promise<number> {
+    return (await MongoDeleteDocuments(connectionId, database, collection, idJSONs)) ?? 0;
+  },
+
+  async mongoAggregate(
+    connectionId: string,
+    database: string,
+    collection: string,
+    pipelineJSON: string
+  ): Promise<MongoFindResponse> {
+    const result = await MongoAggregate(connectionId, database, collection, pipelineJSON);
+    return (result ?? {
+      documents: [],
+      columns: [],
+      total: 0,
+      execution_time_ms: 0,
+    }) as unknown as MongoFindResponse;
+  },
+
+  async mongoCreateCollection(
+    connectionId: string,
+    database: string,
+    collection: string
+  ): Promise<void> {
+    await MongoCreateCollection(connectionId, database, collection);
+  },
+
+  async mongoRunCommand(
+    connectionId: string,
+    database: string,
+    command: string
+  ): Promise<MongoCommandResponse> {
+    const result = await MongoRunCommand(connectionId, database, command);
+    return result as unknown as MongoCommandResponse;
   },
 
   // ── 数据迁移 ──

@@ -11,6 +11,8 @@ import (
 
 	"idblink/backend/db"
 	"idblink/backend/models"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 func quoteIdent(name string, dbType string) string {
@@ -117,6 +119,23 @@ func (h *Handler) TruncateTable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if dbType, err := h.mgr.GetDBType(req.ConnectionID); err == nil && db.IsMongoDB(dbType) {
+		client, err := h.mgr.GetMongo(req.ConnectionID)
+		if err != nil {
+			writeJSONError(w, err.Error())
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		if _, err := client.Database(req.Database).Collection(req.TableName).DeleteMany(ctx, bson.D{}); err != nil {
+			writeJSONError(w, err.Error())
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(models.GenericResponse{})
+		return
+	}
+
 	exec, dbType, err := h.getExecAndType(req.ConnectionID, req.Database)
 	if err != nil {
 		writeJSONError(w, err.Error())
@@ -151,6 +170,23 @@ func (h *Handler) DropTable(w http.ResponseWriter, r *http.Request) {
 	var req models.TableOperationRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSONError(w, "invalid request body")
+		return
+	}
+
+	if dbType, err := h.mgr.GetDBType(req.ConnectionID); err == nil && db.IsMongoDB(dbType) {
+		client, err := h.mgr.GetMongo(req.ConnectionID)
+		if err != nil {
+			writeJSONError(w, err.Error())
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		if err := client.Database(req.Database).Collection(req.TableName).Drop(ctx); err != nil {
+			writeJSONError(w, err.Error())
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(models.GenericResponse{})
 		return
 	}
 
@@ -213,6 +249,27 @@ func (h *Handler) RenameTable(w http.ResponseWriter, r *http.Request) {
 	var req models.RenameTableRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSONError(w, "invalid request body")
+		return
+	}
+
+	if dbType, err := h.mgr.GetDBType(req.ConnectionID); err == nil && db.IsMongoDB(dbType) {
+		client, err := h.mgr.GetMongo(req.ConnectionID)
+		if err != nil {
+			writeJSONError(w, err.Error())
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		cmd := bson.D{
+			{Key: "renameCollection", Value: req.Database + "." + req.OldName},
+			{Key: "to", Value: req.Database + "." + req.NewName},
+		}
+		if err := client.Database("admin").RunCommand(ctx, cmd).Err(); err != nil {
+			writeJSONError(w, err.Error())
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(models.GenericResponse{})
 		return
 	}
 

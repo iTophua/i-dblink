@@ -34,6 +34,7 @@ import i18n from '../i18n';
 import type { DatabaseType } from '../types/api';
 import {
   DB_DEFAULT_PORTS,
+  isMongoDBType,
   isPasswordOptionalType,
   isRedisType,
   isUsernameOptionalType,
@@ -83,6 +84,7 @@ const DB_TYPE_OPTIONS = [
   { value: 'sqlite', label: 'SQLite', descKey: 'common.dbDescSQLite' },
   { value: 'mariadb', label: 'MariaDB', descKey: 'common.dbDescMariaDB' },
   { value: 'redis', label: 'Redis', descKey: 'common.dbDescRedis' },
+  { value: 'mongodb', label: 'MongoDB', descKey: 'common.dbDescMongoDB' },
   { value: 'sqlserver', label: 'SQL Server', descKey: 'common.dbDescSQLServer' },
   { value: 'oracle', label: 'Oracle', descKey: 'common.dbDescOracle' },
   { value: 'dameng', label: i18n.t('common.damengLabel'), descKey: 'common.dbDescDameng' },
@@ -100,7 +102,7 @@ const DB_CATEGORIES = [
   },
   {
     nameKey: 'common.dbCategoryNoSQL',
-    dbs: ['redis'],
+    dbs: ['redis', 'mongodb'],
   },
   {
     nameKey: 'common.dbCategoryEnterprise',
@@ -767,7 +769,11 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
                             style={{ marginBottom: 16 }}
                           >
                             <GlobalInput
-                              placeholder={t('common.exampleLocalhost')}
+                              placeholder={
+                                isMongoDBType(dbType)
+                                  ? t('common.mongoHostPlaceholder')
+                                  : t('common.exampleLocalhost')
+                              }
                               data-testid="conn-host-input"
                             />
                           </Form.Item>
