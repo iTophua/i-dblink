@@ -1,158 +1,171 @@
-# iDBLink
+<p align="center">
+  <img src="build/appicon.png" alt="iDBLink" width="88" />
+</p>
 
-跨平台数据库管理工具，支持 10 种数据库，基于 Wails v2 + React 19 构建。
+<h1 align="center">iDBLink</h1>
+
+<p align="center">
+  现代、轻量的跨平台桌面数据库客户端，支持 12 种数据库，内置 AI 助手与原生 MCP Server
+</p>
+
+<p align="center">
+  <a href="https://github.com/iTophua/i-dblink/releases"><img src="https://img.shields.io/github/v/release/iTophua/i-dblink?include_prereleases&style=flat-square" alt="Release" /></a>
+  <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-555?style=flat-square" alt="Platform" />
+  <img src="https://img.shields.io/badge/MCP-35%20Tools-6366F1?style=flat-square" alt="MCP Ready" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="MIT License" /></a>
+</p>
+
+<p align="center">
+  <a href="#下载安装">下载安装</a> ·
+  <a href="#核心功能">核心功能</a> ·
+  <a href="#mcp-server">MCP 接入</a> ·
+  <a href="#从源码构建">从源码构建</a>
+</p>
+
+<p align="center">
+  <img src="assets/workbench-light.png" alt="iDBLink SQL 工作台与数据网格" width="100%" />
+</p>
+
+---
+
+**iDBLink** 是一款基于 Wails（Go + 系统原生 WebView）与 React 构建的轻量桌面数据库管理工具，无 Electron 内存开销。它将多数据库管理、SQL 工作台、高性能数据浏览、ER 图与结构/数据对比、内置 AI 助手以及开箱即用的 MCP Server 整合进同一款应用中。
 
 ## 支持的数据库
 
-MySQL · PostgreSQL · SQLite · SQL Server · Oracle · MariaDB · 达梦 · 人大金仓 · 瀚高 · VastBase
+| 分类 | 数据库 |
+|------|--------|
+| **常用开源** | MySQL · PostgreSQL · SQLite · MariaDB |
+| **商业数据库** | SQL Server · Oracle |
+| **国产数据库** | 达梦（DM）· 人大金仓（KingbaseES）· 瀚高（HighGo）· VastBase |
+| **分析与时序** | ClickHouse · TDengine |
 
-## 功能特性
+## 核心功能
 
-**连接管理**
-- 自定义分组 + 颜色标记 + 连接导入导出
-- SSH 隧道 + SSL/TLS 配置
-- 密码 AES-256-GCM 加密存储（机器绑定密钥）
+### 高效的 SQL 工作台与数据浏览
+- **离线 SQL 编辑器**：多标签页、语法高亮、智能补全、SQL 格式化、多语句按方言切分、方言检测与转换。
+- **灵活的查询与事务**：支持参数化查询、多结果集切换、执行计划（`EXPLAIN`）、会话级手动事务管理、查询结果弹出独立窗口，以及 SQL 片段与执行历史。
+- **高性能数据网格**：流畅浏览大数据量，支持单元格/选区原地编辑、明确区分 `NULL` 与空串，右键菜单一键复制为 `INSERT` / `UPDATE` / `DELETE`。
 
-**数据操作**
-- AG Grid 可视化数据浏览与编辑
-- 数据导入导出（CSV / JSON / SQL / Excel）
-- 表数据复制、备份恢复
+### 内置 AI 助手与多主题外观
+- **多模型接入**：预置 DeepSeek、通义千问、智谱 GLM、Kimi、OpenAI，并支持任意 OpenAI 兼容接口（含本地模型）。
+- **结合表结构对话**：流式多轮对话与历史自动保存，支持勾选库与表作为上下文，覆盖自然语言生成 SQL、方言互转、SQL 解释与性能优化，结果可一键插入或替换至编辑器。
+- **精致主题与双语**：提供 3 套主题预设 × 浅色 / 深色 / 跟随系统，完整支持简体中文与 English。
 
-**SQL 编辑**
-- Monaco Editor SQL 编辑器 + 多标签页
-- 多结果集 + 执行计划分析
-- SQL 片段管理 + 执行历史
-- 参数化查询
+<p align="center">
+  <img src="assets/ai-assistant-dark.png" alt="iDBLink 深色主题与内置 AI 助手" width="100%" />
+</p>
 
-**对象管理**
-- 可视化表设计器（创建/修改表结构）
-- 触发器 / 存储过程 / 函数 / 视图浏览
-- DDL 查看器 + 视图定义
-- 数据库属性查看
+### 可视化 ER 图与工程工具箱
+- **ER 图可视化**：自动排版、外键关联与自引用连线、点击高亮表关系、导出 PNG，并支持将选中表一键发送给 AI 助手分析。
+- **完整对象管理**：表、视图、存储过程、函数、触发器、序列浏览与 DDL 查看；内置可视化表设计器。
+- **对比、迁移与导入导出**：
+  - **结构对比与同步**（MySQL / PostgreSQL）与 **表数据对比**（按主键比对并生成同步 SQL，支持跨库）。
+  - **数据导出**（SQL / CSV / Excel / JSON / TXT / XML / Markdown）与 **数据导入**（CSV / Excel / JSON / XML / SQL）。
+  - **更多实用工具**：跨库数据迁移、测试数据生成、Markdown 数据库文档生成、数据库备份与恢复、连接进程监控、用户权限管理。
 
-**其他**
-- 命令面板 + 快捷键系统
-- 右键上下文菜单
-- 全局搜索 + 数据库内搜索
-- Schema 对比
-- 数据库同步
-- 用户权限管理
-- 暗色 / 亮色主题
+<p align="center">
+  <img src="assets/er-diagram.png" alt="iDBLink ER 图可视化与表关系高亮" width="100%" />
+</p>
 
-**计划中**
-- ER 图与模型设计
+### 安全与桌面原生体验
+- **连接与安全**：支持分组与颜色标记、SSH 隧道（密码/私钥）、SSL/TLS、本地 AES-256-GCM 加密存储；支持直接导入 **Navicat `.ncx`** 连接配置。
+- **原生体验**：系统托盘快捷连接、关窗常驻后台、单实例运行、`.sql` 文件双击或拖入直接打开，以及 `⌘K` / `Ctrl+K` 命令面板与全局搜索。
 
-## 快速开始
+## MCP Server
 
-### 前置要求
+iDBLink 内置标准 **Model Context Protocol（MCP）Server**，无需部署额外服务，直接让 Claude Desktop、Cursor、Windsurf、Claude Code 等 AI 客户端复用你在 iDBLink 中已加密保存的连接。
 
-| 依赖 | 版本 |
+在应用 **「设置 → MCP」** 中可一键复制适配当前系统路径的配置，或手动添加至客户端配置文件：
+
+```json
+{
+  "mcpServers": {
+    "idblink": {
+      "command": "/Applications/iDBLink.app/Contents/MacOS/iDBLink",
+      "args": ["--mcp", "--stdio"]
+    }
+  }
+}
+```
+
+> Windows / Linux 请将 `command` 替换为实际的 `iDBLink` 可执行文件路径。
+
+- **只读安全门禁**：只读查询与执行计划工具按数据库方言词法校验，拦截多语句注入及写操作形态；所有写类工具均标注风险提示。
+- **开箱即用**：支持通过连接名或主机片段直接定位目标库；应用升级替换后，后台 MCP 进程会自动重启以加载新版本。
+
+<details>
+<summary>查看内置的 35 个 MCP 工具</summary>
+
+| 类别 | 工具 |
 |------|------|
-| Go | 1.25+ |
-| Node.js | 24+ |
-| pnpm | 最新版 |
-| Wails CLI | v2.12.0 |
-| macOS | Xcode Command Line Tools |
+| **连接管理** | `list_connections` · `create_connection` · `update_connection` · `delete_connection` · `test_connection` |
+| **元数据探索** | `list_databases` · `list_schemas` · `list_tables` · `describe_table` · `get_table_info` · `get_table_ddl` · `get_database_ddl` · `search_columns` |
+| **数据库对象** | `list_views` · `list_procedures` · `get_procedure_body` · `list_functions` · `get_function_body` · `list_triggers` · `list_sequences` |
+| **查询与执行** | `execute_query`（只读）· `explain_query` · `execute_update` · `execute_ddl` · `execute_procedure` · `execute_script` |
+| **事务控制** | `begin_transaction` · `commit_transaction` · `rollback_transaction` · `get_transaction_status` |
+| **运维与权限** | `list_processes` · `kill_process` · `list_users` · `list_privileges` · `get_server_info` |
 
-安装 Wails CLI：
+</details>
+
+## 下载安装
+
+前往 [GitHub Releases](https://github.com/iTophua/i-dblink/releases) 下载对应平台的安装包。
+
+- **平台说明**：当前主要在 **macOS** 上持续开发与实机验证；Release 同时提供 macOS（Universal）与 Windows 安装包，Linux 用户可参考下方从源码构建。
+- **macOS 首次打开提示**：由于预构建包暂未进行 Apple 签名公证，若系统提示「已损坏」或「无法验证开发者」，执行以下命令后再打开即可：
 
 ```bash
-go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
+xattr -cr /Applications/iDBLink.app
 ```
 
-### 安装与运行
+## 从源码构建
+
+前置环境：Go `1.26+`、Node.js `22+`、pnpm `11+`、[Wails v3 CLI](https://github.com/wailsapp/wails)（`v3.1.0`）。
 
 ```bash
-# 克隆仓库
-git clone https://github.com/your-org/i-dblink.git
+# 安装 Wails v3 CLI（确保 ~/go/bin 在 PATH 中）
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+
+# 克隆并安装前端依赖
+git clone https://github.com/iTophua/i-dblink.git
 cd i-dblink
+cd frontend && pnpm install && cd ..
 
-# 安装依赖
-pnpm install
+# 开发模式运行
+pnpm dev
 
-# 开发模式（Vite 端口 5100 + Wails 原生窗口）
-wails dev
-
-# 构建生产版本
-wails build                  # 产物在 build/bin/iDBLink.app/
-
-# 打包 DMG（macOS）
-pnpm package                 # 需要 create-dmg
+# 构建生产包（macOS 产物在 build/bin/iDBLink.app）
+wails3 task package
 ```
 
-## 开发命令
+<details>
+<summary>开发与测试命令</summary>
 
 ```bash
-# 测试
-pnpm test                    # 全部前端测试 (Vitest)
-pnpm test:unit               # 单元测试
-pnpm test:components         # 组件测试
-pnpm test:hooks              # Hook 测试
-pnpm test:api                # API 测试
-pnpm test:integration        # 集成测试
-pnpm test:e2e                # E2E 测试 (Playwright)
-go test ./...                # Go 后端测试（项目根目录执行）
+# 前端测试 / 类型检查 / 代码规范
+pnpm test
+cd frontend && pnpm exec tsc --noEmit
+pnpm lint
 
-# 代码质量
-pnpm lint                    # ESLint
-pnpm lint:fix                # ESLint 自动修复
-pnpm format                  # Prettier 格式化
-pnpm format:check            # Prettier 检查
-pnpm exec -- tsc --noEmit    # TypeScript 类型检查
+# Go 后端测试（项目根目录执行）
+go test ./...
+
+# 打包 macOS DMG（需提前安装 create-dmg）
+pnpm package
+
+# 可选：启动 Docker 中的 MySQL / PostgreSQL 运行真库集成测试
+docker compose -f docker-compose.test.yml up -d
+IDBLINK_TX_SMOKE_MYSQL=1 IDBLINK_TX_SMOKE_PG=1 \
+  go test ./backend/db ./backend/api ./backend/mcpserver -run 'Real|SessionScoped' -count=1 -v
+docker compose -f docker-compose.test.yml down -v
 ```
 
-## 项目结构
+</details>
 
-```
-i-dblink/
-├── main.go                          # Wails 入口 + 菜单系统（38 个菜单项）
-├── backend/                         # Go 后端
-│   ├── app.go                       # App struct, 50+ Wails 绑定方法
-│   ├── db/                          # 10 种数据库驱动
-│   ├── api/                         # 业务逻辑 handlers
-│   ├── localdb/                     # SQLite 本地存储
-│   ├── security.go                  # AES-256-GCM 加密
-│   └── storage.go                   # 统一存储服务
-├── frontend/
-│   └── src/
-│       ├── api/                     # Wails 绑定封装（47 个方法）
-│       ├── components/              # ~39 React 组件
-│       ├── hooks/                   # 6 个自定义 hooks
-│       ├── stores/                  # Zustand 状态管理（3 个 store）
-│       ├── styles/                  # 主题系统
-│       ├── utils/                   # SQL 方言、导出工具等
-│       ├── i18n/                    # 国际化（zh-CN / en-US）
-│       └── __tests__/               # 前端测试（20 个文件）
-├── e2e/                             # Playwright E2E 测试
-├── doc/                             # 项目文档（规格、计划、测试报告）
-├── scripts/                         # 构建脚本
-├── build/                           # 构建产物
-└── wails.json                       # Wails 项目配置
-```
+## 参与贡献
 
-## 技术栈
+欢迎提交 [Issue](https://github.com/iTophua/i-dblink/issues) 反馈问题或建议，也欢迎直接提交 Pull Request。提交前请确保本地 `pnpm test`、`go test ./...` 与类型检查通过。
 
-| 层 | 技术 |
-|----|------|
-| 应用框架 | Wails v2 |
-| 后端 | Go 1.25 |
-| 前端 | React 19 + TypeScript + Vite |
-| UI | Ant Design 6 |
-| 状态管理 | Zustand |
-| SQL 编辑器 | Monaco Editor |
-| 数据网格 | AG Grid |
-| 测试 | Vitest (前端) + Go testing (后端) + Playwright (E2E) |
+## 开源协议
 
-## 架构说明
-
-前后端通过 Wails 绑定通信：
-
-- **前端 → 后端**：调用 `frontend/wailsjs/go/backend/App.*` 绑定方法
-- **后端 → 前端**：`runtime.EventsEmit("menu-action", ...)` 事件推送
-- **绑定生成**：`wails dev` 自动生成 `frontend/wailsjs/`（已 gitignore）
-
-后端 `app.go` 通过 `httptest` 的 `callHandler` 模式复用 HTTP handler，实现 Wails 绑定与 HTTP API 的统一。
-
-## 许可证
-
-MIT License
+基于 [MIT License](LICENSE) 开源。

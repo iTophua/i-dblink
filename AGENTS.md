@@ -405,7 +405,6 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
   底色规则时别把它盖掉。这类问题 jsdom 测不出来（样式表不加载），要在预览里读计算样式
 - **要被假计时器控制的定时器用全局 `setTimeout`**，别用 `window.setTimeout`（vitest 的
   `vi.useFakeTimers()` 只替换全局的）
-- **README / doc 已过期**（仍写 Wails v2、AG Grid）；LICENSE 文件已存在（旧的「无 LICENSE」说法不成立）
 - **CI 不跑测试**：`.github/workflows/` 仅 `release.yml`（打包发布），无 `test.yml`，以本地验证为准
 
 ## Test quirks
@@ -537,6 +536,4 @@ pnpm lint → pnpm exec -- tsc --noEmit → pnpm test → go test ./...
 
 ## References
 
-- `.cursorrules`、`.windsurfrules`、`QODER.md` — 相同的 MCP 工具指令（code-review-graph）
-- `CLAUDE.md`、`QWEN.md` — 完整项目上下文（可能含过时信息）
-- `doc/` — 项目文档（P0-P3 规格、测试计划、技术债务、开发计划）
+- `.cursorrules`、`.windsurfrules` — MCP 工具指令（code-review-graph）
