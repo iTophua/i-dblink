@@ -178,12 +178,13 @@
 }
 
 /* --- 下拉菜单黑白 --- */
-[data-theme-preset='ink'][data-theme='dark'] .ant-dropdown-menu {
+[data-theme-preset='ink'][data-theme='dark'] .ant-dropdown-menu:not(.ant-dropdown-menu-submenu-popup) {
   background: rgba(10, 10, 10, 0.98) !important;
   border: 1px solid rgba(255, 255, 255, 0.06) !important;
 }
 
-[data-theme-preset='ink'][data-theme='dark'] .ant-dropdown-menu-item:hover {
+[data-theme-preset='ink'][data-theme='dark'] .ant-dropdown-menu-item:hover,
+[data-theme-preset='ink'][data-theme='dark'] .ant-dropdown-menu-submenu-title:hover {
   background: rgba(255, 255, 255, 0.06) !important;
   color: #ffffff !important;
 }

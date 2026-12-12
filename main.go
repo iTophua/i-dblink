@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	gos "runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -61,150 +62,6 @@ func callback(app *backend.App, action string, combo string) func(*application.C
 	}
 }
 
-func createFileMenu(app *backend.App) *application.Menu {
-	m := application.NewMenu()
-	m.Add("新建连接").SetAccelerator("CmdOrCtrl+n").OnClick(callback(app, "new-connection", "mod+n"))
-	m.Add("打开连接").SetAccelerator("CmdOrCtrl+o").OnClick(callback(app, "open-connection", "mod+o"))
-	m.AddSeparator()
-	m.Add("保存").SetAccelerator("CmdOrCtrl+s").OnClick(callback(app, "save", "mod+s"))
-	m.Add("另存为...").SetAccelerator("Shift+CmdOrCtrl+s").OnClick(callback(app, "save-as", "mod+shift+s"))
-	m.AddSeparator()
-	m.Add("导入连接配置...").SetAccelerator("CmdOrCtrl+i").OnClick(callback(app, "import-connections", "mod+i"))
-	m.Add("导出连接配置...").SetAccelerator("CmdOrCtrl+e").OnClick(callback(app, "export-connections", "mod+e"))
-	return m
-}
-
-func createEditMenu(app *backend.App) *application.Menu {
-	m := application.NewMenu()
-	// 非 macOS 平台的编辑菜单（macOS 使用 EditMenu 角色菜单）
-	m.Add("撤销").OnClick(callback(app, "undo", ""))
-	m.Add("重做").OnClick(callback(app, "redo", ""))
-	m.AddSeparator()
-	m.Add("剪切").OnClick(callback(app, "cut", ""))
-	m.Add("复制").OnClick(callback(app, "copy", ""))
-	m.Add("粘贴").OnClick(callback(app, "paste", ""))
-	m.Add("全选").OnClick(callback(app, "select-all", ""))
-	m.AddSeparator()
-	m.Add("查找/替换...").SetAccelerator("CmdOrCtrl+f").OnClick(callback(app, "find", "mod+f"))
-	return m
-}
-
-func createViewMenu(app *backend.App, wailsApp *application.App) *application.Menu {
-	// 原生窗口操作（v3）：菜单直调窗口方法，不经前端事件转发；录制快捷键时改为上报按键
-	withMain := func(combo string, f func(application.Window)) func(*application.Context) {
-		return func(*application.Context) {
-			if app.IsShortcutRecording() && combo != "" {
-				emitNativeShortcut(combo)
-				return
-			}
-			if w, ok := wailsApp.Window.Get("main"); ok {
-				f(w)
-			}
-		}
-	}
-	// macOS 全屏用系统惯例 ⌃⌘F，其他平台 F11
-	fullscreenAccel, fullscreenCombo := "f11", "f11"
-	if gos.GOOS == "darwin" {
-		fullscreenAccel, fullscreenCombo = "Ctrl+Cmd+f", "mod+ctrl+f"
-	}
-	m := application.NewMenu()
-	m.Add("刷新").SetAccelerator("f5").OnClick(callback(app, "refresh", "f5"))
-	m.AddSeparator()
-	m.Add("放大").SetAccelerator("CmdOrCtrl+plus").OnClick(withMain("mod+=", func(w application.Window) { w.ZoomIn() }))
-	m.Add("缩小").SetAccelerator("CmdOrCtrl+-").OnClick(withMain("mod+-", func(w application.Window) { w.ZoomOut() }))
-	m.Add("实际大小").SetAccelerator("CmdOrCtrl+0").OnClick(withMain("mod+0", func(w application.Window) { w.ZoomReset() }))
-	m.AddSeparator()
-	m.Add("全屏切换").SetAccelerator(fullscreenAccel).OnClick(withMain(fullscreenCombo, func(w application.Window) { w.ToggleFullscreen() }))
-	return m
-}
-
-func createConnectionMenu(app *backend.App) *application.Menu {
-	m := application.NewMenu()
-	m.Add("连接所选").SetAccelerator("Shift+CmdOrCtrl+c").OnClick(callback(app, "connect-selected", "mod+shift+c"))
-	m.Add("断开连接").OnClick(callback(app, "disconnect", ""))
-	m.AddSeparator()
-	m.Add("新建查询").SetAccelerator("CmdOrCtrl+q").OnClick(callback(app, "new-query", "mod+q"))
-	m.Add("执行查询").SetAccelerator("CmdOrCtrl+enter").OnClick(callback(app, "execute-query", "mod+enter"))
-	m.AddSeparator()
-	m.Add("关闭所有连接").OnClick(callback(app, "close-all", ""))
-	return m
-}
-
-func createToolsMenu(app *backend.App) *application.Menu {
-	m := application.NewMenu()
-	m.Add("选项/设置...").SetAccelerator("CmdOrCtrl+,").OnClick(callback(app, "options", "mod+,"))
-	m.Add("操作日志").OnClick(callback(app, "operation-log", ""))
-	m.Add("数据迁移...").OnClick(callback(app, "data-migration", ""))
-	m.Add("数据同步...").OnClick(callback(app, "data-sync", ""))
-	m.Add("连接监控...").OnClick(callback(app, "connection-monitor", ""))
-	m.AddSeparator()
-	m.Add("备份数据库...").OnClick(callback(app, "backup", ""))
-	m.Add("恢复数据库...").OnClick(callback(app, "restore", ""))
-	m.AddSeparator()
-	m.Add("ER 图...").OnClick(callback(app, "model-designer", ""))
-	return m
-}
-
-func createWindowMenu(app *backend.App) *application.Menu {
-	// macOS 的 ⌘Tab/⇧⌘Tab 是系统级应用切换，应用层收不到，
-	// 改用 ⌥⌘→/⌥⌘←（与 macOS 编辑器标签切换惯例一致）
-	nextTabAccel, prevTabAccel := "CmdOrCtrl+tab", "Shift+CmdOrCtrl+tab"
-	nextTabCombo, prevTabCombo := "mod+tab", "mod+shift+tab"
-	if gos.GOOS == "darwin" {
-		nextTabAccel, prevTabAccel = "OptionOrAlt+Cmd+ArrowRight", "OptionOrAlt+Cmd+ArrowLeft"
-		nextTabCombo, prevTabCombo = "mod+alt+arrowright", "mod+alt+arrowleft"
-	}
-	m := application.NewMenu()
-	m.Add("新建标签页").SetAccelerator("CmdOrCtrl+t").OnClick(callback(app, "new-tab", "mod+t"))
-	m.Add("关闭标签页").SetAccelerator("CmdOrCtrl+w").OnClick(callback(app, "close-tab", "mod+w"))
-	m.AddSeparator()
-	m.Add("切换到下一个标签页").SetAccelerator(nextTabAccel).OnClick(callback(app, "next-tab", nextTabCombo))
-	m.Add("切换到上一个标签页").SetAccelerator(prevTabAccel).OnClick(callback(app, "previous-tab", prevTabCombo))
-	return m
-}
-
-func createHelpMenu(app *backend.App) *application.Menu {
-	m := application.NewMenu()
-	m.Add("文档").SetAccelerator("f1").OnClick(callback(app, "documentation", "f1"))
-	m.Add("搜索...").OnClick(callback(app, "search", ""))
-	m.AddSeparator()
-	m.Add("检查更新...").OnClick(callback(app, "check-update", ""))
-	m.Add("关于").OnClick(callback(app, "about", ""))
-
-	m.AddSeparator()
-	m.Add("开发者工具").SetAccelerator("f12").OnClick(func(*application.Context) {
-		if app.IsShortcutRecording() {
-			emitNativeShortcut("f12")
-			return
-		}
-		app.ShowDevTools()
-	})
-	return m
-}
-
-func createMenu(app *backend.App, wailsApp *application.App) *application.Menu {
-	menu := application.NewMenu()
-
-	if gos.GOOS == "darwin" {
-		// macOS: AppMenu 角色菜单（关于/服务/隐藏/退出），EditMenu 角色菜单
-		// 系统会自动将 Cmd+C/V/X/Z/A 转发给 WebView
-		menu.AddRole(application.AppMenu)
-		menu.AddSubmenu("文件").Append(createFileMenu(app))
-		menu.AddRole(application.EditMenu)
-	} else {
-		menu.AddSubmenu("文件").Append(createFileMenu(app))
-		menu.AddSubmenu("编辑").Append(createEditMenu(app))
-	}
-
-	menu.AddSubmenu("查看").Append(createViewMenu(app, wailsApp))
-	menu.AddSubmenu("连接").Append(createConnectionMenu(app))
-	menu.AddSubmenu("工具").Append(createToolsMenu(app))
-	menu.AddSubmenu("窗口").Append(createWindowMenu(app))
-	menu.AddSubmenu("帮助").Append(createHelpMenu(app))
-
-	return menu
-}
-
 func main() {
 	// MCP sidecar 模式：iDBLink --mcp [--stdio]
 	if len(os.Args) >= 2 && os.Args[1] == "--mcp" {
@@ -246,7 +103,15 @@ func runGUI() {
 	}
 
 	var wailsApp *application.App
+	var win *application.WebviewWindow
 	var quitConfirmed atomic.Bool // 用户已在确认框中选择放弃修改并退出
+	var langMu sync.RWMutex
+	currentLang := "zh-CN"
+	getCurrentLang := func() string {
+		langMu.RLock()
+		defer langMu.RUnlock()
+		return currentLang
+	}
 
 	// confirmDiscard 存在未保存修改/执行中查询时弹原生确认框，确认后执行 action
 	confirmDiscard := func(action func()) {
@@ -255,12 +120,13 @@ func runGUI() {
 			action()
 			return
 		}
+		L := getMenuLabels(getCurrentLang())
 		dlg := wailsApp.Dialog.Question().
-			SetTitle("退出确认").
-			SetMessage(reason + "，退出后将丢失。确定要退出吗？")
-		exitBtn := dlg.AddButton("放弃并退出")
+			SetTitle(L.QuitConfirmTitle).
+			SetMessage(reason + L.QuitConfirmMsgSuffix)
+		exitBtn := dlg.AddButton(L.QuitConfirmDiscard)
 		exitBtn.OnClick(action).SetAsDefault()
-		dlg.AddButton("取消").SetAsCancel()
+		dlg.AddButton(L.QuitConfirmCancel).SetAsCancel()
 		dlg.Show()
 	}
 
@@ -326,7 +192,7 @@ func runGUI() {
 		},
 	})
 
-	wailsApp.Menu.Set(createMenu(app, wailsApp))
+	wailsApp.Menu.Set(createMenu(app, wailsApp, getCurrentLang()))
 
 	// AI 流式输出专用通道（替代 v2 时代 ai-stream-<requestID> 事件广播）
 	wailsApp.HandleStream("ai-chat", app.HandleAIChatStream)
@@ -393,6 +259,7 @@ func runGUI() {
 	}
 	// 托盘菜单（右键）：状态行 + 常用操作 + 外观 + 退出。
 	rebuildTrayMenu := func() {
+		L := getMenuLabels(getCurrentLang())
 		conns, _ := app.GetConnections()
 		total, connected := len(conns), 0
 		for _, c := range conns {
@@ -403,31 +270,31 @@ func runGUI() {
 
 		m := wailsApp.NewMenu()
 		// 状态行（置顶、不可点）
-		m.AddSectionHeader(fmt.Sprintf("iDBLink · 已连接 %d/%d", connected, total))
-		m.Add("显示主窗口").OnClick(func(*application.Context) { showMain() })
-		m.Add("新建查询").OnClick(func(*application.Context) {
+		m.AddSectionHeader(formatTrayHeader(L, connected, total))
+		m.Add(L.TrayShowMain).OnClick(func(*application.Context) { showMain() })
+		m.Add(L.NewQuery).OnClick(func(*application.Context) {
 			showMain()
 			wailsApp.Event.Emit("menu-action", "new-query")
 		})
-		m.Add("全局搜索…").OnClick(func(*application.Context) {
+		m.Add(L.GlobalSearch).OnClick(func(*application.Context) {
 			showMain()
 			wailsApp.Event.Emit("menu-action", "search")
 		})
-		m.Add("新建连接…").OnClick(func(*application.Context) {
+		m.Add(L.NewConnection).OnClick(func(*application.Context) {
 			showMain()
 			wailsApp.Event.Emit("menu-action", "new-connection")
 		})
-		m.AddSeparator()
 		if connected > 0 {
 			m.AddSeparator()
-			m.Add("断开全部连接").OnClick(func(*application.Context) {
+			m.Add(L.DisconnectAll).OnClick(func(*application.Context) {
 				_ = app.DisconnectAllConnections()
+				wailsApp.Event.Emit("menu-action", "disconnect-all")
 			})
 		}
 		m.AddSeparator()
-		themeMenu := m.AddSubmenu("外观")
+		themeMenu := m.AddSubmenu(L.TrayTheme)
 		for _, mode := range []struct{ label, value string }{
-			{"浅色", "light"}, {"深色", "dark"}, {"跟随系统", "system"},
+			{L.TrayThemeLight, "light"}, {L.TrayThemeDark, "dark"}, {L.TrayThemeSystem, "system"},
 		} {
 			mv := mode.value
 			themeMenu.Add(mode.label).OnClick(func(*application.Context) {
@@ -436,22 +303,39 @@ func runGUI() {
 			})
 		}
 		m.AddSeparator()
-		m.Add("检查更新…").OnClick(func(*application.Context) {
+		m.Add(L.CheckUpdate).OnClick(func(*application.Context) {
 			showMain()
 			wailsApp.Event.Emit("menu-action", "check-update")
 		})
 		m.AddSeparator()
-		m.Add("退出 iDBLink").SetAccelerator("CmdOrCtrl+q").OnClick(func(*application.Context) {
+		m.Add(L.QuitApp).SetAccelerator("CmdOrCtrl+q").OnClick(func(*application.Context) {
 			wailsApp.Quit()
 		})
 		tray.SetMenu(m)
 	}
+	applyMenuLanguage := func(lang string) {
+		normalized := backend.NormalizeAppLanguage(lang)
+		langMu.Lock()
+		changed := currentLang != normalized
+		currentLang = normalized
+		langMu.Unlock()
+		if !changed {
+			return
+		}
+		newMenu := createMenu(app, wailsApp, normalized)
+		wailsApp.Menu.Set(newMenu)
+		if gos.GOOS != "darwin" && win != nil {
+			win.SetMenu(newMenu)
+		}
+		rebuildTrayMenu()
+	}
+	app.SetLanguageChangedCallback(applyMenuLanguage)
 	app.SetConnectionsChangedCallback(rebuildTrayMenu)
 	wailsApp.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		rebuildTrayMenu()
 	})
 
-	win := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+	win = wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:               "main",
 		Title:              "iDBLink",
 		Width:              1400,
@@ -505,6 +389,10 @@ func runGUI() {
 		// 显式选了浅色 / 深色才覆盖原生外观；跟随系统的本来就不用管
 		if theme.NativeMode != "system" {
 			backend.SetWindowAppearance(theme.NativeMode)
+		}
+		// 按上次保存的语言初始化原生菜单栏与托盘文案
+		if savedLang := st.StartupLanguage(); savedLang != getCurrentLang() {
+			applyMenuLanguage(savedLang)
 		}
 	})
 

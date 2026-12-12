@@ -14,19 +14,19 @@ import (
 
 // MigrationPreview 迁移预览
 type MigrationPreview struct {
-	Tables  []MigrationTablePreview `json:"tables"`
-	Warnings []string               `json:"warnings"`
+	Tables   []MigrationTablePreview `json:"tables"`
+	Warnings []string                `json:"warnings"`
 }
 
 // MigrationTablePreview 单表迁移预览
 type MigrationTablePreview struct {
-	TableName    string             `json:"table_name"`
-	RowCount     int64              `json:"row_count"`
-	Columns      []models.ColumnInfo `json:"columns"`
-	SourceDDL    string             `json:"source_ddl,omitempty"`
-	TargetDDL    string             `json:"target_ddl,omitempty"`
-	Compatible   bool               `json:"compatible"`
-	Warnings     []string           `json:"warnings,omitempty"`
+	TableName  string              `json:"table_name"`
+	RowCount   int64               `json:"row_count"`
+	Columns    []models.ColumnInfo `json:"columns"`
+	SourceDDL  string              `json:"source_ddl,omitempty"`
+	TargetDDL  string              `json:"target_ddl,omitempty"`
+	Compatible bool                `json:"compatible"`
+	Warnings   []string            `json:"warnings,omitempty"`
 }
 
 // MigrationOptions 迁移选项
@@ -48,12 +48,12 @@ type MigrationResult struct {
 
 // MigrationTableResult 单表迁移结果
 type MigrationTableResult struct {
-	TableName  string   `json:"table_name"`
-	RowCount   int64    `json:"row_count"`
-	TimeMs     int64    `json:"time_ms"`
-	Success    bool     `json:"success"`
-	Error      string   `json:"error,omitempty"`
-	Warnings   []string `json:"warnings,omitempty"`
+	TableName string   `json:"table_name"`
+	RowCount  int64    `json:"row_count"`
+	TimeMs    int64    `json:"time_ms"`
+	Success   bool     `json:"success"`
+	Error     string   `json:"error,omitempty"`
+	Warnings  []string `json:"warnings,omitempty"`
 }
 
 // GetMigrationPreviewRequest 获取迁移预览请求
@@ -67,11 +67,11 @@ type GetMigrationPreviewRequest struct {
 
 // ExecuteMigrationRequest 执行迁移请求
 type ExecuteMigrationRequest struct {
-	SourceConnID   string          `json:"source_conn_id"`
-	TargetConnID   string          `json:"target_conn_id"`
-	Database       string          `json:"database"`
-	TargetDatabase string          `json:"target_database"`
-	Tables         []string        `json:"tables"`
+	SourceConnID   string           `json:"source_conn_id"`
+	TargetConnID   string           `json:"target_conn_id"`
+	Database       string           `json:"database"`
+	TargetDatabase string           `json:"target_database"`
+	Tables         []string         `json:"tables"`
 	Options        MigrationOptions `json:"options"`
 }
 
@@ -109,8 +109,8 @@ func (h *Handler) GetMigrationPreview(w http.ResponseWriter, r *http.Request) {
 			Warnings:   []string{},
 		}
 
-		// 获取行数
-		rowCount, err := getTableRowCount(ctx, sourceExec, tableName, sourceType)
+		// 获取行数（按源库限定表名，避免同实例跨库或无默认库时报错）
+		rowCount, err := getTableRowCount(ctx, sourceExec, tableName, req.Database, sourceType)
 		if err != nil {
 			tp.Warnings = append(tp.Warnings, fmt.Sprintf("无法获取行数: %v", err))
 		}
@@ -193,11 +193,13 @@ func (h *Handler) ExecuteMigration(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
+		targetTableRef := buildTableRef(tableName, targetDB, targetType)
+
 		// 如果需要创建表
 		if req.Options.CreateTable {
-			createSQL := buildCreateTableSQL(tableName, columns, targetType)
+			createSQL := buildCreateTableSQL(targetTableRef, columns, targetType)
 			if req.Options.DropExisting {
-				dropSQL := fmt.Sprintf("DROP TABLE IF EXISTS %s", quoteIdent(tableName, targetType))
+				dropSQL := fmt.Sprintf("DROP TABLE IF EXISTS %s", targetTableRef)
 				if _, dropErr := targetExec.ExecContext(ctx, dropSQL); dropErr != nil {
 					tr.Warnings = append(tr.Warnings, fmt.Sprintf("drop table warning: %v", dropErr))
 				}
@@ -212,14 +214,14 @@ func (h *Handler) ExecuteMigration(w http.ResponseWriter, r *http.Request) {
 
 		// 如果需要清空目标表
 		if req.Options.TruncateTarget {
-			truncateSQL := fmt.Sprintf("TRUNCATE TABLE %s", quoteIdent(tableName, targetType))
+			truncateSQL := fmt.Sprintf("TRUNCATE TABLE %s", targetTableRef)
 			if _, truncErr := targetExec.ExecContext(ctx, truncateSQL); truncErr != nil {
 				tr.Warnings = append(tr.Warnings, fmt.Sprintf("truncate warning: %v", truncErr))
 			}
 		}
 
-		// 分批迁移数据
-		rowCount, err := migrateTableData(ctx, sourceExec, targetExec, tableName, columns, sourceType, targetType, req.Options.BatchSize)
+		// 分批迁移数据（源/目标表均按各自库与方言限定，支持同连接跨库迁移）
+		rowCount, err := migrateTableData(ctx, sourceExec, targetExec, tableName, req.Database, targetDB, columns, sourceType, targetType, req.Options.BatchSize)
 		tr.RowCount = rowCount
 		if err != nil {
 			tr.Success = false
@@ -245,9 +247,10 @@ func (h *Handler) ExecuteMigration(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(result)
 }
 
-// getTableRowCount 获取表行数
-func getTableRowCount(ctx context.Context, exec db.Executor, tableName string, dbType string) (int64, error) {
-	rows, err := exec.QueryContext(ctx, fmt.Sprintf("SELECT COUNT(*) FROM %s", quoteIdent(tableName, dbType)))
+// getTableRowCount 获取表行数（支持按库/schema 限定表名）
+func getTableRowCount(ctx context.Context, exec db.Executor, tableName string, database string, dbType string) (int64, error) {
+	ref := buildTableRef(tableName, database, dbType)
+	rows, err := exec.QueryContext(ctx, fmt.Sprintf("SELECT COUNT(*) FROM %s", ref))
 	if err != nil {
 		return 0, err
 	}
@@ -262,10 +265,10 @@ func getTableRowCount(ctx context.Context, exec db.Executor, tableName string, d
 	return 0, nil
 }
 
-// buildCreateTableSQL 构建 CREATE TABLE 语句
-func buildCreateTableSQL(tableName string, columns []models.ColumnInfo, targetType string) string {
+// buildCreateTableSQL 构建 CREATE TABLE 语句（tableRef 已按目标方言与库名限定）
+func buildCreateTableSQL(tableRef string, columns []models.ColumnInfo, targetType string) string {
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("CREATE TABLE %s (\n", quoteIdent(tableName, targetType)))
+	sb.WriteString(fmt.Sprintf("CREATE TABLE %s (\n", tableRef))
 	for i, col := range columns {
 		sb.WriteString(fmt.Sprintf("  %s %s", quoteIdent(col.ColumnName, targetType), col.DataType))
 		if col.IsNullable == "NO" {
@@ -316,15 +319,18 @@ func isSafeDefaultValue(val string) bool {
 }
 
 // migrateTableData 分批迁移表数据
-func migrateTableData(ctx context.Context, sourceExec, targetExec db.Executor, tableName string, columns []models.ColumnInfo, sourceType, targetType string, batchSize int) (int64, error) {
+func migrateTableData(ctx context.Context, sourceExec, targetExec db.Executor, tableName, sourceDB, targetDB string, columns []models.ColumnInfo, sourceType, targetType string, batchSize int) (int64, error) {
 	colNames := make([]string, len(columns))
 	for i, c := range columns {
 		colNames[i] = c.ColumnName
 	}
 
+	sourceRef := buildTableRef(tableName, sourceDB, sourceType)
+	targetRef := buildTableRef(tableName, targetDB, targetType)
+
 	// 构建 SELECT 语句
 	selectSQL := fmt.Sprintf("SELECT %s FROM %s",
-		joinColumnNames(colNames, sourceType), quoteIdent(tableName, sourceType))
+		joinColumnNames(colNames, sourceType), sourceRef)
 
 	rows, err := sourceExec.QueryContext(ctx, selectSQL)
 	if err != nil {
@@ -337,11 +343,6 @@ func migrateTableData(ctx context.Context, sourceExec, targetExec db.Executor, t
 	for i := range colNames {
 		placeholders[i] = fmt.Sprintf("$%d", i+1)
 	}
-	insertSQL := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
-		quoteIdent(tableName, targetType),
-		joinColumnNames(colNames, targetType),
-		strings.Join(placeholders, ", "))
-
 	// 根据数据库类型调整占位符
 	switch targetType {
 	case "mysql", "mariadb", "sqlite":
@@ -352,10 +353,10 @@ func migrateTableData(ctx context.Context, sourceExec, targetExec db.Executor, t
 		for i := range placeholders {
 			placeholders[i] = fmt.Sprintf(":%d", i+1)
 		}
-	// postgresql, sqlserver, kingbase, highgo, vastbase 使用 $N
+		// postgresql, sqlserver, kingbase, highgo, vastbase 使用 $N
 	}
-	insertSQL = fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
-		quoteIdent(tableName, targetType),
+	insertSQL := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
+		targetRef,
 		joinColumnNames(colNames, targetType),
 		strings.Join(placeholders, ", "))
 

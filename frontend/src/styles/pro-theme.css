@@ -44,7 +44,7 @@
 /* ==================== 2. 渐变主按钮与品牌标 ==================== */
 /* 只管实心的普通主按钮：危险操作的按钮不铺品牌渐变。
    文字色不在这里写——由 App.tsx 的 Button.primaryColor 决定（Pro 固定白字，渐变两端都压到白字 ≥4.5:1） */
-[data-theme-pro] .ant-btn-primary:not(.ant-btn-dangerous) {
+[data-theme-pro] .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):not(.ant-btn-disabled) {
   background-image: var(--color-primary-gradient) !important;
   border: none !important;
   box-shadow:
@@ -52,7 +52,7 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
 }
 
-[data-theme-pro] .ant-btn-primary:not(.ant-btn-dangerous):hover {
+[data-theme-pro] .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):not(.ant-btn-disabled):hover {
   background-image: var(--color-primary-gradient) !important;
   filter: brightness(1.07);
   box-shadow:
@@ -60,7 +60,7 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
 }
 
-[data-theme-pro] .ant-btn-primary:not(.ant-btn-dangerous):active:not(:disabled) {
+[data-theme-pro] .ant-btn-primary:not(.ant-btn-dangerous):active:not(:disabled):not(.ant-btn-disabled) {
   filter: brightness(0.96);
   box-shadow: 0 2px 8px rgba(99, 102, 241, 0.28) !important;
 }

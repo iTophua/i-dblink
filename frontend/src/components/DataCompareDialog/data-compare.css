@@ -15,28 +15,52 @@
 
 .dc-side-col {
   min-width: 0;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface-elevated);
 }
 
 .dc-side-title {
-  margin-bottom: 8px;
+  margin-bottom: 10px;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
 }
 
+/* 两行布局：第一行「连接 + 数据库」并排，第二行「表」独占整行，避免长表名被截成 10 个字符 */
 .dc-side {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+
+.dc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dc-field-full {
+  grid-column: 1 / -1;
+}
+
+.dc-field-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-tertiary);
 }
 
 .dc-select {
   width: 100%;
   min-width: 0;
+}
+
+.dc-select-table .ant-select-content,
+.dc-select-table .ant-select-selection-item {
+  font-family: var(--font-family-code);
+  font-size: 12px;
 }
 
 .dc-swap {
@@ -49,6 +73,10 @@
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background-toolbar);
 }
 
 .dc-option {
@@ -65,6 +93,7 @@
 
 .dc-option-label {
   font-size: 12px;
+  font-weight: 500;
   color: var(--text-secondary);
 }
 
@@ -73,6 +102,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+  padding-top: 4px;
 }
 
 .dc-actions .dc-hint {
@@ -121,6 +151,11 @@
 
 .dc-tile:disabled {
   cursor: default;
+}
+
+.dc-tile:not(:disabled):hover {
+  background: var(--background-hover);
+  border-color: var(--color-primary-alpha-30);
 }
 
 .dc-tile.is-active {

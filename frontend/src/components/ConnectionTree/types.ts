@@ -1,5 +1,21 @@
+import type { DropdownProps } from 'antd';
 import type { Connection, ConnectionGroup } from '../../stores/appStore';
 import type { ObjectTypeFilter, TableInfo } from '../../types/api';
+
+/**
+ * 右键菜单视口对齐配置：
+ * antd 默认 bottomLeft 仅启用翻转（adjustY）而未启用平移（shiftY），
+ * 窗口中部右键长菜单时上下翻转都会超界导致底部被截断；开启 shiftX/shiftY 可沿视口边缘平移保证完整显示。
+ */
+export const CONTEXT_MENU_ALIGN: NonNullable<DropdownProps['align']> = {
+  offset: [0, 0],
+  overflow: {
+    adjustX: true,
+    adjustY: true,
+    shiftX: true,
+    shiftY: true,
+  },
+};
 
 export type ConnectionTreeProps = {
   connections: Connection[];

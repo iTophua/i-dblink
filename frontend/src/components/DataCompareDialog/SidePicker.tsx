@@ -55,6 +55,8 @@ export function SidePicker({
   const tableKey = `${connId}\u0000${value.database ?? ''}`;
   const dbItems = dbs.key === connId ? dbs.items : [];
   const tableItems = tables.key === tableKey ? tables.items : [];
+  const loadingDbs = Boolean(connId) && dbs.key !== connId;
+  const loadingTables = Boolean(connId) && tables.key !== tableKey;
 
   useEffect(() => {
     if (!connId) return;
@@ -104,47 +106,65 @@ export function SidePicker({
     value: c.id,
     label:
       c.status === 'connected' ? c.name : `${c.name} (${t('common.dataCompare.notConnected')})`,
+    title: c.name,
     disabled: c.status !== 'connected',
   }));
 
   return (
     <div className="dc-side">
-      <Select
-        className="dc-select"
-        showSearch
-        allowClear={false}
-        optionFilterProp="label"
-        placeholder={t('common.dataCompare.connection')}
-        disabled={disabled}
-        value={value.connectionId}
-        options={connectionOptions}
-        onChange={pickConnection}
-        data-testid={`${idPrefix}-connection`}
-      />
-      <Select
-        className="dc-select"
-        showSearch
-        allowClear={false}
-        optionFilterProp="label"
-        placeholder={t('common.dataCompare.database')}
-        disabled={disabled || !connId}
-        value={value.database}
-        options={dbItems.map((d) => ({ value: d, label: d }))}
-        onChange={(database: string) => onChange({ ...value, database, table: undefined })}
-        data-testid={`${idPrefix}-database`}
-      />
-      <Select
-        className="dc-select"
-        showSearch
-        allowClear={false}
-        optionFilterProp="label"
-        placeholder={t('common.dataCompare.table')}
-        disabled={disabled || !connId}
-        value={value.table}
-        options={tableItems.map((name) => ({ value: name, label: name }))}
-        onChange={(table: string) => onChange({ ...value, table })}
-        data-testid={`${idPrefix}-table`}
-      />
+      <div className="dc-field">
+        <span className="dc-field-label">{t('common.dataCompare.connection')}</span>
+        <Select
+          className="dc-select"
+          showSearch
+          allowClear={false}
+          optionFilterProp="label"
+          popupMatchSelectWidth={false}
+          styles={{ popup: { root: { minWidth: 240, maxWidth: 420 } } }}
+          placeholder={t('common.dataCompare.connection')}
+          disabled={disabled}
+          value={value.connectionId}
+          options={connectionOptions}
+          onChange={pickConnection}
+          data-testid={`${idPrefix}-connection`}
+        />
+      </div>
+      <div className="dc-field">
+        <span className="dc-field-label">{t('common.dataCompare.database')}</span>
+        <Select
+          className="dc-select"
+          showSearch
+          allowClear={false}
+          optionFilterProp="label"
+          popupMatchSelectWidth={false}
+          styles={{ popup: { root: { minWidth: 240, maxWidth: 460 } } }}
+          placeholder={t('common.dataCompare.database')}
+          disabled={disabled || !connId}
+          loading={loadingDbs}
+          value={value.database}
+          options={dbItems.map((d) => ({ value: d, label: d, title: d }))}
+          onChange={(database: string) => onChange({ ...value, database, table: undefined })}
+          data-testid={`${idPrefix}-database`}
+        />
+      </div>
+      <div className="dc-field dc-field-full">
+        <span className="dc-field-label">{t('common.dataCompare.table')}</span>
+        <Select
+          className="dc-select dc-select-table"
+          showSearch
+          allowClear={false}
+          optionFilterProp="label"
+          popupMatchSelectWidth={false}
+          styles={{ popup: { root: { minWidth: 360, maxWidth: 560 } } }}
+          placeholder={t('common.dataCompare.table')}
+          disabled={disabled || !connId}
+          loading={loadingTables}
+          value={value.table}
+          options={tableItems.map((name) => ({ value: name, label: name, title: name }))}
+          onChange={(table: string) => onChange({ ...value, table })}
+          data-testid={`${idPrefix}-table`}
+        />
+      </div>
     </div>
   );
 }

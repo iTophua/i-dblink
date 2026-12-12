@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
+  AutoComplete,
   Modal,
   Form,
   Select,
@@ -13,10 +14,15 @@ import {
   Collapse,
   Typography,
   App,
-  Row,
-  Col,
+  Tooltip,
 } from 'antd';
-import { DiffOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import {
+  DiffOutlined,
+  ThunderboltOutlined,
+  SwapOutlined,
+  CopyOutlined,
+  CodeOutlined,
+} from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { api } from '../api';
 import type { ConnectionOutput } from '../types/api';
@@ -89,12 +95,18 @@ export interface SchemaCompareDialogProps {
   open: boolean;
   onClose: () => void;
   connections: ConnectionOutput[];
+  /** 打开时预填的源连接与库（来自库右键菜单或当前选中项） */
+  preset?: { connectionId?: string; database?: string } | null;
+  /** 将生成的同步 DDL 打开到目标库的 SQL 标签页 */
+  onOpenSql?: (connectionId: string, database: string | undefined, sql: string) => void;
 }
 
 export const SchemaCompareDialog: React.FC<SchemaCompareDialogProps> = ({
   open,
   onClose,
   connections,
+  preset,
+  onOpenSql,
 }) => {
   const { t } = useTranslation();
   const { message: msg } = App.useApp();
@@ -102,6 +114,33 @@ export const SchemaCompareDialog: React.FC<SchemaCompareDialogProps> = ({
   const [loading, setLoading] = useState(false);
   const [diffs, setDiffs] = useState<SchemaDiff[]>([]);
   const [executing, setExecuting] = useState(false);
+  const [sourceDbCache, setSourceDbCache] = useState<{ key: string; items: string[] }>({
+    key: '',
+    items: [],
+  });
+  const [targetDbCache, setTargetDbCache] = useState<{ key: string; items: string[] }>({
+    key: '',
+    items: [],
+  });
+  const [sourceTableCache, setSourceTableCache] = useState<{ key: string; items: string[] }>({
+    key: '',
+    items: [],
+  });
+
+  const watchedSourceConn = Form.useWatch('sourceConnectionId', form) as string | undefined;
+  const watchedSourceDb = Form.useWatch('sourceDatabase', form) as string | undefined;
+  const watchedTargetConn = Form.useWatch('targetConnectionId', form) as string | undefined;
+
+  const sourceDbs =
+    watchedSourceConn && sourceDbCache.key === watchedSourceConn ? sourceDbCache.items : [];
+  const targetDbs =
+    watchedTargetConn && targetDbCache.key === watchedTargetConn ? targetDbCache.items : [];
+  const sourceTableKey = `${watchedSourceConn ?? ''}\u0000${watchedSourceDb ?? ''}`;
+  const sourceTables =
+    watchedSourceConn && watchedSourceDb && sourceTableCache.key === sourceTableKey
+      ? sourceTableCache.items
+      : [];
+
   /**
    * 最近一次比对所用的目标。差异是针对它算出来的，「执行同步」也必须发给它——
    * 此前这里用的是源连接，差异只有一条语句时会直接改到源库上。
@@ -119,10 +158,114 @@ export const SchemaCompareDialog: React.FC<SchemaCompareDialogProps> = ({
         setDiffs([]);
         setSummary(null);
         form.resetFields();
+        if (preset?.connectionId) {
+          form.setFieldsValue({
+            sourceConnectionId: preset.connectionId,
+            ...(preset.database ? { sourceDatabase: preset.database } : null),
+          });
+        }
         setComparedTarget(null);
       });
     }
-  }, [open, form]);
+  }, [open, form, preset]);
+
+  // 动态加载源库列表（供 AutoComplete 下拉选择，同时也支持手动输入）
+  useEffect(() => {
+    if (!open || !watchedSourceConn) return;
+    const conn = connections.find((c) => c.id === watchedSourceConn);
+    if (conn && conn.status !== 'connected') return;
+    let cancelled = false;
+    api
+      .getDatabases(watchedSourceConn)
+      .then((list) => {
+        if (!cancelled) setSourceDbCache({ key: watchedSourceConn, items: list ?? [] });
+      })
+      .catch(() => {
+        if (!cancelled) setSourceDbCache({ key: watchedSourceConn, items: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, watchedSourceConn, connections]);
+
+  // 动态加载目标库列表
+  useEffect(() => {
+    if (!open || !watchedTargetConn) return;
+    const conn = connections.find((c) => c.id === watchedTargetConn);
+    if (conn && conn.status !== 'connected') return;
+    let cancelled = false;
+    api
+      .getDatabases(watchedTargetConn)
+      .then((list) => {
+        if (!cancelled) setTargetDbCache({ key: watchedTargetConn, items: list ?? [] });
+      })
+      .catch(() => {
+        if (!cancelled) setTargetDbCache({ key: watchedTargetConn, items: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, watchedTargetConn, connections]);
+
+  // 动态加载源表列表供可选表过滤自动补全
+  useEffect(() => {
+    if (!open || !watchedSourceConn || !watchedSourceDb) return;
+    let cancelled = false;
+    api
+      .getTablesCategorized(watchedSourceConn, watchedSourceDb)
+      .then((res) => {
+        if (!cancelled) {
+          setSourceTableCache({
+            key: sourceTableKey,
+            items: (res?.tables ?? []).map((tb) => tb.table_name),
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSourceTableCache({ key: sourceTableKey, items: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, watchedSourceConn, watchedSourceDb, sourceTableKey]);
+
+  const handleSwapSides = () => {
+    const cur = form.getFieldsValue([
+      'sourceConnectionId',
+      'sourceDatabase',
+      'targetConnectionId',
+      'targetDatabase',
+    ]);
+    form.setFieldsValue({
+      sourceConnectionId: cur.targetConnectionId,
+      sourceDatabase: cur.targetDatabase,
+      targetConnectionId: cur.sourceConnectionId,
+      targetDatabase: cur.sourceDatabase,
+    });
+    setDiffs([]);
+    setSummary(null);
+  };
+
+  const allExecutableSql = useMemo(
+    () => diffs.flatMap((d) => syncStatements(d.alter_sql)),
+    [diffs]
+  );
+
+  const handleCopySql = async (sqlText: string) => {
+    if (!sqlText) return;
+    try {
+      await navigator.clipboard.writeText(sqlText);
+      msg.success(t('common.copied'));
+    } catch {
+      msg.error(t('common.copyFailed'));
+    }
+  };
+
+  const handleOpenSqlTab = (sqlText: string) => {
+    if (!sqlText || !comparedTarget || !onOpenSql) return;
+    onOpenSql(comparedTarget.connectionId, comparedTarget.database, sqlText);
+    onClose();
+  };
 
   const handleCompare = async () => {
     const values = await form.validateFields();
@@ -333,6 +476,7 @@ export const SchemaCompareDialog: React.FC<SchemaCompareDialogProps> = ({
       open={open}
       onCancel={onClose}
       width={1000}
+      styles={{ body: { maxHeight: 'calc(100vh - 190px)', overflowY: 'auto' } }}
       transitionName=""
       maskTransitionName=""
       footer={[
@@ -351,93 +495,123 @@ export const SchemaCompareDialog: React.FC<SchemaCompareDialogProps> = ({
       ]}
     >
       <Space orientation="vertical" style={{ width: '100%' }} size="middle">
-        <div
-          style={{
-            padding: 12,
-            borderRadius: 8,
-            border: '1px solid var(--border)',
-            background: 'var(--background-toolbar)',
-          }}
-        >
-          <Form form={form} layout="vertical">
-            <Row gutter={12}>
-              <Col span={12}>
-                <div
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: 'var(--text-secondary)',
-                    marginBottom: 8,
-                  }}
+        <Form form={form} layout="vertical">
+          <div className="tool-sides-grid">
+            <div className="tool-side-card">
+              <div className="tool-side-card-title">{t('common.sourceDatabase')}</div>
+              <Form.Item
+                name="sourceConnectionId"
+                label={t('common.selectSourceConnection')}
+                rules={[{ required: true, message: t('common.pleaseSelectSourceDatabase') }]}
+                style={{ marginBottom: 8 }}
+              >
+                <Select
+                  showSearch
+                  optionFilterProp="children"
+                  data-testid="schema-compare-source-conn"
                 >
-                  {t('common.sourceDatabase')}
-                </div>
-                <Form.Item
-                  name="sourceConnectionId"
-                  label={t('common.selectSourceConnection')}
-                  rules={[{ required: true, message: t('common.pleaseSelectSourceDatabase') }]}
-                >
-                  <Select data-testid="schema-compare-source-conn">
-                    {connections.map((c) => (
-                      <Select.Option key={c.id} value={c.id}>
-                        {c.name} ({c.db_type})
-                      </Select.Option>
-                    ))}
-                  </Select>
-                </Form.Item>
-                <Form.Item
-                  name="sourceDatabase"
-                  label={t('common.sourceDatabaseName')}
-                  rules={[{ required: true, message: t('common.pleaseEnterSourceDatabaseName') }]}
-                  style={{ marginBottom: 0 }}
+                  {connections.map((c) => (
+                    <Select.Option key={c.id} value={c.id}>
+                      {c.name} ({c.db_type})
+                    </Select.Option>
+                  ))}
+                </Select>
+              </Form.Item>
+              <Form.Item
+                name="sourceDatabase"
+                label={t('common.sourceDatabaseName')}
+                rules={[{ required: true, message: t('common.pleaseEnterSourceDatabaseName') }]}
+                style={{ marginBottom: 0 }}
+              >
+                <AutoComplete
+                  options={sourceDbs.map((d) => ({ value: d, label: d }))}
+                  filterOption={(input, option) =>
+                    String(option?.value ?? '')
+                      .toLowerCase()
+                      .includes(input.toLowerCase())
+                  }
+                  popupMatchSelectWidth={false}
+                  styles={{ popup: { root: { minWidth: 280, maxWidth: 480 } } }}
                 >
                   <Input placeholder={t('common.exampleDb')} />
-                </Form.Item>
-              </Col>
-              <Col span={12}>
-                <div
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: 'var(--text-secondary)',
-                    marginBottom: 8,
-                  }}
+                </AutoComplete>
+              </Form.Item>
+            </div>
+
+            <div className="tool-sides-swap">
+              <Tooltip title={t('common.dataCompare.swap')}>
+                <Button
+                  size="small"
+                  icon={<SwapOutlined />}
+                  onClick={handleSwapSides}
+                  aria-label={t('common.dataCompare.swap')}
+                  data-testid="schema-compare-swap"
+                />
+              </Tooltip>
+            </div>
+
+            <div className="tool-side-card">
+              <div className="tool-side-card-title">{t('common.targetDatabase')}</div>
+              <Form.Item
+                name="targetConnectionId"
+                label={t('common.selectTargetConnection')}
+                rules={[{ required: true, message: t('common.pleaseSelectTargetDatabase') }]}
+                style={{ marginBottom: 8 }}
+              >
+                <Select
+                  showSearch
+                  optionFilterProp="children"
+                  data-testid="schema-compare-target-conn"
                 >
-                  {t('common.targetDatabase')}
-                </div>
-                <Form.Item
-                  name="targetConnectionId"
-                  label={t('common.selectTargetConnection')}
-                  rules={[{ required: true, message: t('common.pleaseSelectTargetDatabase') }]}
-                >
-                  <Select data-testid="schema-compare-target-conn">
-                    {targetConns.map((c) => (
-                      <Select.Option key={c.id} value={c.id}>
-                        {c.name} ({c.db_type})
-                      </Select.Option>
-                    ))}
-                  </Select>
-                </Form.Item>
-                <Form.Item
-                  name="targetDatabase"
-                  label={t('common.targetDatabaseName')}
-                  rules={[{ required: true, message: t('common.pleaseEnterTargetDatabaseName') }]}
-                  style={{ marginBottom: 0 }}
+                  {targetConns.map((c) => (
+                    <Select.Option key={c.id} value={c.id}>
+                      {c.name} ({c.db_type})
+                    </Select.Option>
+                  ))}
+                </Select>
+              </Form.Item>
+              <Form.Item
+                name="targetDatabase"
+                label={t('common.targetDatabaseName')}
+                rules={[{ required: true, message: t('common.pleaseEnterTargetDatabaseName') }]}
+                style={{ marginBottom: 0 }}
+              >
+                <AutoComplete
+                  options={targetDbs.map((d) => ({ value: d, label: d }))}
+                  filterOption={(input, option) =>
+                    String(option?.value ?? '')
+                      .toLowerCase()
+                      .includes(input.toLowerCase())
+                  }
+                  popupMatchSelectWidth={false}
+                  styles={{ popup: { root: { minWidth: 280, maxWidth: 480 } } }}
                 >
                   <Input placeholder={t('common.exampleDb')} />
-                </Form.Item>
-              </Col>
-            </Row>
-            <Form.Item
-              name="tableName"
-              label={t('common.specifyTableNameOptional')}
-              tooltip={t('common.leaveEmptyCompareAllTables')}
-              style={{ marginTop: 12, marginBottom: 0 }}
+                </AutoComplete>
+              </Form.Item>
+            </div>
+          </div>
+
+          <Form.Item
+            name="tableName"
+            label={t('common.specifyTableNameOptional')}
+            tooltip={t('common.leaveEmptyCompareAllTables')}
+            style={{ marginTop: 12, marginBottom: 0 }}
+          >
+            <AutoComplete
+              options={sourceTables.map((tb) => ({ value: tb, label: tb }))}
+              filterOption={(input, option) =>
+                String(option?.value ?? '')
+                  .toLowerCase()
+                  .includes(input.toLowerCase())
+              }
+              popupMatchSelectWidth={false}
+              styles={{ popup: { root: { minWidth: 360, maxWidth: 560 } } }}
             >
-              <Input placeholder={t('common.exampleUsers')} />
-            </Form.Item>
-          </Form>
-        </div>
+              <Input placeholder={t('common.exampleUsers')} allowClear />
+            </AutoComplete>
+          </Form.Item>
+        </Form>
 
         {summary && summary.errors.length > 0 && (
           <Alert
@@ -463,6 +637,40 @@ export const SchemaCompareDialog: React.FC<SchemaCompareDialogProps> = ({
               tables: summary.targetOnlyTables.join(', '),
             })}
           </Text>
+        )}
+
+        {diffs.length > 0 && (
+          <div className="tool-summary-strip">
+            <Tag>{t('common.schemaCompareStatsTotal', { count: diffs.length })}</Tag>
+            <Tag color={diffs.some((d) => d.has_diffs) ? 'orange' : 'green'}>
+              {t('common.schemaCompareStatsDiff', {
+                count: diffs.filter((d) => d.has_diffs).length,
+              })}
+            </Tag>
+            <Tag color="blue">
+              {t('common.schemaCompareStatsSql', { count: allExecutableSql.length })}
+            </Tag>
+            {allExecutableSql.length > 0 && (
+              <Space size={6} style={{ marginLeft: 'auto' }}>
+                <Button
+                  size="small"
+                  icon={<CopyOutlined />}
+                  onClick={() => void handleCopySql(allExecutableSql.join(';\n') + ';')}
+                >
+                  {t('common.dataCompare.copySQL')}
+                </Button>
+                {onOpenSql && (
+                  <Button
+                    size="small"
+                    icon={<CodeOutlined />}
+                    onClick={() => handleOpenSqlTab(allExecutableSql.join(';\n') + ';')}
+                  >
+                    {t('common.dataCompare.openInSqlTab')}
+                  </Button>
+                )}
+              </Space>
+            )}
+          </div>
         )}
 
         {diffs.length > 0 && (
@@ -549,17 +757,36 @@ export const SchemaCompareDialog: React.FC<SchemaCompareDialogProps> = ({
                       <DDLViewer ddl={diff.alter_sql.join('\n')} maxHeight={200} />
                       {/* 只有注释的（目标库多出的、两边不同的、缺表的）没有可执行语句，不给按钮 */}
                       {syncStatements(diff.alter_sql).length > 0 && (
-                        <Button
-                          type="primary"
-                          icon={<ThunderboltOutlined />}
-                          loading={executing}
-                          onClick={() => handleExecuteSQL(diff.alter_sql, diff.table_name)}
-                          disabled={!summary?.syncSupported}
-                          style={{ marginTop: 8 }}
-                          data-testid="schema-compare-execute"
-                        >
-                          {t('common.executeSync')}
-                        </Button>
+                        <Space style={{ marginTop: 8 }}>
+                          <Button
+                            type="primary"
+                            icon={<ThunderboltOutlined />}
+                            loading={executing}
+                            onClick={() => handleExecuteSQL(diff.alter_sql, diff.table_name)}
+                            disabled={!summary?.syncSupported}
+                            data-testid="schema-compare-execute"
+                          >
+                            {t('common.executeSync')}
+                          </Button>
+                          <Button
+                            icon={<CopyOutlined />}
+                            onClick={() =>
+                              void handleCopySql(syncStatements(diff.alter_sql).join(';\n') + ';')
+                            }
+                          >
+                            {t('common.dataCompare.copySQL')}
+                          </Button>
+                          {onOpenSql && (
+                            <Button
+                              icon={<CodeOutlined />}
+                              onClick={() =>
+                                handleOpenSqlTab(syncStatements(diff.alter_sql).join(';\n') + ';')
+                              }
+                            >
+                              {t('common.dataCompare.openInSqlTab')}
+                            </Button>
+                          )}
+                        </Space>
                       )}
                       <Text
                         type="secondary"

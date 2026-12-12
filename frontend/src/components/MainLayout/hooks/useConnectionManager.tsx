@@ -661,6 +661,36 @@ export function useConnectionManager({ tabPanelRef }: UseConnectionManagerParams
     [disconnect, selectedConnectionId, setActiveConnection]
   );
 
+  const handleDisconnectAll = useCallback(async () => {
+    const activeIds = useAppStore
+      .getState()
+      .connections.filter((c) => c.status === 'connected')
+      .map((c) => c.id);
+    try {
+      await api.disconnectAllConnections();
+    } catch {
+      // 托盘或后端已断开时忽略异常，继续同步前端状态
+    }
+    if (activeIds.length === 0) return;
+    setConnectionDatabases({});
+    setExpandedKeys([]);
+    setTableStructures({});
+    setSelectedConnectionId(null);
+    setSelectedTable(null);
+    setSelectedDatabase(undefined);
+    setSelectedSchema(undefined);
+    setActiveConnection(null);
+    for (const id of activeIds) {
+      tabPanelRef.current?.closeMonitorTabs(id);
+    }
+    const store = useAppStore.getState();
+    store.setConnections(
+      store.connections.map((c) =>
+        c.status === 'connected' ? { ...c, status: 'disconnected' as const } : c
+      )
+    );
+  }, [setActiveConnection, tabPanelRef]);
+
   const handleEditConnection = useCallback(async (connection: Connection) => {
     // 先用基础数据打开弹窗（password 暂为空），再异步拉取已存密码回显。
     // SSH/SSL 非机密配置一并回显，否则编辑再保存会把这些配置清空
@@ -858,6 +888,7 @@ export function useConnectionManager({ tabPanelRef }: UseConnectionManagerParams
     handleLoadDatabases,
     handleTableExpand,
     handleDisconnect,
+    handleDisconnectAll,
     handleEditConnection,
     handleCopyConnection,
     handleDeleteConnection,

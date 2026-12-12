@@ -9,6 +9,7 @@ import {
 
 export interface MenuActions {
   onNewConnection?: () => void;
+  onOpenSqlFile?: () => void;
   onSave?: () => void;
   onSaveAs?: () => void;
   onImport?: () => void;
@@ -23,11 +24,14 @@ export interface MenuActions {
   onSelectAll?: () => void;
   onFind?: () => void;
   onRefresh?: () => void;
+  onToggleSidebar?: () => void;
   onFullscreen?: () => void;
   onConnectSelected?: () => void;
   onDisconnect?: () => void;
+  onCloseAll?: () => void;
   onNewQuery?: () => void;
   onExecuteQuery?: () => void;
+  onCommandPalette?: () => void;
   onOptions?: () => void;
   onSearch?: () => void;
   onNewTab?: () => void;
@@ -148,6 +152,14 @@ export function useMenuShortcuts(actions?: MenuActions) {
   // 不注册 useHotkeys 以避免干扰原生剪贴板行为
   const editIds = new Set(['undo', 'redo', 'cut', 'copy', 'paste', 'delete', 'select-all', 'find']);
 
+  // 原生菜单已直接绑定且带切换语义的快捷键：在 Wails 桌面运行时避免与原生菜单双重触发导致弹回
+  const nativeToggleDefaults: Record<string, string> = {
+    'toggle-sidebar': 'mod+b',
+    'command-palette': 'mod+k',
+  };
+  const isWailsRuntime =
+    typeof window !== 'undefined' && !!(window as unknown as Record<string, unknown>)._wails;
+
   // 辅助函数：注册标准菜单快捷键
   const register = (
     id: string,
@@ -158,9 +170,12 @@ export function useMenuShortcuts(actions?: MenuActions) {
     // 编辑操作跳过 useHotkeys 注册，交给浏览器原生处理
     if (editIds.has(id)) return;
     const keys = getShortcutKeys(id, isMac, customShortcuts);
-    const hotkeyList = splitShortcutList(keys).map((combo) =>
-      combo.replace(/\+,$/, '+comma')
-    );
+    const rawList = splitShortcutList(keys).map((combo) => combo.replace(/\+,$/, '+comma'));
+    const nativeDefault = nativeToggleDefaults[id];
+    const hotkeyList =
+      isWailsRuntime && nativeDefault
+        ? rawList.filter((combo) => combo !== nativeDefault)
+        : rawList;
     useHotkeys(
       hotkeyList.length > 0 ? hotkeyList : 'void',
       () => {
@@ -176,6 +191,9 @@ export function useMenuShortcuts(actions?: MenuActions) {
   register('new-connection', () => safeActions.onNewConnection?.(), defaultOptions, [
     safeActions.onNewConnection,
   ]);
+  register('open-sql-file', () => safeActions.onOpenSqlFile?.(), defaultOptions, [
+    safeActions.onOpenSqlFile,
+  ]);
   register('save', () => safeActions.onSave?.(), defaultOptions, [safeActions.onSave]);
   register('save-as', () => safeActions.onSaveAs?.(), defaultOptions, [safeActions.onSaveAs]);
   register('import', () => safeActions.onImport?.(), defaultOptions, [safeActions.onImport]);
@@ -187,6 +205,9 @@ export function useMenuShortcuts(actions?: MenuActions) {
 
   // 查看操作
   register('refresh', () => safeActions.onRefresh?.(), defaultOptions, [safeActions.onRefresh]);
+  register('toggle-sidebar', () => safeActions.onToggleSidebar?.(), defaultOptions, [
+    safeActions.onToggleSidebar,
+  ]);
   register('fullscreen', () => safeActions.onFullscreen?.(), defaultOptions, [safeActions.onFullscreen]);
 
   // 连接操作
@@ -198,9 +219,12 @@ export function useMenuShortcuts(actions?: MenuActions) {
   register('execute-query', () => safeActions.onExecuteQuery?.(), defaultOptions, [
     safeActions.onExecuteQuery,
   ]);
-  register('close-all', () => {}, defaultOptions, []);
+  register('close-all', () => safeActions.onCloseAll?.(), defaultOptions, [safeActions.onCloseAll]);
 
   // 工具操作
+  register('command-palette', () => safeActions.onCommandPalette?.(), defaultOptions, [
+    safeActions.onCommandPalette,
+  ]);
   register('options', () => safeActions.onOptions?.(), defaultOptions, [safeActions.onOptions]);
   register('search', () => safeActions.onSearch?.(), defaultOptions, [safeActions.onSearch]);
 

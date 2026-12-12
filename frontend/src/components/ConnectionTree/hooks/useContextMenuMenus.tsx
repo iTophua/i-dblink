@@ -19,6 +19,7 @@ import {
   InfoCircleOutlined,
   DashboardOutlined,
   ExperimentOutlined,
+  DownloadOutlined,
 } from '@ant-design/icons';
 import React from 'react';
 import type { Connection, ConnectionGroup } from '../../../stores/appStore';
@@ -34,7 +35,14 @@ interface DialogSetters {
   setRenameValue: (value: string) => void;
   setCopyTarget: (target: { tableName: string; database?: string; connId: string } | null) => void;
   setCopyDialogOpen: (open: boolean) => void;
-  setDumpTarget: (target: { tableName: string; database?: string; connId: string } | null) => void;
+  setDumpTarget: (
+    target: {
+      tableName: string;
+      database?: string;
+      connId: string;
+      mode?: 'structure_only' | 'structure_and_data';
+    } | null
+  ) => void;
   setDumpDialogOpen: (open: boolean) => void;
   setRunSqlTarget: (target: { connId: string; database?: string } | null) => void;
   setRunSqlDialogOpen: (open: boolean) => void;
@@ -351,9 +359,15 @@ export function useContextMenuMenus(
         { key: 'refresh-db', label: t('common.refreshDatabase'), icon: <ReloadOutlined /> },
         { key: 'close-db', label: t('common.closeDatabase'), icon: <DisconnectOutlined /> },
         { type: 'divider' },
-        { key: 'dump-structure', label: t('common.dumpSqlStructure'), disabled: true },
-        { key: 'dump-full', label: t('common.dumpSqlStructureAndData'), disabled: true },
-        { type: 'divider' },
+        {
+          key: 'dump-sql-group',
+          label: t('common.dumpSqlFile'),
+          icon: <DownloadOutlined />,
+          children: [
+            { key: 'dump-structure', label: t('common.structureOnly') },
+            { key: 'dump-full', label: t('common.structureAndData') },
+          ],
+        },
         { key: 'backup-db', label: t('common.backupDatabaseMenu') },
         { key: 'restore-db', label: t('common.restoreDatabaseMenu') },
         { key: 'user-management', label: t('common.userPrivileges') },
@@ -391,6 +405,22 @@ export function useContextMenuMenus(
               closingDbModalRef.current = false;
             },
           });
+        } else if (key === 'dump-structure') {
+          dialogSetters.setDumpTarget({
+            connId,
+            database: dbName,
+            tableName: '',
+            mode: 'structure_only',
+          });
+          dialogSetters.setDumpDialogOpen(true);
+        } else if (key === 'dump-full') {
+          dialogSetters.setDumpTarget({
+            connId,
+            database: dbName,
+            tableName: '',
+            mode: 'structure_and_data',
+          });
+          dialogSetters.setDumpDialogOpen(true);
         } else if (key === 'backup-db') {
           dialogSetters.setBackupRestoreTarget({ connId, database: dbName });
           dialogSetters.setBackupRestoreMode('backup');
@@ -407,7 +437,11 @@ export function useContextMenuMenus(
             })
           );
         } else if (key === 'schema-compare') {
-          dialogSetters.setSchemaCompareOpen(true);
+          window.dispatchEvent(
+            new CustomEvent('menu-action', {
+              detail: { action: 'schema-compare', connectionId: connId, database: dbName },
+            })
+          );
         } else if (key === 'data-compare') {
           // 数据对比：预填这个库作为源
           window.dispatchEvent(
@@ -549,7 +583,6 @@ export function useContextMenuMenus(
         { type: 'divider' },
         { key: 'dump-table', label: t('common.dumpSqlFile') },
         { key: 'import-csv', label: t('common.importDataMenu') },
-        { key: 'export-csv', label: t('common.exportCsvMenu'), disabled: true },
         { type: 'divider' },
         { key: 'table-properties', label: t('common.mainLayout.tableProperties') },
       ],
@@ -644,10 +677,8 @@ export function useContextMenuMenus(
         { key: 'open-view', label: t('common.openViewBrowse') },
         { key: 'design-view', label: t('common.designView') },
         { type: 'divider' },
-        { key: 'rename-view', label: t('common.renameView'), disabled: true },
         { key: 'drop-view', label: t('common.dropView'), danger: true },
         { type: 'divider' },
-        { key: 'view-dependencies', label: t('common.viewDependencies'), disabled: true },
         { key: 'view-properties', label: t('common.viewProperties') },
       ],
       onClick: async ({ key }) => {

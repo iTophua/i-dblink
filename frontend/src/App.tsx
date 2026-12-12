@@ -41,6 +41,9 @@ function App() {
       i18n.changeLanguage(settings.language);
       // 读屏软件按 <html lang> 决定用什么语音读；应用是中英双语，跟着界面语言走
       document.documentElement.lang = settings.language === 'en-US' ? 'en' : 'zh-CN';
+      if (isWails) {
+        api.setMenuLanguage(settings.language).catch(() => {});
+      }
     }
   }, [settings.language]);
 
@@ -283,9 +286,11 @@ function App() {
         borderRadiusLG: 12,
       },
       Tooltip: {
-        colorBgSpotlight: themeConfig.neutralColors.backgroundCard,
+        // 浮层用高一阶的 surfaceElevated，与侧栏/卡片背景拉开层次（避免暗色下与底板融成一团）
+        colorBgSpotlight: themeConfig.neutralColors.surfaceElevated,
         colorTextLightSolid: themeConfig.neutralColors.textPrimary,
-        borderRadius: 6,
+        borderRadius: 8,
+        maxWidth: 300,
       },
       Tag: {
         defaultBg: themeConfig.neutralColors.backgroundHover,

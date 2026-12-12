@@ -27,7 +27,12 @@ interface ConnectionTreeDialogsProps {
 
   // DumpDialog (optional)
   dumpDialogOpen?: boolean;
-  dumpTarget?: { tableName: string; database?: string; connId: string } | null;
+  dumpTarget?: {
+    tableName: string;
+    database?: string;
+    connId: string;
+    mode?: 'structure_only' | 'structure_and_data';
+  } | null;
   onDumpDialogCancel?: () => void;
   onDumpDialogSuccess?: () => void;
 
@@ -129,6 +134,8 @@ export const ConnectionTreeDialogs: React.FC<ConnectionTreeDialogsProps> = ({
         tableName={dumpTarget?.tableName || ''}
         database={dumpTarget?.database}
         connectionId={dumpTarget?.connId || ''}
+        dbType={connections.find((c) => c.id === dumpTarget?.connId)?.db_type as import('../../../types/api').DatabaseType | undefined}
+        initialMode={dumpTarget?.mode}
         onCancel={onDumpDialogCancel}
         onSuccess={onDumpDialogSuccess}
       />

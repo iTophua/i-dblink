@@ -12,6 +12,7 @@ import type { LucideIcon } from 'lucide-react';
 import {
   ArrowDown,
   ArrowLeftRight,
+  ArrowRight,
   ArrowUp,
   ArrowUpNarrowWide,
   BadgeCheck,
@@ -99,6 +100,7 @@ import {
   Upload,
   User,
   Webhook,
+  Wrench,
   X,
   Zap,
   ChevronDown,
@@ -158,6 +160,7 @@ function icon(Cmp: LucideIcon, opts?: { filled?: boolean; strokeWidth?: number }
 export const ApiOutlined = icon(Webhook);
 export const AppstoreOutlined = icon(LayoutGrid);
 export const ArrowDownOutlined = icon(ArrowDown);
+export const ArrowRightOutlined = icon(ArrowRight);
 export const ApartmentOutlined = icon(Network);
 export const ReadOutlined = icon(BookOpenText);
 export const ArrowUpOutlined = icon(ArrowUp);
@@ -246,6 +249,7 @@ export const SwapOutlined = icon(ArrowLeftRight);
 export const SyncOutlined = icon(RefreshCw);
 export const TableOutlined = icon(Table);
 export const ThunderboltOutlined = icon(Zap);
+export const ToolOutlined = icon(Wrench);
 export const TranslationOutlined = icon(Languages);
 export const UndoOutlined = icon(Undo2);
 export const UnorderedListOutlined = icon(List);

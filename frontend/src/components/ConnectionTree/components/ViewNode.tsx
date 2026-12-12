@@ -8,6 +8,7 @@ import { TABLE_NODE_STYLE, formatRowCount } from '../utils/tableTypeHelpers';
 import { qualifiedTableName } from '../../../utils/qualifiedName';
 import { QuickActionButton } from './QuickActionButton';
 import { HighlightText } from './HighlightText';
+import { CONTEXT_MENU_ALIGN } from '../types';
 
 interface ViewNodeProps {
   connId: string;
@@ -52,7 +53,7 @@ export const ViewNode = React.memo<ViewNodeProps>(
         : 'transparent';
 
     return (
-      <Dropdown menu={onContextMenu(connId, fullName, database)} trigger={['contextMenu']}>
+      <Dropdown menu={onContextMenu(connId, fullName, database)} trigger={['contextMenu']} align={CONTEXT_MENU_ALIGN}>
         <span
           style={{
             ...TABLE_NODE_STYLE,

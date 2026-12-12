@@ -70,11 +70,11 @@ describe('getShortcutsByCategory', () => {
   });
 
   it('returns correct number of shortcuts per category', () => {
-    expect(getShortcutsByCategory('file').length).toBe(6);
+    expect(getShortcutsByCategory('file').length).toBe(7);
     expect(getShortcutsByCategory('edit').length).toBe(8);
-    expect(getShortcutsByCategory('view').length).toBe(5);
+    expect(getShortcutsByCategory('view').length).toBe(6);
     expect(getShortcutsByCategory('connection').length).toBe(5);
-    expect(getShortcutsByCategory('tools').length).toBe(2);
+    expect(getShortcutsByCategory('tools').length).toBe(3);
     expect(getShortcutsByCategory('window').length).toBe(4);
     expect(getShortcutsByCategory('help').length).toBe(3);
   });

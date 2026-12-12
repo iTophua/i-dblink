@@ -84,10 +84,17 @@ func getTableDDL(sqlDB *sql.DB, dbType, tableName, database, schema string) ([]s
 		}
 		defer rows.Close()
 
+		cols, _ := rows.Columns()
 		for rows.Next() {
-			var tn, createTable string
-			if err := rows.Scan(&tn, &createTable); err == nil {
-				ddls = append(ddls, createTable)
+			if len(cols) >= 2 {
+				dest := make([]sql.NullString, len(cols))
+				ptrs := make([]any, len(cols))
+				for i := range dest {
+					ptrs[i] = &dest[i]
+				}
+				if err := rows.Scan(ptrs...); err == nil && dest[1].Valid && dest[1].String != "" {
+					ddls = append(ddls, dest[1].String)
+				}
 			}
 		}
 
@@ -99,7 +106,7 @@ func getTableDDL(sqlDB *sql.DB, dbType, tableName, database, schema string) ([]s
 		ddls = append(ddls, ddl)
 
 	case "sqlite":
-		rows, err := sqlDB.Query("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", tableName)
+		rows, err := sqlDB.Query("SELECT sql FROM sqlite_master WHERE type IN ('table', 'view') AND name=?", tableName)
 		if err != nil {
 			return nil, fmt.Errorf("get table ddl failed: %v", err)
 		}

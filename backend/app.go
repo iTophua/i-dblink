@@ -146,10 +146,17 @@ type App struct {
 	// 在线更新状态（ETag 缓存、下载取消句柄、已校验安装包路径）
 	updater updateState
 
+	// SQL 转储取消句柄（用于前端点击取消时中断流式导出）
+	dumpMu     sync.Mutex
+	dumpCancel context.CancelFunc
+
 	// 连接增删/连接状态变化回调（main 注入：刷新托盘快速连接菜单）
 	connectionsChanged func()
 
-	// 存储打开后的回调（main 注入：赶在窗口创建前给主窗口定原生底色和外观）
+	// 界面语言变化回调（main 注入：刷新原生菜单栏与托盘菜单文案）
+	languageChanged func(lang string)
+
+	// 存储打开后的回调（main 注入：赶在窗口创建前给主窗口定原生底色、外观和菜单语言）
 	storageReady func(*Storage)
 
 	// MCP 工具名单的来源（main 注入 mcpserver.ToolNames：工具定义在那个包里，它引用 backend，
@@ -163,6 +170,9 @@ func (a *App) SetMCPToolNamesFunc(f func() []string) { a.mcpToolNames = f }
 // SetConnectionsChangedCallback 注册连接变化回调（托盘菜单刷新）。
 func (a *App) SetConnectionsChangedCallback(f func()) { a.connectionsChanged = f }
 
+// SetLanguageChangedCallback 注册语言变化回调（原生菜单栏与托盘菜单实时切换语言）。
+func (a *App) SetLanguageChangedCallback(f func(lang string)) { a.languageChanged = f }
+
 // SetStorageReadyCallback 注册存储打开后的回调，在 ServiceStartup 里调用。
 // Wails 先启动服务、后创建窗口，这时改窗口选项还来得及；之后存储一直可用，不必再通知。
 func (a *App) SetStorageReadyCallback(f func(*Storage)) { a.storageReady = f }
@@ -171,6 +181,13 @@ func (a *App) SetStorageReadyCallback(f func(*Storage)) { a.storageReady = f }
 func (a *App) fireConnectionsChanged() {
 	if a.connectionsChanged != nil {
 		a.connectionsChanged()
+	}
+}
+
+// fireLanguageChanged 通知主进程切换原生菜单与托盘文案。
+func (a *App) fireLanguageChanged(lang string) {
+	if a.languageChanged != nil {
+		a.languageChanged(lang)
 	}
 }
 

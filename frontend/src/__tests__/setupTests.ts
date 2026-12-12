@@ -5,6 +5,7 @@ expect.extend(matchers);
 export const mockTestConnection = vi.fn().mockResolvedValue(undefined);
 export const mockConnectDatabase = vi.fn().mockResolvedValue(undefined);
 export const mockDisconnectDatabase = vi.fn().mockResolvedValue(undefined);
+export const mockDisconnectAllConnections = vi.fn().mockResolvedValue(undefined);
 export const mockGetConnections = vi.fn().mockResolvedValue([]);
 export const mockSaveConnection = vi.fn().mockResolvedValue(undefined);
 export const mockUpdateConnectionPassword = vi.fn().mockResolvedValue(undefined);
@@ -47,6 +48,15 @@ export const mockSaveSnippet = vi.fn().mockResolvedValue('test-id');
 export const mockGetSnippets = vi.fn().mockResolvedValue([]);
 export const mockDeleteSnippet = vi.fn().mockResolvedValue(undefined);
 export const mockStreamExportTable = vi.fn().mockResolvedValue({});
+export const mockDumpDatabaseToFile = vi.fn().mockResolvedValue({
+  path: '/tmp/dump.sql',
+  tables_dumped: 1,
+  views_dumped: 0,
+  rows_written: 0,
+  bytes_written: 128,
+  elapsed_ms: 10,
+});
+export const mockCancelDumpSQL = vi.fn().mockResolvedValue(undefined);
 export const mockCheckBackupTool = vi.fn().mockResolvedValue({ available: false });
 export const mockBackupDatabase = vi.fn().mockResolvedValue({});
 export const mockRestoreDatabase = vi.fn().mockResolvedValue({});
@@ -86,6 +96,7 @@ export const mockInstallUpdate = vi.fn().mockResolvedValue({
 });
 export const mockGetReleaseHistory = vi.fn().mockResolvedValue([]);
 export const mockSetShortcutRecording = vi.fn().mockResolvedValue(undefined);
+export const mockSetMenuLanguage = vi.fn().mockResolvedValue(undefined);
 export const mockGetConnectionSSHCredentials = vi.fn().mockResolvedValue({ password: '', passphrase: '' });
 export const mockGetConnectionPassword = vi.fn().mockResolvedValue('');
 export const mockWriteAppLog = vi.fn().mockResolvedValue(undefined);
@@ -145,6 +156,7 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   TestConnection: mockTestConnection,
   ConnectDatabase: mockConnectDatabase,
   DisconnectDatabase: mockDisconnectDatabase,
+  DisconnectAllConnections: mockDisconnectAllConnections,
   GetConnections: mockGetConnections,
   GetConnectionPassword: mockGetConnectionPassword,
   GetConnectionSSHCredentials: mockGetConnectionSSHCredentials,
@@ -189,6 +201,8 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   GetSnippets: mockGetSnippets,
   DeleteSnippet: mockDeleteSnippet,
   StreamExportTable: mockStreamExportTable,
+  DumpDatabaseToFile: mockDumpDatabaseToFile,
+  CancelDumpSQL: mockCancelDumpSQL,
   CheckBackupTool: mockCheckBackupTool,
   BackupDatabase: mockBackupDatabase,
   RestoreDatabase: mockRestoreDatabase,
@@ -213,6 +227,7 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   ReadSqlFile: vi.fn().mockResolvedValue(''),
   TakePendingOpenFile: vi.fn().mockResolvedValue(''),
   SetCloseGuardState: vi.fn().mockResolvedValue(undefined),
+  SetMenuLanguage: mockSetMenuLanguage,
   SetShortcutRecording: mockSetShortcutRecording,
   OpenResultPopup: vi.fn().mockResolvedValue('result-1'),
   SaveSqlFileDialog: vi.fn().mockResolvedValue(''),

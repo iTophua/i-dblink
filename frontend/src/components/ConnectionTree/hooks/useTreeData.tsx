@@ -23,6 +23,7 @@ import { matchesConnection } from '../utils/searchUtils';
 import { TableNode } from '../components/TableNode';
 import { ViewNode } from '../components/ViewNode';
 import { HighlightText } from '../components/HighlightText';
+import { CONTEXT_MENU_ALIGN } from '../types';
 import { GroupIcon } from '../components/GroupIcon';
 import { useThemeColors } from '../../../hooks/useThemeColors';
 import { badgeColorsFor, iconColorFor } from '../../../utils/colorContrast';
@@ -319,7 +320,7 @@ export function useTreeData({
                     key: nextKey(`proc::${connId}::${db.database}::${proc}`),
                     isLeaf: true,
                     title: (
-                      <Dropdown menu={menus.getProcedureMenu(connId, proc, db.database)} trigger={['contextMenu']}>
+                      <Dropdown menu={menus.getProcedureMenu(connId, proc, db.database)} trigger={['contextMenu']} align={CONTEXT_MENU_ALIGN}>
                         <span
                           style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
                           onClick={() => handlers.onOpenRoutine?.(connId, db.database, proc, 'procedure')}
@@ -389,7 +390,7 @@ export function useTreeData({
                     key: nextKey(`func::${connId}::${db.database}::${func}`),
                     isLeaf: true,
                     title: (
-                      <Dropdown menu={menus.getFunctionMenu(connId, func, db.database)} trigger={['contextMenu']}>
+                      <Dropdown menu={menus.getFunctionMenu(connId, func, db.database)} trigger={['contextMenu']} align={CONTEXT_MENU_ALIGN}>
                         <span
                           style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
                           onClick={() => handlers.onOpenRoutine?.(connId, db.database, func, 'function')}
@@ -459,7 +460,7 @@ export function useTreeData({
                     key: nextKey(`trigger::${connId}::${db.database}::${trigger.name}`),
                     isLeaf: true,
                     title: (
-                      <Dropdown menu={menus.getTriggerMenu(connId, trigger, db.database)} trigger={['contextMenu']}>
+                      <Dropdown menu={menus.getTriggerMenu(connId, trigger, db.database)} trigger={['contextMenu']} align={CONTEXT_MENU_ALIGN}>
                         <span
                           style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
                           onClick={() => handlers.onOpenTrigger?.(connId, db.database, trigger.name)}
@@ -564,7 +565,7 @@ export function useTreeData({
           }}
           data-testid={`database-node-${db.database}`}
         >
-          <Dropdown menu={menus.getDatabaseMenu(connId, db.database)} trigger={['contextMenu']}>
+          <Dropdown menu={menus.getDatabaseMenu(connId, db.database)} trigger={['contextMenu']} align={CONTEXT_MENU_ALIGN}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, userSelect: 'none' }}>
               {(() => {
                 const isSystemDb = [
@@ -703,7 +704,7 @@ export function useTreeData({
                   handlers.handleDoubleClick(`schema::${prefix}`);
                 }}
               >
-                <Dropdown menu={menus.getSchemaMenu(connId, db.database, schemaName)} trigger={['contextMenu']}>
+                <Dropdown menu={menus.getSchemaMenu(connId, db.database, schemaName)} trigger={['contextMenu']} align={CONTEXT_MENU_ALIGN}>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 4, userSelect: 'none' }}>
                     <FolderOutlined style={{ color: 'var(--color-primary)', fontSize: 12 }} />
                     <span style={{ fontSize: 14, fontWeight: 500 }}>{schemaName}</span>
@@ -959,7 +960,7 @@ export function useTreeData({
           }}
           data-testid={`connection-item-${conn.id}`}
         >
-          <Dropdown menu={menus.getConnectionMenu(conn)} trigger={['contextMenu']}>
+          <Dropdown menu={menus.getConnectionMenu(conn)} trigger={['contextMenu']} align={CONTEXT_MENU_ALIGN}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, userSelect: 'none' }}>
               {isPro ? (
                 <span className={getProBadgeClass(conn.db_type)}>
@@ -1171,7 +1172,7 @@ export function useTreeData({
               handlers.handleDoubleClick(groupKey);
             }}
           >
-            <Dropdown menu={menus.getGroupMenu(group)} trigger={['contextMenu']}>
+            <Dropdown menu={menus.getGroupMenu(group)} trigger={['contextMenu']} align={CONTEXT_MENU_ALIGN}>
               <div
                 style={{
                   display: 'flex',

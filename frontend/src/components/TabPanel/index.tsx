@@ -957,6 +957,15 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
     [connections]
   );
 
+  // 标签页导航/关闭回调 ref：保持 tab-action 监听稳定且总能读取最新的渲染顺序与 dirty 保护
+  const tabNavRef = useRef<{
+    closeCurrent: () => void;
+    stepTab: (delta: 1 | -1) => void;
+  }>({
+    closeCurrent: () => {},
+    stepTab: () => {},
+  });
+
   // 监听 tab-action 事件（来自菜单或工具栏）
   useEffect(() => {
     const handleTabAction = (
@@ -968,7 +977,7 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
       }>
     ) => {
       const { action, connectionId: eventConnId, database: eventDb } = event.detail;
-      if (action === 'new-sql-tab') {
+      if (action === 'new-sql-tab' || action === 'new-tab') {
         const rand = Math.random().toString(36).slice(2, 8);
         const newSqlKey = `sql-${Date.now()}-${rand}`;
         const connId = eventConnId || selectedConnectionId;
@@ -1049,11 +1058,11 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
       } else if (action === 'open-er-tab') {
         openErTab(eventConnId || selectedConnectionId, eventDb || selectedDatabase);
       } else if (action === 'close-tab') {
-        if (activeKey.startsWith('sql-')) {
-          const keyToClose = activeKey;
-          setOpenedSqlTabs((prev) => prev.filter((t) => t.key !== keyToClose));
-          setActiveKey('objects');
-        }
+        tabNavRef.current.closeCurrent();
+      } else if (action === 'next-tab') {
+        tabNavRef.current.stepTab(1);
+      } else if (action === 'prev-tab' || action === 'previous-tab') {
+        tabNavRef.current.stepTab(-1);
       }
     };
 
@@ -2271,6 +2280,35 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
     splitMode !== 'none'
       ? tabItems.filter((item) => isSecondaryTabKey.has(item.key as string))
       : [];
+
+  useEffect(() => {
+    tabNavRef.current = {
+      closeCurrent: () => {
+        if (activePane === 'secondary' && secondaryActiveKey) {
+          handleCloseTab(secondaryActiveKey);
+          return;
+        }
+        if (activeKey && activeKey !== 'objects') {
+          handleCloseTab(activeKey);
+        }
+      },
+      stepTab: (delta: 1 | -1) => {
+        const useSecondary = activePane === 'secondary' && secondaryTabItems.length > 0;
+        const list = useSecondary ? secondaryTabItems : primaryTabItems;
+        if (list.length <= 1) return;
+        const currentKey = useSecondary ? secondaryActiveKey : activeKey;
+        const keys = list.map((item) => String(item.key));
+        const idx = keys.indexOf(currentKey);
+        const nextIdx = idx === -1 ? 0 : (idx + delta + keys.length) % keys.length;
+        const nextKey = keys[nextIdx];
+        if (useSecondary) {
+          setSecondaryActiveKey(nextKey);
+        } else {
+          setActiveKey(nextKey);
+        }
+      },
+    };
+  }, [activePane, activeKey, secondaryActiveKey, primaryTabItems, secondaryTabItems, handleCloseTab]);
 
   const renderPrimaryPane = (
     <div

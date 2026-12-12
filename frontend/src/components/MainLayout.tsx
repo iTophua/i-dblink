@@ -15,6 +15,12 @@ import {
   BookOutlined,
   HistoryOutlined,
   DashboardOutlined,
+  SwapOutlined,
+  SyncOutlined,
+  DiffOutlined,
+  DownloadOutlined,
+  ApartmentOutlined,
+  FolderOpenOutlined,
 } from '@ant-design/icons';
 import { GlobalInput } from './GlobalInput';
 import { GlobalSearch } from './GlobalSearch';
@@ -40,6 +46,9 @@ import { UpdateDialog } from './UpdateDialog';
 import { DocGeneratorDialog } from './DocGeneratorDialog';
 import { DataMigrationDialog } from './DataMigrationDialog';
 import { DataCompareDialog } from './DataCompareDialog';
+import { SchemaCompareDialog } from './SchemaCompareDialog';
+import { RunSqlFileDialog } from './RunSqlFileDialog';
+import { DumpDialog } from './DumpDialog';
 import { useAppStore } from '../stores/appStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { api, EventsOn } from '../api';
@@ -47,7 +56,6 @@ import { getErrorMessage } from '../utils/getErrorMessage';
 import { qualifiedTableName } from '../utils/qualifiedName';
 import { injectSqlToEditor, readSqlFromEditor } from '../utils/activeSqlRegistry';
 import type { SqlInjectMode } from '../utils/activeSqlRegistry';
-import { isShortcutRecording } from '../utils/shortcutRecorder';
 import { useConnectionManager } from './MainLayout/hooks/useConnectionManager';
 import { useTabManager } from './MainLayout/hooks/useTabManager';
 import { useLayoutActions } from './MainLayout/hooks/useLayoutActions';
@@ -78,6 +86,41 @@ function MainLayoutComponent() {
     connections: connMgr.connections,
   });
 
+  // ── ⌘K 全域命令面板开关与打开 SQL 文件回调（供菜单 / 工具箱 / 首页共用）──
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const handleTogglePalette = useCallback(() => {
+    setPaletteOpen((v) => !v);
+  }, []);
+
+  const openSqlFileByPath = useCallback(
+    (path: string) => {
+      const name = path.split(/[\\/]/).pop() || 'query.sql';
+      api
+        .readSqlFile(path)
+        .then((content) => tabPanelRef.current?.openSqlTab({ title: name, defaultQuery: content }))
+        .catch((err) => {
+          message.error(`${t('common.mainLayout.openSqlFileFailed')}: ${getErrorMessage(err)}`);
+        });
+    },
+    [message, t]
+  );
+
+  const handlePickSqlFile = useCallback(async () => {
+    try {
+      const picked = await Dialogs.OpenFile({
+        Title: t('common.openSqlFile'),
+        CanChooseFiles: true,
+        CanChooseDirectories: false,
+        AllowsMultipleSelection: false,
+        Filters: [{ DisplayName: 'SQL', Pattern: '*.sql' }],
+      });
+      const path = Array.isArray(picked) ? picked[0] : picked;
+      if (path) openSqlFileByPath(path);
+    } catch {
+      // 用户取消选择或平台不支持：静默
+    }
+  }, [t, openSqlFileByPath]);
+
   // Layout actions hook
   const layout = useLayoutActions({
     selectedConnectionId: connMgr.selectedConnectionId,
@@ -89,7 +132,10 @@ function MainLayoutComponent() {
     loadDatabaseTables: connMgr.loadDatabaseTables,
     handleConnect: connMgr.handleConnect,
     handleDisconnect: connMgr.handleDisconnect,
+    handleDisconnectAll: connMgr.handleDisconnectAll,
     handleNewQuery: connMgr.handleNewQuery,
+    onOpenSqlFile: handlePickSqlFile,
+    onToggleCommandPalette: handleTogglePalette,
     setConnectionDialogOpen: connMgr.setConnectionDialogOpen,
     setConnectionExportOpen: connMgr.setConnectionExportOpen,
   });
@@ -137,23 +183,10 @@ function MainLayoutComponent() {
     return info?.type === 'sql' && info.key ? readSqlFromEditor(info.key) : null;
   }, []);
 
-  // ── ⌘K 全域命令面板（动作/连接/表/片段/历史 五类索引）──
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  // ── ⌘K 全域命令面板数据（动作/连接/表/片段/历史 五类索引；快捷键由原生菜单与 useMenuShortcuts 统一管理）──
   const [paletteSnippets, setPaletteSnippets] = useState<
     Array<{ id: string; name: string; sql_text: string }>
   >([]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (isShortcutRecording()) return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setPaletteOpen((v) => !v);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
 
   // 打开时拉一次片段（后端 localdb，量小）
   useEffect(() => {
@@ -199,38 +232,6 @@ function MainLayoutComponent() {
     window.addEventListener('palette-inject-sql', onInject);
     return () => window.removeEventListener('palette-inject-sql', onInject);
   }, [handleInjectSQL]);
-
-  // ── 首页「打开 SQL 文件」/ 双击 .sql / 拖放文件打开（Wails v3 文件能力）──
-  // 路径打开逻辑抽成稳定回调：文件选择、双击、拖放三条入口共用
-  const openSqlFileByPath = useCallback(
-    (path: string) => {
-      const name = path.split(/[\\/]/).pop() || 'query.sql';
-      api
-        .readSqlFile(path)
-        .then((content) => tabPanelRef.current?.openSqlTab({ title: name, defaultQuery: content }))
-        .catch((err) => {
-          message.error(`${t('common.mainLayout.openSqlFileFailed')}: ${getErrorMessage(err)}`);
-        });
-    },
-    [t]
-  );
-
-  // 首页「打开 SQL 文件」：系统文件选择框 → 读文件 → 开 SQL Tab
-  const handlePickSqlFile = useCallback(async () => {
-    try {
-      const picked = await Dialogs.OpenFile({
-        Title: t('common.openSqlFile'),
-        CanChooseFiles: true,
-        CanChooseDirectories: false,
-        AllowsMultipleSelection: false,
-        Filters: [{ DisplayName: 'SQL', Pattern: '*.sql' }],
-      });
-      const path = Array.isArray(picked) ? picked[0] : picked;
-      if (path) openSqlFileByPath(path);
-    } catch {
-      // 用户取消选择或平台不支持：静默
-    }
-  }, [t, openSqlFileByPath]);
 
   // 首页「最近使用」：建连（含密码弹框兜底）→ 选中并展开目标库
   const { handleConnect: connMgrConnect, handleDatabaseExpand: connMgrExpandDatabase } = connMgr;
@@ -358,6 +359,71 @@ function MainLayoutComponent() {
         action: () => dispatch('new-connection'),
       },
       {
+        id: 'act-open-sql-file',
+        label: t('common.openSqlFile'),
+        category: t('common.commands'),
+        icon: <FolderOpenOutlined />,
+        action: () => dispatch('open-sql-file'),
+      },
+      {
+        id: 'act-data-migration',
+        label: t('common.toolbox.dataMigration'),
+        description: t('common.toolbox.dataMigrationDesc'),
+        category: t('common.commands'),
+        icon: <SwapOutlined />,
+        action: () => dispatch('data-migration'),
+      },
+      {
+        id: 'act-data-sync',
+        label: t('common.toolbox.dataSync'),
+        description: t('common.toolbox.dataSyncDesc'),
+        category: t('common.commands'),
+        icon: <SyncOutlined />,
+        action: () => dispatch('data-sync'),
+      },
+      {
+        id: 'act-schema-compare',
+        label: t('common.toolbox.schemaCompare'),
+        description: t('common.toolbox.schemaCompareDesc'),
+        category: t('common.commands'),
+        icon: <DiffOutlined />,
+        action: () => dispatch('schema-compare'),
+      },
+      {
+        id: 'act-dump-sql',
+        label: t('common.toolbox.dumpSql'),
+        description: t('common.toolbox.dumpSqlDesc'),
+        category: t('common.commands'),
+        icon: <DownloadOutlined />,
+        action: () => dispatch('dump-sql'),
+      },
+      {
+        id: 'act-er-diagram',
+        label: t('common.toolbox.erDiagram'),
+        description: t('common.toolbox.erDiagramDesc'),
+        category: t('common.commands'),
+        icon: <ApartmentOutlined />,
+        action: () => dispatch('model-designer'),
+      },
+      {
+        id: 'act-connection-monitor',
+        label: t('common.connectionMonitor'),
+        description: connMgr.selectedConnectionId
+          ? `${t('common.connectionMonitor')} · ${activeConnName}`
+          : undefined,
+        category: t('common.commands'),
+        icon: <DashboardOutlined />,
+        action: () => dispatch('connection-monitor'),
+      },
+      {
+        id: 'act-operation-log',
+        label: t('common.toolbox.operationLog'),
+        description: t('common.toolbox.operationLogDesc'),
+        category: t('common.commands'),
+        icon: <HistoryOutlined />,
+        action: () => dispatch('operation-log'),
+      },
+      {
         id: 'act-search',
         label: t('common.mainLayout.globalSearch'),
         category: t('common.commands'),
@@ -370,16 +436,6 @@ function MainLayoutComponent() {
         category: t('common.commands'),
         icon: <SettingOutlined />,
         action: () => dispatch('options'),
-      },
-      {
-        id: 'act-connection-monitor',
-        label: t('common.connectionMonitor'),
-        description: connMgr.selectedConnectionId
-          ? `${t('common.connectionMonitor')} · ${activeConnName}`
-          : undefined,
-        category: t('common.commands'),
-        icon: <DashboardOutlined />,
-        action: () => dispatch('connection-monitor'),
       },
     ];
 
@@ -1039,6 +1095,47 @@ function MainLayoutComponent() {
       <DataMigrationDialog
         open={layout.migrationDialogOpen}
         onClose={() => layout.setMigrationDialogOpen(false)}
+        preset={
+          connMgr.selectedConnectionId
+            ? {
+                connectionId: connMgr.selectedConnectionId,
+                database: connMgr.selectedDatabase,
+              }
+            : null
+        }
+        onConnectConnection={connMgr.handleConnect}
+      />
+
+      <SchemaCompareDialog
+        open={layout.schemaCompareOpen}
+        connections={connMgr.connections}
+        preset={layout.schemaComparePreset}
+        onClose={() => layout.setSchemaCompareOpen(false)}
+        onOpenSql={(connectionId, database, sql) =>
+          tabPanelRef.current?.openSqlTab({
+            connectionId,
+            database,
+            content: sql,
+            title: t('common.schemaStructureComparison'),
+          })
+        }
+      />
+
+      <DumpDialog
+        open={layout.dumpSqlOpen}
+        connectionId={layout.dumpSqlPreset?.connectionId || ''}
+        database={layout.dumpSqlPreset?.database}
+        initialMode={layout.dumpSqlPreset?.mode}
+        onCancel={() => layout.setDumpSqlOpen(false)}
+        onSuccess={() => {}}
+      />
+
+      <RunSqlFileDialog
+        open={layout.runSqlFileOpen}
+        connectionId={connMgr.selectedConnectionId || ''}
+        database={connMgr.selectedDatabase}
+        onCancel={() => layout.setRunSqlFileOpen(false)}
+        onSuccess={() => layout.setRunSqlFileOpen(false)}
       />
 
       {/* 数据对比与同步：key 跟着预填的源库走，换了入口就重新初始化表单 */}

@@ -372,14 +372,29 @@ export function DataCompareDialog({
   };
 
   const hasSql = !!result?.sql;
+  const isSameTable =
+    Boolean(source.connectionId && source.table) &&
+    source.connectionId === target.connectionId &&
+    (source.database || '') === (target.database || '') &&
+    source.table === target.table;
+  const srcConnName =
+    connections.find((c) => c.id === applied?.source_connection_id)?.name ||
+    applied?.source_connection_id ||
+    '';
+  const tgtConnName =
+    connections.find((c) => c.id === applied?.target_connection_id)?.name ||
+    applied?.target_connection_id ||
+    '';
 
   return (
     <Modal
       open={open}
       onCancel={onClose}
       footer={null}
-      width={1000}
+      width={1040}
       destroyOnHidden
+      transitionName=""
+      maskTransitionName=""
       title={t('common.dataCompare.title')}
       // 出结果后内容很长：让内容区在窗口内自己滚动，弹窗本身不超出屏幕
       styles={{ body: { maxHeight: 'calc(100vh - 180px)', overflowY: 'auto' } }}
@@ -421,6 +436,10 @@ export function DataCompareDialog({
             />
           </div>
         </div>
+
+        {isSameTable && (
+          <Alert type="warning" showIcon title={t('common.dataCompare.sameTableWarn')} />
+        )}
 
         <div className="dc-options">
           <div className="dc-option is-wide">
@@ -496,6 +515,8 @@ export function DataCompareDialog({
         open={sqlOpen}
         onCancel={() => setSqlOpen(false)}
         width={880}
+        transitionName=""
+        maskTransitionName=""
         title={t('common.dataCompare.sqlTitle')}
         footer={
           <Space>
@@ -519,6 +540,25 @@ export function DataCompareDialog({
       >
         {result && (
           <div className="dc-sql-body">
+            {applied && (
+              <div className="tool-summary-strip">
+                <span className="tool-summary-chip">
+                  <strong>{srcConnName}</strong>
+                  {applied.source_database && <span className="tool-summary-sep">/</span>}
+                  {applied.source_database && <span>{applied.source_database}</span>}
+                  <span className="tool-summary-sep">.</span>
+                  <span>{applied.source_table}</span>
+                </span>
+                <span style={{ color: 'var(--text-tertiary)' }}>→</span>
+                <span className="tool-summary-chip">
+                  <strong>{tgtConnName}</strong>
+                  {applied.target_database && <span className="tool-summary-sep">/</span>}
+                  {applied.target_database && <span>{applied.target_database}</span>}
+                  <span className="tool-summary-sep">.</span>
+                  <span>{applied.target_table}</span>
+                </span>
+              </div>
+            )}
             <div className="dc-meta">
               {`UPDATE ${result.sql_counts.update} · INSERT ${result.sql_counts.insert} · DELETE ${result.sql_counts.delete}`}
             </div>

@@ -5,7 +5,7 @@
 /* 主按钮：保留克制的立体反馈（细阴影 + 1px 上浮）。
    旧规则把所有 box-shadow / transform / 伪元素都用 !important 抹平，
    导致主按钮在界面里没有存在感；渐变光效仍关闭，避免显廉价。 */
-.ant-btn-primary {
+.ant-btn-primary:not(:disabled):not(.ant-btn-disabled) {
   position: relative;
   transition:
     background-color 0.18s ease,
@@ -23,16 +23,29 @@
   display: none !important;
 }
 
-.ant-btn-primary:hover {
+.ant-btn-primary:not(:disabled):not(.ant-btn-disabled):hover {
   transform: translateY(-1px);
   box-shadow:
     0 2px 4px rgba(28, 28, 26, 0.12),
     0 6px 16px var(--color-primary-alpha-30) !important;
 }
 
-.ant-btn-primary:active:not(:disabled) {
+.ant-btn-primary:active:not(:disabled):not(.ant-btn-disabled) {
   transform: translateY(0) !important;
   box-shadow: 0 1px 2px rgba(28, 28, 26, 0.12) !important;
+}
+
+/* 禁用态主按钮：去渐变与投影，浅/深色均保持清晰可读的禁用字色 */
+.ant-btn-primary:disabled,
+.ant-btn-primary.ant-btn-disabled {
+  background: rgba(15, 23, 42, 0.06) !important;
+  background-image: none !important;
+  border: 1px solid var(--border-color) !important;
+  color: rgba(15, 23, 42, 0.42) !important;
+  box-shadow: none !important;
+  filter: none !important;
+  transform: none !important;
+  cursor: not-allowed !important;
 }
 
 /* 次按钮：扁平，hover 仅换色不浮起 */
@@ -55,16 +68,25 @@
   box-shadow: none;
 }
 
-[data-theme='dark'] .ant-btn-primary {
+[data-theme='dark'] .ant-btn-primary:not(:disabled):not(.ant-btn-disabled) {
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.35),
     0 2px 10px var(--color-primary-alpha-15) !important;
 }
 
-[data-theme='dark'] .ant-btn-primary:hover {
+[data-theme='dark'] .ant-btn-primary:not(:disabled):not(.ant-btn-disabled):hover {
   box-shadow:
     0 2px 6px rgba(0, 0, 0, 0.4),
     0 8px 20px var(--color-primary-alpha-30) !important;
+}
+
+[data-theme='dark'] .ant-btn-primary:disabled,
+[data-theme='dark'] .ant-btn-primary.ant-btn-disabled {
+  background: rgba(255, 255, 255, 0.08) !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: rgba(255, 255, 255, 0.48) !important;
+  box-shadow: none !important;
 }
 
 [data-theme='dark'] .ant-btn-default {
@@ -249,31 +271,93 @@
 /* ==================== 下拉菜单增强效果 ==================== */
 /* 注：不覆盖 .ant-dropdown 的动画，Antd 自带的 slide-up 动画负责显示/隐藏；
    此前 .ant-dropdown 上自定义的 dropdownFadeIn 动画已移除，避免与默认动画叠加导致闪烁 */
-.ant-dropdown-menu {
+.ant-dropdown {
+  /* 与视口边缘保留 4px 安全留白，shiftY 贴边平移时菜单圆角与边框完整露出 */
+  padding: 4px 0;
+}
+
+/* 二级子菜单浮层外壳（antd v6 在 .ant-dropdown-menu-submenu-popup 上同时挂了 .ant-dropdown-menu）：
+   外壳必须保持透明无边框，仅由内层菜单列表呈现单层卡片，避免出现双层套框 */
+.ant-dropdown-menu-submenu-popup {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.ant-dropdown-menu-submenu-popup.ant-dropdown-menu-submenu-placement-rightTop,
+.ant-dropdown-menu-submenu-popup.ant-dropdown-menu-submenu-placement-rightBottom {
+  padding-inline-start: 8px;
+}
+
+.ant-dropdown-menu-submenu-popup.ant-dropdown-menu-submenu-placement-leftTop,
+.ant-dropdown-menu-submenu-popup.ant-dropdown-menu-submenu-placement-leftBottom {
+  padding-inline-end: 8px;
+}
+
+.ant-dropdown-menu:not(.ant-dropdown-menu-submenu-popup) {
   border-radius: 10px !important;
-  padding: 6px !important;
+  padding: 4px !important;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) !important;
   background: var(--background-card);
-  /* 菜单项多（连接/库级右键菜单 20+ 项）时不再被窗口底部截断：
-     限高 + 内部滚动，定位由 antd 按可用空间自动翻转 */
-  max-height: calc(100vh - 80px) !important;
+  /* 菜单项较多或窗口偏矮时不再被视口底部截断：
+     限高 + 内部滚动，并配合右键菜单 shiftY 贴边平移确保完整可见 */
+  max-height: calc(100vh - 24px) !important;
   overflow-y: auto !important;
   overscroll-behavior: contain;
 }
 
-.ant-dropdown-menu-item {
-  border-radius: 8px !important;
-  padding: 8px 12px !important;
-  margin: 2px 0 !important;
+.ant-dropdown-menu-item,
+.ant-dropdown-menu-submenu-title {
+  display: flex !important;
+  align-items: center !important;
+  border-radius: 6px !important;
+  padding: 5px 10px !important;
+  margin: 1px 0 !important;
+  line-height: 20px !important;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
 }
 
-.ant-dropdown-menu-item:hover {
+.ant-dropdown-menu-submenu-title {
+  position: relative;
+  padding-inline-end: 26px !important;
+}
+
+.ant-dropdown-menu-item .ant-dropdown-menu-item-icon,
+.ant-dropdown-menu-submenu-title .ant-dropdown-menu-item-icon,
+.ant-dropdown-menu-item > svg,
+.ant-dropdown-menu-submenu-title > svg {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0;
+  vertical-align: middle !important;
+  margin-inline-end: 8px !important;
+}
+
+.ant-dropdown-menu-submenu-title .ant-dropdown-menu-title-content {
+  flex: 1;
+  min-width: 0;
+  line-height: 20px;
+}
+
+.ant-dropdown-menu-submenu-title .ant-dropdown-menu-submenu-expand-icon {
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+.ant-dropdown-menu-item-divider {
+  margin: 4px 0 !important;
+}
+
+.ant-dropdown-menu-item:hover,
+.ant-dropdown-menu-submenu-title:hover {
   background: var(--background-active) !important;
   transform: translateX(2px);
 }
 
-[data-theme='dark'] .ant-dropdown-menu {
+[data-theme='dark'] .ant-dropdown-menu:not(.ant-dropdown-menu-submenu-popup) {
   background: var(--background-card) !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   box-shadow:
@@ -281,11 +365,13 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.03) !important;
 }
 
-[data-theme='dark'] .ant-dropdown-menu-item {
+[data-theme='dark'] .ant-dropdown-menu-item,
+[data-theme='dark'] .ant-dropdown-menu-submenu-title {
   color: var(--text-secondary) !important;
 }
 
-[data-theme='dark'] .ant-dropdown-menu-item:hover {
+[data-theme='dark'] .ant-dropdown-menu-item:hover,
+[data-theme='dark'] .ant-dropdown-menu-submenu-title:hover {
   background: var(--background-active) !important;
   color: var(--color-primary) !important;
 }
@@ -295,11 +381,35 @@
 }
 
 /* ==================== 工具提示增强效果 ==================== */
-.ant-tooltip-inner {
+/* antd v6 Tooltip 容器类名为 .ant-tooltip-container（v5 为 .ant-tooltip-inner），
+   且暗色模式下默认带白色 filter: drop-shadow(rgba(255,255,255,...)) 会在暗底上形成模糊椭圆光晕，
+   统一改用清晰边框 + 深色阴影呈现干脆的浮层卡片 */
+.ant-tooltip {
+  filter: none !important;
+}
+
+.ant-tooltip .ant-tooltip-container,
+.ant-tooltip-unique-container {
   border-radius: 8px !important;
   font-size: 12px !important;
-  padding: 8px 12px !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15) !important;
+  line-height: 1.45 !important;
+  padding: 6px 10px !important;
+  border: 1px solid var(--border-color-light, #e2e8f0) !important;
+  box-shadow:
+    0 6px 20px rgba(28, 28, 26, 0.12),
+    0 2px 6px rgba(28, 28, 26, 0.06) !important;
+}
+
+[data-theme='dark'] .ant-popover {
+  filter: none !important;
+}
+
+[data-theme='dark'] .ant-tooltip .ant-tooltip-container,
+[data-theme='dark'] .ant-tooltip-unique-container {
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.52),
+    0 2px 8px rgba(0, 0, 0, 0.32) !important;
 }
 
 /* ==================== 标签页增强效果 ==================== */

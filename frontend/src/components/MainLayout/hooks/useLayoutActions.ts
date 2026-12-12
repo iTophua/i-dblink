@@ -38,10 +38,16 @@ interface UseLayoutActionsParams {
   ) => Promise<void>;
   handleConnect: (connectionId: string) => Promise<void>;
   handleDisconnect: (connectionId: string) => void;
+  handleDisconnectAll: () => Promise<void>;
   handleNewQuery: (connectionId: string) => Promise<void>;
+  onOpenSqlFile: () => Promise<void> | void;
+  onToggleCommandPalette: () => void;
   setConnectionDialogOpen: (open: boolean) => void;
   setConnectionExportOpen: (open: boolean) => void;
 }
+
+const GITHUB_DOCS_URL = 'https://github.com/iTophua/i-dblink';
+const GITHUB_ISSUES_URL = 'https://github.com/iTophua/i-dblink/issues';
 
 export function useLayoutActions({
   selectedConnectionId,
@@ -53,7 +59,10 @@ export function useLayoutActions({
   loadDatabaseTables,
   handleConnect,
   handleDisconnect,
+  handleDisconnectAll,
   handleNewQuery,
+  onOpenSqlFile,
+  onToggleCommandPalette,
   setConnectionDialogOpen,
   setConnectionExportOpen,
 }: UseLayoutActionsParams) {
@@ -74,6 +83,18 @@ export function useLayoutActions({
   const [docGeneratorConnId, setDocGeneratorConnId] = useState('');
   const [docGeneratorDatabase, setDocGeneratorDatabase] = useState('');
   const [migrationDialogOpen, setMigrationDialogOpen] = useState(false);
+  const [schemaCompareOpen, setSchemaCompareOpen] = useState(false);
+  const [schemaComparePreset, setSchemaComparePreset] = useState<{
+    connectionId: string;
+    database?: string;
+  } | null>(null);
+  const [dumpSqlOpen, setDumpSqlOpen] = useState(false);
+  const [dumpSqlPreset, setDumpSqlPreset] = useState<{
+    connectionId?: string;
+    database?: string;
+    mode?: 'structure_only' | 'structure_and_data';
+  } | null>(null);
+  const [runSqlFileOpen, setRunSqlFileOpen] = useState(false);
   const [dataSyncOpen, setDataSyncOpen] = useState(false);
   /** 数据对比打开时预填的源库（从连接树的库节点右键进入） */
   const [dataSyncPreset, setDataSyncPreset] = useState<{
@@ -151,6 +172,9 @@ export function useLayoutActions({
   const menuActions = useMemo(
     () => ({
       onNewConnection: () => setConnectionDialogOpen(true),
+      onOpenSqlFile: () => {
+        void onOpenSqlFile();
+      },
       onSave: () => {},
       onSaveAs: () => {},
       onImport: () => setConnectionExportOpen(true),
@@ -169,6 +193,7 @@ export function useLayoutActions({
           loadDatabaseTables(selectedConnectionId, selectedDatabase, true);
         }
       },
+      onToggleSidebar: () => setCollapsed((prev) => !prev),
       onFullscreen: () => {
         const elem = document.fullscreenElement
           ? document.exitFullscreen()
@@ -185,9 +210,16 @@ export function useLayoutActions({
           handleDisconnect(selectedConnectionId);
         }
       },
+      onCloseAll: () => {
+        void handleDisconnectAll();
+      },
       onNewQuery: () => {
         if (selectedConnectionId) {
           handleNewQuery(selectedConnectionId);
+        } else {
+          window.dispatchEvent(
+            new CustomEvent('tab-action', { detail: { action: 'new-sql-tab' } })
+          );
         }
       },
       onExecuteQuery: () => {
@@ -195,6 +227,7 @@ export function useLayoutActions({
           new CustomEvent('tab-action', { detail: { action: 'execute-query' } })
         );
       },
+      onCommandPalette: () => onToggleCommandPalette(),
       onOptions: () => setSettingsDialogOpen(true),
       onSearch: () => setGlobalSearchOpen(true),
       onNewTab: () => {
@@ -209,9 +242,23 @@ export function useLayoutActions({
       onPrevTab: () => {
         window.dispatchEvent(new CustomEvent('tab-action', { detail: { action: 'prev-tab' } }));
       },
-      onDocumentation: () => {},
+      onDocumentation: () => {
+        api.openExternalURL(GITHUB_DOCS_URL).catch(() => {});
+      },
     }),
-    [selectedConnectionId, selectedDatabase]
+    [
+      selectedConnectionId,
+      selectedDatabase,
+      loadDatabaseTables,
+      handleConnect,
+      handleDisconnect,
+      handleDisconnectAll,
+      handleNewQuery,
+      onOpenSqlFile,
+      onToggleCommandPalette,
+      setConnectionDialogOpen,
+      setConnectionExportOpen,
+    ]
   );
 
   useMenuShortcuts(menuActions);
@@ -227,8 +274,11 @@ export function useLayoutActions({
         case 'new-connection':
           setConnectionDialogOpen(true);
           break;
+        case 'open-sql-file':
+          await onOpenSqlFile();
+          break;
         case 'open-connection':
-          // 打开连接 → 全局搜索面板（⌘K，内含全部连接，选中即连接）
+          // 兼容旧事件：打开连接 → 全局搜索面板
           setGlobalSearchOpen(true);
           break;
         case 'import-connections':
@@ -238,14 +288,37 @@ export function useLayoutActions({
         case 'options':
           setSettingsDialogOpen(true);
           break;
+        case 'open-shortcuts-settings':
+          useSettingsStore.getState().updateSettings({ settingsActiveTab: 'shortcuts' });
+          setSettingsDialogOpen(true);
+          break;
+        case 'toggle-sidebar':
+          setCollapsed((prev) => !prev);
+          break;
+        case 'command-palette':
+          onToggleCommandPalette();
+          break;
         case 'toggle-theme':
           window.dispatchEvent(new CustomEvent('app-action', { detail: { action } }));
           break;
-        case 'refresh':
+        case 'refresh': {
           if (selectedConnectionId && selectedDatabase) {
             loadDatabaseTables(selectedConnectionId, selectedDatabase, true);
+          } else {
+            // 未选中库时重拉连接列表（保留已连接状态）
+            const currentConns = useAppStore.getState().connections;
+            const statusMap = new Map(currentConns.map((c) => [c.id, c.status]));
+            api.getConnections().then((conns) => {
+              useAppStore.getState().setConnections(
+                conns.map((c) => ({
+                  ...c,
+                  status: statusMap.get(c.id) || ('disconnected' as const),
+                }))
+              );
+            });
           }
           break;
+        }
         case 'new-query':
           window.dispatchEvent(
             new CustomEvent('tab-action', { detail: { action: 'new-sql-tab' } })
@@ -282,6 +355,10 @@ export function useLayoutActions({
             handleDisconnect(selectedConnectionId);
           }
           break;
+        case 'disconnect-all':
+        case 'close-all':
+          await handleDisconnectAll();
+          break;
         case 'save':
           window.dispatchEvent(new CustomEvent('tab-action', { detail: { action: 'save' } }));
           break;
@@ -301,8 +378,6 @@ export function useLayoutActions({
         case 'paste':
         case 'delete':
         case 'select-all':
-          // 编辑操作（撤销/重做/剪切/复制/粘贴/全选）由浏览器原生处理
-          // Go 菜单未绑定系统快捷键，因此 WebView 会收到原生 keydown 事件
           window.dispatchEvent(new CustomEvent('tab-action', { detail: { action } }));
           break;
         case 'find':
@@ -311,11 +386,6 @@ export function useLayoutActions({
         case 'fullscreen':
           window.dispatchEvent(new CustomEvent('tab-action', { detail: { action: 'fullscreen' } }));
           break;
-        case 'close-all':
-          window.dispatchEvent(
-            new CustomEvent('tab-action', { detail: { action: 'close-all-tabs' } })
-          );
-          break;
         case 'exit':
           try {
             await api.quitApp();
@@ -323,22 +393,10 @@ export function useLayoutActions({
             console.error('Failed to quit:', e);
           }
           break;
-        case 'refresh': {
-          // F5 / 菜单「刷新」：重拉连接列表（保留已连接状态），同步 appStore
-          const currentConns = useAppStore.getState().connections;
-          const statusMap = new Map(currentConns.map((c) => [c.id, c.status]));
-          api.getConnections().then((conns) => {
-            useAppStore.getState().setConnections(
-              conns.map((c) => ({
-                ...c,
-                status: statusMap.get(c.id) || ('disconnected' as const),
-              }))
-            );
-          });
-          break;
-        }
         case 'new-tab':
-          window.dispatchEvent(new CustomEvent('tab-action', { detail: { action: 'new-tab' } }));
+          window.dispatchEvent(
+            new CustomEvent('tab-action', { detail: { action: 'new-sql-tab' } })
+          );
           break;
         case 'close-tab':
           window.dispatchEvent(new CustomEvent('tab-action', { detail: { action: 'close-tab' } }));
@@ -347,13 +405,17 @@ export function useLayoutActions({
           window.dispatchEvent(new CustomEvent('tab-action', { detail: { action: 'next-tab' } }));
           break;
         case 'prev-tab':
+        case 'previous-tab':
           window.dispatchEvent(new CustomEvent('tab-action', { detail: { action: 'prev-tab' } }));
           break;
         case 'search':
           setGlobalSearchOpen(true);
           break;
         case 'documentation':
-          window.dispatchEvent(new CustomEvent('app-action', { detail: { action } }));
+          api.openExternalURL(GITHUB_DOCS_URL).catch(() => {});
+          break;
+        case 'report-issue':
+          api.openExternalURL(GITHUB_ISSUES_URL).catch(() => {});
           break;
         case 'check-update':
           setUpdateDialogOpen(true);
@@ -362,18 +424,89 @@ export function useLayoutActions({
           useSettingsStore.getState().updateSettings({ settingsActiveTab: 'about' });
           setSettingsDialogOpen(true);
           break;
-        case 'data-sync':
-          // 从库节点的右键菜单进来时带着那个库；从工具菜单进来则从空白开始
-          setDataSyncPreset(
-            event.detail.connectionId
-              ? { connectionId: event.detail.connectionId, database: event.detail.database }
-              : null
-          );
+        case 'data-sync': {
+          // 从库节点右键进来时带着那个库；从工具菜单/工具箱进来时自动预填当前已连接的选中库
+          if (event.detail.connectionId) {
+            setDataSyncPreset({
+              connectionId: event.detail.connectionId,
+              database: event.detail.database,
+            });
+          } else {
+            const activeConn = connections.find(
+              (c) => c.id === selectedConnectionId && c.status === 'connected'
+            );
+            setDataSyncPreset(
+              activeConn
+                ? { connectionId: activeConn.id, database: selectedDatabase || activeConn.database }
+                : null
+            );
+          }
           setDataSyncOpen(true);
           break;
+        }
         case 'data-migration':
           setMigrationDialogOpen(true);
           break;
+        case 'schema-compare': {
+          if (event.detail.connectionId) {
+            setSchemaComparePreset({
+              connectionId: event.detail.connectionId,
+              database: event.detail.database,
+            });
+          } else {
+            const activeConn = connections.find(
+              (c) => c.id === selectedConnectionId && c.status === 'connected'
+            );
+            setSchemaComparePreset(
+              activeConn
+                ? { connectionId: activeConn.id, database: selectedDatabase || activeConn.database }
+                : null
+            );
+          }
+          setSchemaCompareOpen(true);
+          break;
+        }
+        case 'dump-sql': {
+          const activeConn = connections.find(
+            (c) => c.id === (event.detail.connectionId || selectedConnectionId) && c.status === 'connected'
+          );
+          setDumpSqlPreset(
+            activeConn
+              ? {
+                  connectionId: activeConn.id,
+                  database: event.detail.database || selectedDatabase || activeConn.database,
+                }
+              : null
+          );
+          setDumpSqlOpen(true);
+          break;
+        }
+        case 'run-sql-file':
+          if (!selectedConnectionId) {
+            message.warning(t('common.mainLayout.selectConnectionFirst'));
+            break;
+          }
+          setRunSqlFileOpen(true);
+          break;
+        case 'generate-doc': {
+          const targetConnId = event.detail.connectionId || selectedConnectionId;
+          if (!targetConnId) {
+            message.warning(t('common.mainLayout.selectConnectionFirst'));
+            break;
+          }
+          const targetDb =
+            event.detail.database ||
+            selectedDatabase ||
+            connectionDatabases[targetConnId]?.[0]?.database;
+          if (!targetDb) {
+            message.warning(t('common.toolbox.selectDatabaseFirst'));
+            break;
+          }
+          setDocGeneratorConnId(targetConnId);
+          setDocGeneratorDatabase(targetDb);
+          setDocGeneratorOpen(true);
+          break;
+        }
         case 'favorites':
           setFavoritesOpen(true);
           break;
@@ -454,10 +587,18 @@ export function useLayoutActions({
   }, [
     selectedConnectionId,
     selectedDatabase,
+    connections,
     loadDatabaseTables,
     handleConnect,
     handleDisconnect,
+    handleDisconnectAll,
+    onOpenSqlFile,
+    onToggleCommandPalette,
+    setConnectionDialogOpen,
+    setConnectionExportOpen,
     connectionDatabases,
+    message,
+    t,
   ]);
 
   return {
@@ -487,6 +628,14 @@ export function useLayoutActions({
     setDocGeneratorDatabase,
     migrationDialogOpen,
     setMigrationDialogOpen,
+    schemaCompareOpen,
+    setSchemaCompareOpen,
+    schemaComparePreset,
+    dumpSqlOpen,
+    setDumpSqlOpen,
+    dumpSqlPreset,
+    runSqlFileOpen,
+    setRunSqlFileOpen,
     dataSyncOpen,
     setDataSyncOpen,
     dataSyncPreset,

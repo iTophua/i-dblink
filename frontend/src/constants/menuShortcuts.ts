@@ -13,6 +13,7 @@ export interface ShortcutMapping {
 export const MENU_SHORTCUTS: ShortcutMapping[] = [
   // 文件操作
   { id: 'new-connection', keys: 'mod+n', description: '新建连接', category: 'file' },
+  { id: 'open-sql-file', keys: 'mod+o', description: '打开 SQL 文件', category: 'file' },
   { id: 'save', keys: 'mod+s', description: '保存', category: 'file' },
   { id: 'save-as', keys: 'mod+shift+s', description: '另存为', category: 'file' },
   { id: 'import', keys: 'mod+i', description: '导入', category: 'file' },
@@ -31,6 +32,7 @@ export const MENU_SHORTCUTS: ShortcutMapping[] = [
 
   // 查看操作
   { id: 'refresh', keys: 'f5', description: '刷新', category: 'view' },
+  { id: 'toggle-sidebar', keys: 'mod+b', description: '切换侧边栏', category: 'view' },
   { id: 'zoom-in', keys: 'mod+=', description: '放大', category: 'view' },
   { id: 'zoom-out', keys: 'mod+-', description: '缩小', category: 'view' },
   { id: 'zoom-reset', keys: 'mod+0', description: '实际大小', category: 'view' },
@@ -51,6 +53,7 @@ export const MENU_SHORTCUTS: ShortcutMapping[] = [
   { id: 'close-all', keys: 'mod+shift+l', description: '关闭所有连接', category: 'connection' },
 
   // 工具操作
+  { id: 'command-palette', keys: 'mod+k', description: '命令面板', category: 'tools' },
   { id: 'options', keys: 'mod+,', description: '设置', category: 'tools' },
   { id: 'search', keys: 'mod+shift+f', description: '全局搜索', category: 'tools' },
 

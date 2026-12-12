@@ -1,4 +1,4 @@
-import React, { type JSX, useCallback, useState } from 'react';
+import React, { type JSX, useCallback } from 'react';
 import { Layout, Button, Dropdown, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
 import { useTranslation } from 'react-i18next';
@@ -8,27 +8,31 @@ import {
   ReloadOutlined,
   PlayCircleOutlined,
   SaveOutlined,
+  DownloadOutlined,
   ImportOutlined,
-  ExportOutlined,
   SettingOutlined,
   SunOutlined,
   MoonOutlined,
   LinkOutlined,
   DisconnectOutlined,
-  DatabaseOutlined,
   CodeOutlined,
   ConsoleSqlOutlined,
   SyncOutlined,
-  KeyOutlined,
+  SwapOutlined,
+  DiffOutlined,
+  DashboardOutlined,
+  HistoryOutlined,
+  FolderOpenOutlined,
+  SearchOutlined,
   RobotOutlined,
   LayoutOutlined,
   ApartmentOutlined,
 } from '@ant-design/icons';
-import { KeyboardShortcutsModal } from '../../utils/uxEnhancements';
 import { getShortcutMenuLabel, isMacOS } from '../../constants/menuShortcuts';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useAIStore } from '../../stores/aiStore';
 import { useAIChatStore } from '../../stores/aiChatStore';
+import { SidebarToolbox } from './SidebarToolbox';
 
 type ToolbarStyle = React.CSSProperties;
 
@@ -53,7 +57,6 @@ export function Toolbar({
 }: ToolbarProps = {}): JSX.Element {
   const tc = useThemeColors();
   const isDarkMode = tc.isDark;
-  const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
   const { t } = useTranslation();
   // selector 必须返回稳定引用：`s.settings.shortcuts || {}` 会在字段缺失时
   // 每次快照都新建对象，触发 useSyncExternalStore 无限重渲染（React 崩溃），
@@ -101,12 +104,20 @@ export function Toolbar({
       icon: <PlusOutlined />,
       label: getLabel('new-connection', t('common.newConnectionLabel')),
     },
+    {
+      key: 'open-sql-file',
+      icon: <FolderOpenOutlined />,
+      label: getLabel('open-sql-file', t('common.openSqlFile')),
+    },
     { type: 'divider' },
     { key: 'save', icon: <SaveOutlined />, label: getLabel('save', t('common.saveLabel')) },
     { key: 'save-as', label: getLabel('save-as', t('common.saveAs')) },
     { type: 'divider' },
-    { key: 'import', icon: <ImportOutlined />, label: getLabel('import', t('common.importLabel')) },
-    { key: 'export', icon: <ExportOutlined />, label: getLabel('export', t('common.exportLabel')) },
+    {
+      key: 'import-connections',
+      icon: <ImportOutlined />,
+      label: getLabel('import', t('common.toolbox.importExportConnections')),
+    },
     { type: 'divider' },
     { key: 'exit', label: getLabel('exit', t('common.exitLabel')) },
   ];
@@ -126,10 +137,7 @@ export function Toolbar({
     { key: 'cut', label: getLabel('cut', t('common.cutLabel')) },
     { key: 'copy', label: getLabel('copy', t('common.copyLabel')) },
     { key: 'paste', label: getLabel('paste', t('common.pasteLabel')) },
-    { key: 'delete', label: getLabel('delete', t('common.deleteLabel')) },
-    { type: 'divider' },
     { key: 'select-all', label: getLabel('select-all', t('common.selectAllLabel')) },
-    { key: 'find', label: getLabel('find', t('common.findReplaceLabel')) },
   ];
 
   const viewMenuItems: MenuProps['items'] = [
@@ -137,6 +145,11 @@ export function Toolbar({
       key: 'refresh',
       icon: <ReloadOutlined />,
       label: getLabel('refresh', t('common.refreshLabel')),
+    },
+    {
+      key: 'toggle-sidebar',
+      icon: <LayoutOutlined />,
+      label: getLabel('toggle-sidebar', t('common.toolbox.toggleSidebar')),
     },
     { type: 'divider' },
     { key: 'zoom-in', label: getLabel('zoom-in', t('common.zoomInLabel')) },
@@ -148,17 +161,6 @@ export function Toolbar({
 
   const connectionMenuItems: MenuProps['items'] = [
     {
-      key: 'connect-selected',
-      icon: <LinkOutlined />,
-      label: getLabel('connect-selected', t('common.connectSelected')),
-    },
-    {
-      key: 'disconnect',
-      icon: <DisconnectOutlined />,
-      label: getLabel('disconnect', t('common.disconnect')),
-    },
-    { type: 'divider' },
-    {
       key: 'new-query',
       icon: <CodeOutlined />,
       label: getLabel('new-query', t('common.sqlEditor.newQuery')),
@@ -169,53 +171,79 @@ export function Toolbar({
       label: getLabel('execute-query', t('common.executeQuery')),
     },
     { type: 'divider' },
-    { key: 'close-all', label: getLabel('close-all', t('common.closeAllConnections')) },
+    {
+      key: 'connect-selected',
+      icon: <LinkOutlined />,
+      label: getLabel('connect-selected', t('common.connectSelected')),
+    },
+    {
+      key: 'disconnect',
+      icon: <DisconnectOutlined />,
+      label: getLabel('disconnect', t('common.disconnect')),
+    },
+    {
+      key: 'disconnect-all',
+      label: getLabel('close-all', t('common.toolbox.disconnectAll')),
+    },
   ];
 
   const toolsMenuItems: MenuProps['items'] = [
-    { key: 'options', icon: <SettingOutlined />, label: getLabel('options', t('common.options')) },
-    { type: 'divider' },
+    {
+      key: 'data-migration',
+      icon: <SwapOutlined />,
+      label: t('common.toolbox.dataMigration'),
+    },
     {
       key: 'data-sync',
       icon: <SyncOutlined />,
-      label: getLabel('data-sync', t('common.dataSync')),
+      label: t('common.toolbox.dataSync'),
     },
     {
-      key: 'backup',
-      icon: <DatabaseOutlined />,
-      label: getLabel('backup', t('common.backupDatabase')),
-      disabled: true,
+      key: 'schema-compare',
+      icon: <DiffOutlined />,
+      label: t('common.toolbox.schemaCompare'),
     },
     {
-      key: 'restore',
-      icon: <DatabaseOutlined />,
-      label: getLabel('restore', t('common.restoreDatabase')),
-      disabled: true,
+      key: 'dump-sql',
+      icon: <DownloadOutlined />,
+      label: t('common.toolbox.dumpSql'),
     },
     { type: 'divider' },
-    // 打开当前连接 / 库的 ER 图（菜单项的 key 沿用旧名）
     {
       key: 'model-designer',
       icon: <ApartmentOutlined />,
-      label: getLabel('model-designer', t('common.erDiagram.title')),
+      label: t('common.toolbox.erDiagram'),
     },
-  ];
-
-  const windowMenuItems: MenuProps['items'] = [
-    { key: 'new-tab', label: getLabel('new-tab', t('common.newTab')) },
-    { key: 'close-tab', label: getLabel('close-tab', t('common.closeTab')) },
+    {
+      key: 'connection-monitor',
+      icon: <DashboardOutlined />,
+      label: t('common.toolbox.connectionMonitor'),
+    },
+    {
+      key: 'operation-log',
+      icon: <HistoryOutlined />,
+      label: t('common.toolbox.operationLog'),
+    },
     { type: 'divider' },
-    { key: 'next-tab', label: getLabel('next-tab', t('common.nextTab')) },
-    { key: 'prev-tab', label: getLabel('prev-tab', t('common.prevTab')) },
+    {
+      key: 'command-palette',
+      icon: <SearchOutlined />,
+      label: getLabel('command-palette', t('common.toolbox.commandPalette')),
+    },
+    {
+      key: 'search',
+      label: getLabel('search', t('common.mainLayout.globalSearch')),
+    },
+    { type: 'divider' },
+    { key: 'options', icon: <SettingOutlined />, label: getLabel('options', t('common.options')) },
   ];
 
   const helpMenuItems: MenuProps['items'] = [
-    { key: 'documentation', label: getLabel('documentation', t('common.documentationLabel')) },
-    { key: 'search', label: getLabel('search', t('common.searchLabel')) },
+    { key: 'documentation', label: t('common.toolbox.docsHomepage') },
+    { key: 'report-issue', label: t('common.toolbox.reportIssue') },
     { type: 'divider' },
-    { key: 'check-update', label: getLabel('check-update', t('common.checkUpdateLabel')) },
-    { type: 'divider' },
-    { key: 'about', label: getLabel('about', t('common.aboutLabel')) },
+    { key: 'check-update', label: t('common.checkUpdateLabel') },
+    { key: 'about', label: t('common.aboutLabel') },
   ];
 
   const buttonStyle: React.CSSProperties = {
@@ -313,18 +341,8 @@ export function Toolbar({
           aria-label={aiReady ? t('common.ai') : t('common.aiSettings.notConfigured')}
         />
       </Tooltip>
+      <SidebarToolbox variant="icon" />
       <div style={dividerStyle} />
-      <Tooltip title={t('common.shortcutsTitle')}>
-        <Button
-          type="text"
-          size="small"
-          icon={<KeyOutlined />}
-          onClick={() => setShortcutsModalOpen(true)}
-          data-testid="toolbar-shortcuts"
-          style={{ borderRadius: 6, color: 'var(--text-secondary)' }}
-          aria-label={t('common.shortcutsTitle')}
-        />
-      </Tooltip>
       <Tooltip title={isDarkMode ? t('common.lightMode') : t('common.darkMode')}>
         <Button
           type="text"
@@ -415,14 +433,6 @@ export function Toolbar({
                 </Button>
               </Dropdown>
               <Dropdown
-                menu={{ items: windowMenuItems, onClick: ({ key }) => handleMenuAction(key) }}
-                trigger={['click']}
-              >
-                <Button type="text" size="small" style={buttonStyle} className="toolbar-btn">
-                  {t('common.windowMenu')}
-                </Button>
-              </Dropdown>
-              <Dropdown
                 menu={{ items: helpMenuItems, onClick: ({ key }) => handleMenuAction(key) }}
                 trigger={['click']}
               >
@@ -439,24 +449,18 @@ export function Toolbar({
           {renderAppButtons()}
         </div>
       </Header>
-
-      <KeyboardShortcutsModal
-        open={shortcutsModalOpen}
-        onClose={() => setShortcutsModalOpen(false)}
-      />
     </>
   );
 }
 
 export default Toolbar;
 
-/** 侧栏底部全局偏好按钮：AI / 快捷键 / 明暗 / 设置
- *  带文字标签的 40px 工具条——纯图标太弱，看不出是常驻功能入口 */
+/** 侧栏底部全局入口：AI / 工具箱 / 明暗 / 设置
+ *  带文字标签的 44px 工具条——将跨库迁移、数据/结构同步等工具收拢到统一浮层入口 */
 export function SidebarAppControls(): JSX.Element {
   const { t } = useTranslation();
   const tc = useThemeColors();
   const isDarkMode = tc.isDark;
-  const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
   const aiReady = useAIStore((s) => s.ready);
   const setChatPanelVisible = useAIChatStore((s) => s.setPanelVisible);
 
@@ -480,47 +484,24 @@ export function SidebarAppControls(): JSX.Element {
     transition: 'background 0.15s ease, color 0.15s ease',
   };
 
-  const items = [
-    {
-      key: 'ai',
-      icon: <RobotOutlined />,
-      label: t('common.ai'),
-      onClick: () => setChatPanelVisible(true),
-      title: aiReady ? t('common.ai') : t('common.aiSettings.notConfigured'),
-      active: aiReady,
-      testId: 'sidebar-ai',
-    },
-    {
-      key: 'shortcuts',
-      icon: <KeyOutlined />,
-      label: t('common.shortcutsTitle'),
-      onClick: () => setShortcutsModalOpen(true),
-      title: t('common.shortcutsTitle'),
-      testId: 'sidebar-shortcuts',
-    },
-    {
-      key: 'theme',
-      icon: isDarkMode ? <SunOutlined /> : <MoonOutlined />,
-      // 标签用两字短词（深色/浅色），与「设置」等宽，四字会撑开右侧按钮组
-      // 按钮上是「点下去会变成什么样」（深色时显示 ☀ 浅色）；悬浮提示写全，免得被读成当前状态
-      label: isDarkMode ? t('common.themeLightShort') : t('common.themeDarkShort'),
-      onClick: () => dispatch('toggle-theme'),
-      title: isDarkMode ? t('common.switchToLightMode') : t('common.switchToDarkMode'),
-      testId: 'sidebar-theme-toggle',
-    },
-    {
-      key: 'settings',
-      icon: <SettingOutlined />,
-      label: t('common.settingsLabel'),
-      onClick: () => dispatch('options'),
-      title: t('common.options'),
-      testId: 'sidebar-settings',
-    },
-  ];
-
-  const renderItem = (it: (typeof items)[number]) => (
-    <Tooltip key={it.key} title={it.title}>
-      {/* 用真正的 <button>：此前是不可聚焦的 span，键盘够不到 AI 助手 / 快捷键 / 外观 / 设置 */}
+  const renderButton = (it: {
+    key: string;
+    icon: React.ReactNode;
+    label: string;
+    onClick: () => void;
+    title: string;
+    active?: boolean;
+    testId: string;
+    tooltipPlacement?: 'top' | 'topLeft' | 'topRight';
+    tooltipOffset?: [number, number];
+  }) => (
+    <Tooltip
+      key={it.key}
+      title={it.title}
+      placement={it.tooltipPlacement ?? 'top'}
+      align={it.tooltipOffset ? { offset: it.tooltipOffset } : undefined}
+    >
+      {/* 用真正的 <button>：保证键盘可达性 */}
       <button
         type="button"
         className="hoverable"
@@ -547,15 +528,37 @@ export function SidebarAppControls(): JSX.Element {
       className="toolbar-no-drag"
       style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%' }}
     >
-      {/* 左侧「助手/帮助」，右侧「外观/设置」：两组各自紧凑排列，
-          内容宽度自适应，图标与侧栏搜索框同一缩进，不再被均分槽位拉散 */}
-      {items.slice(0, 2).map(renderItem)}
+      {/* 左侧「AI / 工具箱」，右侧「外观 / 设置」：两组各自紧凑排列 */}
+      {renderButton({
+        key: 'ai',
+        icon: <RobotOutlined />,
+        label: t('common.toolbox.aiShort'),
+        onClick: () => setChatPanelVisible(true),
+        title: aiReady ? t('common.ai') : t('common.aiSettings.notConfigured'),
+        active: aiReady,
+        testId: 'sidebar-ai',
+        tooltipPlacement: 'topLeft',
+        tooltipOffset: [6, 0],
+      })}
+      <SidebarToolbox variant="sidebar" />
       <span style={{ flex: 1 }} />
-      {items.slice(2).map(renderItem)}
-      <KeyboardShortcutsModal
-        open={shortcutsModalOpen}
-        onClose={() => setShortcutsModalOpen(false)}
-      />
+      {renderButton({
+        key: 'theme',
+        icon: isDarkMode ? <SunOutlined /> : <MoonOutlined />,
+        label: isDarkMode ? t('common.themeLightShort') : t('common.themeDarkShort'),
+        onClick: () => dispatch('toggle-theme'),
+        title: isDarkMode ? t('common.switchToLightMode') : t('common.switchToDarkMode'),
+        testId: 'sidebar-theme-toggle',
+      })}
+      {renderButton({
+        key: 'settings',
+        icon: <SettingOutlined />,
+        label: t('common.settingsLabel'),
+        onClick: () => dispatch('options'),
+        title: t('common.options'),
+        testId: 'sidebar-settings',
+        tooltipPlacement: 'topRight',
+      })}
     </div>
   );
 }

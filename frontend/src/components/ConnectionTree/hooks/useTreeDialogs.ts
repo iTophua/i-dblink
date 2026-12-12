@@ -27,6 +27,7 @@ export function useTreeDialogs(
     tableName: string;
     database?: string;
     connId: string;
+    mode?: 'structure_only' | 'structure_and_data';
   } | null>(null);
 
   // Run SQL file dialog

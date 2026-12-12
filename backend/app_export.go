@@ -116,3 +116,60 @@ func (a *App) ExportQueryResultToFile(connectionID string, sql string, database 
 	}
 	return ExportQueryResultToFileResult{Rows: rows, Total: total, Elapsed: elapsed}, nil
 }
+
+// ==================== 数据库 / 表转储 SQL 文件 ====================
+
+// DumpSQLOptions 转储 SQL 文件请求参数（仅前端 Wails 绑定调用，不暴露给 MCP）。
+type DumpSQLOptions = api.DumpSQLOptions
+
+// DumpSQLResult 转储 SQL 文件返回结果。
+type DumpSQLResult = api.DumpSQLResult
+
+// DumpDatabaseToFile 将指定数据库（整库或选中的表/视图）流式转储为本地 .sql 文件。
+// 通过 dump-sql-progress 事件推送实时进度，支持 CancelDumpSQL 中途取消。
+func (a *App) DumpDatabaseToFile(opts DumpSQLOptions) (DumpSQLResult, error) {
+	if err := a.ensureConnected(opts.ConnectionID); err != nil {
+		return DumpSQLResult{}, err
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	a.dumpMu.Lock()
+	if a.dumpCancel != nil {
+		a.dumpCancel()
+	}
+	a.dumpCancel = cancel
+	a.dumpMu.Unlock()
+	defer func() {
+		cancel()
+		a.dumpMu.Lock()
+		a.dumpCancel = nil
+		a.dumpMu.Unlock()
+	}()
+
+	var lastEmit time.Time
+	lastTableIdx := -1
+	emitProgress := func(p api.DumpSQLProgress) {
+		now := time.Now()
+		// 切换表、准备或完成阶段立即推送；同一表内按 ≥120ms 节流
+		if p.Phase == "dumping" && p.TableIndex == lastTableIdx && now.Sub(lastEmit) < 120*time.Millisecond {
+			return
+		}
+		lastEmit = now
+		lastTableIdx = p.TableIndex
+		if wApp := application.Get(); wApp != nil {
+			wApp.Event.Emit("dump-sql-progress", p)
+		}
+	}
+
+	return api.DumpDatabaseToFile(ctx, a.dbManager, opts, emitProgress)
+}
+
+// CancelDumpSQL 取消当前正在进行的 SQL 转储任务。
+func (a *App) CancelDumpSQL() {
+	a.dumpMu.Lock()
+	cancel := a.dumpCancel
+	a.dumpMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}

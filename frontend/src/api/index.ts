@@ -3,6 +3,7 @@ import {
   BackupDatabase,
   BatchImport,
   BeginTransaction,
+  CancelDumpSQL,
   CancelUpdateDownload,
   CheckBackupTool,
   CheckForUpdate,
@@ -15,8 +16,10 @@ import {
   DeleteConnection,
   DeleteGroup,
   DeleteSnippet,
+  DisconnectAllConnections,
   DisconnectDatabase,
   DownloadUpdate,
+  DumpDatabaseToFile,
   DropTable,
   DropUser,
   DropView,
@@ -70,6 +73,7 @@ import {
   StreamExportTable,
   ReadSqlFile,
   SetCloseGuardState,
+  SetMenuLanguage,
   SetShortcutRecording,
   ShowDevTools,
   OpenResultPopup,
@@ -175,6 +179,38 @@ export interface ReleaseNoteItem {
   published_at: string;
   html_url: string;
   prerelease: boolean;
+}
+
+export interface DumpSQLOptions {
+  connection_id: string;
+  database: string;
+  tables: string[];
+  include_drop: boolean;
+  include_create: boolean;
+  include_data: boolean;
+  include_views: boolean;
+  batch_insert_size: number;
+  max_rows_per_table: number;
+  path: string;
+}
+
+export interface DumpSQLProgress {
+  phase: 'preparing' | 'dumping' | 'done';
+  table_index: number;
+  total_tables: number;
+  current_table: string;
+  rows_written: number;
+  bytes_written: number;
+}
+
+export interface DumpSQLResult {
+  path: string;
+  tables_dumped: number;
+  views_dumped: number;
+  rows_written: number;
+  bytes_written: number;
+  elapsed_ms: number;
+  warnings?: string[];
 }
 
 // ── AI 类型 ──
@@ -1038,6 +1074,31 @@ export const api = {
     } catch {
       // 纯浏览器环境无 Wails 运行时，忽略
     }
+  },
+
+  /** 同步界面语言到后端并实时刷新原生系统菜单栏与托盘菜单文案 */
+  async setMenuLanguage(lang: string): Promise<void> {
+    try {
+      await SetMenuLanguage(lang);
+    } catch {
+      // 纯浏览器环境无 Wails 运行时，忽略
+    }
+  },
+
+  /** 断开全部活跃连接及 SSH 隧道 */
+  async disconnectAllConnections(): Promise<void> {
+    await DisconnectAllConnections();
+  },
+
+  /** 将整个数据库或指定表/视图流式转储为本地 .sql 文件（支持进度事件与中途取消） */
+  async dumpDatabaseToFile(options: DumpSQLOptions): Promise<DumpSQLResult> {
+    const result = await DumpDatabaseToFile(options);
+    return result as unknown as DumpSQLResult;
+  },
+
+  /** 取消正在进行的 SQL 转储 */
+  async cancelDumpSQL(): Promise<void> {
+    await CancelDumpSQL();
   },
 
   /** 打开开发者工具（macOS 走原生 WebKit 私有 API，生产包需 devtools tag 构建） */

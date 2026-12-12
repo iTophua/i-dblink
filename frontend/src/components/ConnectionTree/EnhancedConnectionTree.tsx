@@ -9,7 +9,7 @@ import { DatabaseIcon } from '../DatabaseIcon';
 import { isBaseTable } from './utils/tableTypeHelpers';
 import { matchesConnection } from './utils/searchUtils';
 import { isUngroupedConnection } from './utils/groupUtils';
-import type { ConnectionTreeProps } from './types';
+import { CONTEXT_MENU_ALIGN, type ConnectionTreeProps } from './types';
 import { useTreeDialogs } from './hooks/useTreeDialogs';
 import { useConnectionActions } from './hooks/useConnectionActions';
 import { useContextMenuMenus } from './hooks/useContextMenuMenus';
@@ -450,7 +450,7 @@ export function EnhancedConnectionTree(props: ConnectionTreeProps) {
           emptyState
         ) : (
           connections.map((conn) => (
-            <Dropdown key={conn.id} menu={menus.getConnectionMenu(conn)} trigger={['contextMenu']}>
+            <Dropdown key={conn.id} menu={menus.getConnectionMenu(conn)} trigger={['contextMenu']} align={CONTEXT_MENU_ALIGN}>
               <div
                 onClick={() => onSelect(conn.id)}
                 style={{
@@ -553,8 +553,8 @@ export function EnhancedConnectionTree(props: ConnectionTreeProps) {
                 <div
                   style={{
                     position: 'fixed',
-                    left: emptyMenuPos.x,
-                    top: emptyMenuPos.y,
+                    left: Math.min(emptyMenuPos.x, Math.max(8, window.innerWidth - 200)),
+                    top: Math.min(emptyMenuPos.y, Math.max(8, window.innerHeight - 220)),
                     zIndex: 1050,
                     background: 'var(--background-card)',
                     boxShadow: '0 6px 16px rgba(0,0,0,0.12)',
