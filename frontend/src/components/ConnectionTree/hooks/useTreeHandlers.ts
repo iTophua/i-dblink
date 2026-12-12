@@ -209,10 +209,10 @@ export function useTreeHandlers(
       ) {
         const conn = connections.find((c) => c.id === parsed.connectionId);
         if (info.expanded && conn && conn.status !== 'connected') {
-          // 点未连接的连接的箭头 = 连接。连接成功后才清除搜索：失败时保留搜索上下文，用户能立即重试
+          // 未连接节点默认不显示展开箭头；兜底处理非箭头触发的展开请求
           await callbacks.onConnect(parsed.connectionId);
           callbacks.onClearSearch?.(parsed.connectionId);
-          // 没连上（失败 / 被取消）：节点下面没有子项，把刚展开的箭头收回去，免得留一个空心的展开态
+          // 没连上（失败 / 被取消）：把刚写入的展开键收回去
           if (!isConnectedNow(parsed.connectionId)) {
             const current = refs.expandedKeysRef.current.includes(parsed.connectionId)
               ? refs.expandedKeysRef.current

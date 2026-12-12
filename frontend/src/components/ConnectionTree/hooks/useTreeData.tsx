@@ -1111,9 +1111,8 @@ export function useTreeData({
       return {
         key: conn.id,
         title: connTitle,
-        // 未连接的连接也带展开箭头：点箭头 = 连接（useTreeHandlers.handleExpand）。以前是叶子节点，
-        // 只能双击或右键连接，树上没有任何提示
-        isLeaf: false,
+        // 未连接的连接不显示展开箭头，保持双击 / 右键连接的交互；连上后才显示箭头展开库列表
+        isLeaf: conn.status !== 'connected',
         children:
           conn.status === 'connected'
             ? dbNodes.length > 0

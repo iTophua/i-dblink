@@ -1,8 +1,8 @@
 /**
  * 连接树上的三件事：
  *
- * 1. 未连接的连接带展开箭头，点箭头 = 连接。以前它是叶子节点，只能双击或右键连接，树上没有提示。
- *    没连上时要把刚展开的箭头收回去——节点下面没有子项，留着一个空心的展开态会让人以为库是空的。
+ * 1. 未连接的连接不显示展开箭头（叶子节点，双击或右键连接）；连上之后才显示展开箭头。
+ *    双击未连接节点时，连接中不重复发起、没连上不展开。
  * 2. 分组名用文字色，分组色只上图标和徽标；徽标里的数字要读得出来（色板里的橙、青配白字不到 3:1）。
  * 3. 已加载的库名不再染成 success 绿（浅色模式下只有 2.2–3.2:1），只靠字重区分。
  */
@@ -134,63 +134,42 @@ const rowOf = (label: string) =>
   screen.getByText(label).closest('.ant-tree-treenode') as HTMLElement;
 const switcherOf = (label: string) =>
   rowOf(label).querySelector('.ant-tree-switcher') as HTMLElement;
-const keys = () => screen.getByTestId('keys').textContent;
 
-describe('未连接的连接：点箭头 = 连接', () => {
-  it('有展开箭头，不是叶子节点', () => {
+describe('未连接的连接：不显示展开箭头，双击连接', () => {
+  it('未连接时是叶子节点，没有展开箭头', () => {
     render(<Harness connectSucceeds={false} />);
     const switcher = switcherOf('主库');
     expect(switcher).toBeTruthy();
-    expect(switcher.className).not.toContain('ant-tree-switcher-noop');
+    expect(switcher.className).toContain('ant-tree-switcher-noop');
   });
 
-  it('连上之后保持展开', async () => {
-    render(<Harness connectSucceeds />);
-    await act(async () => {
-      fireEvent.click(switcherOf('主库'));
-    });
-    expect(keys()).toContain('c1');
-    // 连上之后下面列出了库
-    expect(screen.getByText('shop')).toBeTruthy();
-    expect(switcherOf('主库').className).toContain('ant-tree-switcher_open');
-  });
-
-  it('没连上就把刚展开的箭头收回去，不留空心的展开态', async () => {
-    render(<Harness connectSucceeds={false} />);
-    await act(async () => {
-      fireEvent.click(switcherOf('主库'));
-    });
-    expect(screen.getByTestId('keys').textContent).toBe('group-prod');
-    expect(switcherOf('主库').className).not.toContain('ant-tree-switcher_open');
-    expect(screen.queryByText('shop')).toBeNull();
-  });
-});
-
-describe('未连接的连接：双击', () => {
-  // 双击一直都能连接；这里补的是「没连上就别展开」
-  it('没连上时不展开', async () => {
+  it('双击没连上时不展开、也不显示展开箭头', async () => {
     render(<Harness connectSucceeds={false} />);
     await act(async () => {
       fireEvent.doubleClick(screen.getByTestId('connection-item-c1'));
     });
     expect(screen.getByTestId('keys').textContent).toBe('group-prod');
+    expect(switcherOf('主库').className).toContain('ant-tree-switcher-noop');
+    expect(screen.queryByText('shop')).toBeNull();
   });
 
-  it('连上之后展开并列出库', async () => {
+  it('双击连上之后显示展开箭头并列出库', async () => {
     render(<Harness connectSucceeds />);
     await act(async () => {
       fireEvent.doubleClick(screen.getByTestId('connection-item-c1'));
     });
     expect(screen.getByTestId('keys').textContent).toContain('c1');
+    expect(switcherOf('主库').className).toContain('ant-tree-switcher_open');
     expect(screen.getByText('shop')).toBeTruthy();
   });
 });
 
 describe('正在连接时', () => {
-  it('再点箭头不会重复发起连接', async () => {
+  it('没有展开箭头，再次双击也不会重复发起连接', async () => {
     render(<Harness connectSucceeds initialStatus="loading" />);
+    expect(switcherOf('主库').className).toContain('ant-tree-switcher-noop');
     await act(async () => {
-      fireEvent.click(switcherOf('主库'));
+      fireEvent.doubleClick(screen.getByTestId('connection-item-c1'));
     });
     // 没有发起连接：状态不会变成已连接，展开状态也不动
     expect(screen.getByTestId('keys').textContent).toBe('group-prod');
@@ -232,7 +211,7 @@ describe('已加载的库', () => {
   it('库名不染 success 绿，只靠字重区分', async () => {
     render(<Harness connectSucceeds />);
     await act(async () => {
-      fireEvent.click(switcherOf('主库'));
+      fireEvent.doubleClick(screen.getByTestId('connection-item-c1'));
     });
     expect(screen.queryByText('shop')).toBeTruthy();
     const style = screen.getByText('shop').getAttribute('style') || '';

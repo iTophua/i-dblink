@@ -58,7 +58,8 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
   `contain`/`content-visibility` 的滚动容器内会渲染错位——滚动内容从 sticky
   元素上方漏出（Chromium 完全正常，只在 WKWebView 出现）。表头类常驻元素要放
   滚动容器**外**（`TableList.tsx` 已改为 sibling + CSS 变量补偿滚动条宽度保持
-  列对齐，勿改回 sticky）；`ResultGrid.tsx` 的 sticky 行在普通 overflow 容器内，不受影响
+  列对齐，横向滚动靠外层视口同步 `scrollLeft`，`table_name` 下限 320px 避免打开
+  表详情面板时被压截断，勿改回 sticky）；`ResultGrid.tsx` 的 sticky 行在普通 overflow 容器内，不受影响
 - **连接树的节点 key 不能重复**（`useTreeData.tsx` 的 `createKeyAllocator`）：antd 按 key 认节点，
   React 按 key 复用虚拟列表的行。key 重名时列表一变短（收起），先出现的重名行没人回收，成了
   没人管的孤儿节点一直留在树上——2026-11 用户在 PG 连接的「存储过程」上遇到，收起后下面留着
@@ -244,10 +245,9 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
   新增时照做）。侧栏底部四个入口、侧栏顶部的收起 / 刷新 / 批量 / 新建连接以前是不可聚焦的 `span`，
   键盘够不到。顶部提示走 `<AntdApp message={{ top: 56, maxCount: 3 }}>`——默认 `top: 8` 正好压在
   标签栏（也是窗口拖拽区）上
-- **未连接的连接带展开箭头**（`useTreeData.tsx` 连接节点 `isLeaf: false` + `useTreeHandlers.handleExpand`）：
-  点箭头 = 连接；正在连接时再点不重复发起、展开状态也不动（要在写回展开状态之前拦）；没连上就把
-  刚展开的箭头收回去（`connectionsRef` 读最新状态——`await` 之后闭包里的 `connections` 还是旧的）。
-  双击连接同样有「没连上不展开」
+- **未连接的连接不显示展开箭头**（`useTreeData.tsx` 连接节点 `isLeaf: conn.status !== 'connected'`）：
+  保持双击 / 右键连接的交互，连上之后才显示展开箭头（用户明确要求，勿改成 `isLeaf: false`）。
+  双击连接时 `useTreeHandlers` 通过 `connectionsRef` 读最新状态，连接中不重复发起、没连上不展开
 - **`theme-enhancements` 已按域拆开**（`styles/theme-enhancements/01-base…11-dialogs.css`，入口
   `styles/theme-enhancements.css` 只按顺序 `@import`）：段与段之间有层叠先后，顺序不能动，也不能把
   某一段单独引到别处。`!important` 在这里是有用的：antd 的 CSS-in-JS（运行时插在后面的 `<style>`）

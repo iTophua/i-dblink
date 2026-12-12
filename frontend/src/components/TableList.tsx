@@ -87,6 +87,18 @@ interface ColumnDef {
   align?: 'left' | 'right' | 'center';
 }
 
+/** 计算表头与行共用的最小宽度（所有列最小宽之和 + 左右 12px 内边距），超出容器宽时走横向滚动 */
+function calcGridMinWidth(columns: ColumnDef[]): number {
+  let total = 24;
+  for (const col of columns) {
+    const match = col.width.match(/(\d+(?:\.\d+)?)px/);
+    if (match) {
+      total += Number(match[1]);
+    }
+  }
+  return Math.ceil(total);
+}
+
 export interface TableListProps {
   connectionId: string;
   database?: string;
@@ -392,12 +404,14 @@ function ListHeader({
   sort,
   onSort,
   columns,
+  minWidth,
   onResize,
   onResetWidth,
 }: {
   sort: SortState;
   onSort: (key: SortKey) => void;
   columns: ColumnDef[];
+  minWidth: number;
   onResize: (key: string, widthPx: number) => void;
   onResetWidth: (key: string) => void;
 }) {
@@ -441,9 +455,11 @@ function ListHeader({
 
   return (
     <div
+      data-testid="tablelist-header"
       style={{
         display: 'grid',
         gridTemplateColumns: columns.map((c) => c.width).join(' '),
+        minWidth: `calc(${minWidth}px + var(--rows-scrollbar-w, 0px))`,
         padding: '6px 12px',
         paddingRight: 'calc(12px + var(--rows-scrollbar-w, 0px))',
         background: 'var(--header-bg)',
@@ -472,6 +488,8 @@ function ListHeader({
                     ? 'center'
                     : 'flex-start',
               gap: 2,
+              minWidth: 0,
+              whiteSpace: 'nowrap',
               position: 'relative',
             }}
             onClick={() => onSort(col.key as SortKey)}
@@ -543,9 +561,11 @@ function TableListComponent({
       );
     const showDetail = !dbType || isMySQL;
 
-    const cols: ColumnDef[] = [{ key: 'table_name', width: 'minmax(160px, 1.5fr)' }];
+    // 表名下限 320px、注释 140px：打开右侧表详情面板缩窄列表时，不再把表名硬压到 160px 截断，
+    // 列总宽超出视口后走横向滚动（表头与行同步）
+    const cols: ColumnDef[] = [{ key: 'table_name', width: 'minmax(320px, 1.5fr)' }];
     if (hasComment) {
-      cols.push({ key: 'comment', width: 'minmax(120px, 1fr)' });
+      cols.push({ key: 'comment', width: 'minmax(140px, 1fr)' });
     }
     if (showDetail) {
       cols.push(
@@ -572,6 +592,8 @@ function TableListComponent({
     () => columns.map((c) => (colWidths[c.key] ? { ...c, width: `${colWidths[c.key]}px` } : c)),
     [columns, colWidths]
   );
+
+  const tableMinWidth = useMemo(() => calcGridMinWidth(effectiveColumns), [effectiveColumns]);
 
   const handleColumnResize = useCallback((key: string, widthPx: number) => {
     setColWidths((prev) => ({ ...prev, [key]: widthPx }));
@@ -967,8 +989,15 @@ function TableListComponent({
     [filteredTables, selectedRow, tableKey]
   );
 
-  // 表头在滚动容器外，须让出与行滚动条等宽的右侧空间保持列对齐（antd Table 同款实测方案）
+  // 表头在滚动容器外，须让出与行滚动条等宽的右侧空间保持列对齐（antd Table 同款实测方案），
+  // 同时同步横向滚动偏移（避免在带 contain 的滚动容器内用 sticky 触发 WKWebView 错位）
+  const headerViewportRef = useRef<HTMLDivElement>(null);
   const rowsScrollerRef = useRef<HTMLDivElement>(null);
+  const handleRowsScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    if (headerViewportRef.current) {
+      headerViewportRef.current.scrollLeft = e.currentTarget.scrollLeft;
+    }
+  }, []);
   useLayoutEffect(() => {
     const el = rowsScrollerRef.current;
     if (!el) return;
@@ -977,12 +1006,15 @@ function TableListComponent({
         '--rows-scrollbar-w',
         `${el.offsetWidth - el.clientWidth}px`
       );
+      if (headerViewportRef.current) {
+        headerViewportRef.current.scrollLeft = el.scrollLeft;
+      }
     };
     apply();
     const ro = new ResizeObserver(apply);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [loading, viewMode, filteredTables.length]);
+  }, [loading, viewMode, filteredTables.length, tableMinWidth, showDetail]);
 
   return (
     <div
@@ -1318,22 +1350,31 @@ function TableListComponent({
             }}
           >
             {/* 表头须在滚动容器外：sticky 表头 + contain/contentVisibility 滚动容器
-              在 WKWebView 中渲染错位，滚动行会从表头上方漏出 */}
+              在 WKWebView 中渲染错位，滚动行会从表头上方漏出；横向滚动由外层视口同步 scrollLeft */}
             {viewMode === 'list' && !loading && filteredTables.length > 0 && (
-              <ListHeader
-                sort={sort}
-                onSort={handleSort}
-                columns={effectiveColumns}
-                onResize={handleColumnResize}
-                onResetWidth={handleColumnResetWidth}
-              />
+              <div
+                ref={headerViewportRef}
+                data-testid="tablelist-header-viewport"
+                style={{ overflow: 'hidden', flexShrink: 0 }}
+              >
+                <ListHeader
+                  sort={sort}
+                  onSort={handleSort}
+                  columns={effectiveColumns}
+                  minWidth={tableMinWidth}
+                  onResize={handleColumnResize}
+                  onResetWidth={handleColumnResetWidth}
+                />
+              </div>
             )}
             <div
               ref={rowsScrollerRef}
+              data-testid="tablelist-rows-scroller"
+              onScroll={handleRowsScroll}
               style={{
                 flex: 1,
                 minHeight: 0,
-                overflowY: 'auto',
+                overflow: 'auto',
                 contentVisibility: 'auto',
                 contain: 'layout style paint',
               }}
@@ -1397,7 +1438,12 @@ function TableListComponent({
                   )}
                 </div>
               ) : viewMode === 'list' ? (
-                <div style={{ background: 'var(--background-card)' }}>{tableRowItems}</div>
+                <div
+                  data-testid="tablelist-rows-inner"
+                  style={{ background: 'var(--background-card)', minWidth: tableMinWidth }}
+                >
+                  {tableRowItems}
+                </div>
               ) : (
                 <div style={{ padding: 8 }}>
                   <div
