@@ -280,14 +280,14 @@ func (s *Server) registerConnectionTools() {
 		mcp.NewTool("create_connection",
 			mcp.WithDescription("Create a new database connection in iDBLink. "+
 				"The connection is saved persistently and can be used by other tools. "+
-				"Supported db_type: mysql, mariadb, tidb, oceanbase, postgresql, cockroachdb, opengauss, oracle, sqlserver, sqlite, dameng, kingbase, highgo, vastbase, clickhouse, tdengine, redis, mongodb. "+
+				"Supported db_type: mysql, mariadb, tidb, oceanbase, doris, postgresql, cockroachdb, opengauss, oracle, sqlserver, sqlite, dameng, kingbase, highgo, vastbase, clickhouse, tdengine, redis, mongodb. "+
 				"clickhouse covers ClickHouse-compatible forks (e.g. AIoTHouse) over the standard HTTP port. "+
 				"Set ssh_host (or ssh_enabled=true) to reach databases through an SSH tunnel."),
 			mcp.WithString("name", mcp.Required(),
 				mcp.Description("A human-readable name for this connection, e.g. 'Production MySQL'")),
 			mcp.WithString("db_type", mcp.Required(),
 				mcp.Description("Database type"),
-				mcp.Enum("mysql", "mariadb", "tidb", "oceanbase", "postgresql", "cockroachdb", "opengauss", "oracle", "sqlserver", "sqlite", "dameng", "kingbase", "highgo", "vastbase", "clickhouse", "tdengine", "redis", "mongodb")),
+				mcp.Enum("mysql", "mariadb", "tidb", "oceanbase", "doris", "postgresql", "cockroachdb", "opengauss", "oracle", "sqlserver", "sqlite", "dameng", "kingbase", "highgo", "vastbase", "clickhouse", "tdengine", "redis", "mongodb")),
 			mcp.WithString("host", mcp.Required(),
 				mcp.Description("Database host address. With an SSH tunnel this is the database address as seen from the SSH host (e.g. 127.0.0.1 or an internal IP)")),
 			mcp.WithNumber("port",

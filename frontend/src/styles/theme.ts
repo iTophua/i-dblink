@@ -120,6 +120,7 @@ export const DB_TYPE_COLORS: Record<string, string> = {
   cockroachdb: '#6933FF', // CockroachDB 品牌紫
   oceanbase: '#006EFF', // OceanBase 品牌蓝
   opengauss: '#5B3DF5', // openGauss 品牌靛紫
+  doris: '#3B82F6', // Apache Doris 品牌蓝
   default: '#4479A1',
 };
 

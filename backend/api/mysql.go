@@ -25,7 +25,7 @@ func mysqlGetDatabases(ctx context.Context, dbConn db.Executor) ([]string, error
 		if err := rows.Scan(&name); err != nil {
 			return nil, err
 		}
-		if name != "information_schema" && name != "mysql" && name != "performance_schema" && name != "sys" {
+		if name != "information_schema" && name != "mysql" && name != "performance_schema" && name != "sys" && name != "__internal_schema" {
 			result = append(result, name)
 		}
 	}
@@ -433,11 +433,12 @@ func mysqlGetTableStructure(ctx context.Context, dbConn db.Executor, tableName s
 	}
 	result.Indexes, err = mysqlGetIndexes(ctx, dbConn, tableName, database)
 	if err != nil {
-		return result, err
+		// 部分 MySQL 协议 OLAP（如 Doris / StarRocks）对 SHOW INDEX 支持不完整，不因索引查询阻塞表列展示
+		result.Indexes = []models.IndexInfo{}
 	}
 	result.ForeignKeys, err = mysqlGetForeignKeys(ctx, dbConn, tableName, database)
 	if err != nil {
-		return result, err
+		result.ForeignKeys = []models.ForeignKeyInfo{}
 	}
 	if result.Columns == nil {
 		result.Columns = []models.ColumnInfo{}

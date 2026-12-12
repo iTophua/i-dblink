@@ -1008,7 +1008,7 @@ func SupportsTx(dbType string) bool {
 		return false
 	}
 	switch dbType {
-	case "clickhouse", "tdengine":
+	case "clickhouse", "tdengine", "doris":
 		return false
 	}
 	return true

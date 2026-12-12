@@ -20,6 +20,7 @@ export const DB_GROUP_MAP: Partial<Record<DatabaseType, DbGroup>> = {
   // CH/TD 关键字库暂复用 mysql-like（两者语法都大量沿用 MySQL 风格）
   clickhouse: 'mysql-like',
   tdengine: 'mysql-like',
+  doris: 'mysql-like',
 };
 
 export interface SqlKeyword {

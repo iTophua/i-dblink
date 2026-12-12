@@ -39,6 +39,7 @@ const dialectRegistry: Partial<Record<DatabaseType, SqlDialect>> = {
   // （TDengine 语法大量沿用 MySQL），标识符同为反引号
   clickhouse: mysqlDialect,
   tdengine: mysqlDialect,
+  doris: mysqlDialect,
 };
 
 /**

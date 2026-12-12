@@ -21,7 +21,8 @@ export function isMySQLFamilyType(dbType?: string | null): boolean {
     dbType === 'mysql' ||
     dbType === 'mariadb' ||
     dbType === 'tidb' ||
-    dbType === 'oceanbase'
+    dbType === 'oceanbase' ||
+    dbType === 'doris'
   );
 }
 
@@ -75,4 +76,5 @@ export const DB_DEFAULT_PORTS: Record<DatabaseType, number> = {
   cockroachdb: 26257,
   oceanbase: 2881,
   opengauss: 5432,
+  doris: 9030,
 };

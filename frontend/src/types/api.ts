@@ -16,7 +16,8 @@ export type DatabaseType =
   | 'tidb'
   | 'cockroachdb'
   | 'oceanbase'
-  | 'opengauss';
+  | 'opengauss'
+  | 'doris';
 
 export type ConnectionStatus = 'connected' | 'disconnected' | 'loading';
 

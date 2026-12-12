@@ -108,8 +108,14 @@ func TestRealTiDBEndToEnd(t *testing.T) {
 		t.Fatalf("TiDB GetProcessList unexpected: err=%v body=%s", err, rec.Body.String())
 	}
 
-	// 5. Transaction rollback
-	sess := "tidb-tx"
+	// 5. Transaction rollback（不支持交互式事务的 OLAP 如 doris/starrocks 应明确拒绝 BeginTransaction）
+	sess := dbType + "-tx"
+	if !db.SupportsTx(dbType) {
+		if err := mgr.BeginTransaction(connID, sess, dbName); err == nil {
+			t.Fatalf("expected BeginTransaction to fail for non-tx db %s", dbType)
+		}
+		return
+	}
 	if err := mgr.BeginTransaction(connID, sess, dbName); err != nil {
 		t.Fatalf("BeginTransaction: %v", err)
 	}
