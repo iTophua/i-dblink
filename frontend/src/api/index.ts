@@ -120,6 +120,14 @@ import {
   MongoAggregate,
   MongoCreateCollection,
   MongoRunCommand,
+  ESListIndices,
+  ESSearch,
+  ESGetMapping,
+  ESPutDocument,
+  ESDeleteDocument,
+  ESCreateIndex,
+  ESDeleteIndex,
+  ESRequest,
 } from '../../bindings/idblink/backend/app';
 import type {
   ConnectionOutput,
@@ -148,6 +156,11 @@ import type {
   MongoFindResponse,
   MongoInsertResponse,
   MongoCommandResponse,
+  ESIndexInfo,
+  ESSearchRequest,
+  ESSearchResponse,
+  ESMappingResponse,
+  ESRequestResponse,
 } from '../types/api';
 
 /**
@@ -1451,6 +1464,65 @@ export const api = {
   ): Promise<MongoCommandResponse> {
     const result = await MongoRunCommand(connectionId, database, command);
     return result as unknown as MongoCommandResponse;
+  },
+
+  // ── Elasticsearch 原生操作 ──
+
+  async esListIndices(connectionId: string): Promise<ESIndexInfo[]> {
+    const result = await ESListIndices(connectionId);
+    return (result ?? []) as unknown as ESIndexInfo[];
+  },
+
+  async esSearch(req: ESSearchRequest): Promise<ESSearchResponse> {
+    const result = await ESSearch(req as any);
+    return (result ?? {
+      hits: [],
+      columns: [],
+      total: 0,
+      took_ms: 0,
+      execution_time_ms: 0,
+    }) as unknown as ESSearchResponse;
+  },
+
+  async esGetMapping(connectionId: string, index: string): Promise<ESMappingResponse> {
+    const result = await ESGetMapping(connectionId, index);
+    return (result ?? {
+      index,
+      mapping_json: '{}',
+      settings_json: '{}',
+      fields: [],
+    }) as unknown as ESMappingResponse;
+  },
+
+  async esPutDocument(
+    connectionId: string,
+    index: string,
+    docId: string,
+    bodyJSON: string
+  ): Promise<string> {
+    return (await ESPutDocument(connectionId, index, docId, bodyJSON)) ?? '';
+  },
+
+  async esDeleteDocument(connectionId: string, index: string, docId: string): Promise<void> {
+    await ESDeleteDocument(connectionId, index, docId);
+  },
+
+  async esCreateIndex(connectionId: string, index: string, bodyJSON = ''): Promise<void> {
+    await ESCreateIndex(connectionId, index, bodyJSON);
+  },
+
+  async esDeleteIndex(connectionId: string, index: string): Promise<void> {
+    await ESDeleteIndex(connectionId, index);
+  },
+
+  async esRequest(
+    connectionId: string,
+    method: string,
+    path: string,
+    body = ''
+  ): Promise<ESRequestResponse> {
+    const result = await ESRequest(connectionId, method, path, body);
+    return result as unknown as ESRequestResponse;
   },
 
   // ── 数据迁移 ──

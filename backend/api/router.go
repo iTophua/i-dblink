@@ -154,6 +154,16 @@ func RegisterRoutes(mux *http.ServeMux, manager *db.Manager) {
 	mux.HandleFunc("POST /mongo/aggregate", recoverMiddleware(h.MongoAggregate))
 	mux.HandleFunc("POST /mongo/create-collection", recoverMiddleware(h.MongoCreateCollection))
 	mux.HandleFunc("POST /mongo/command", recoverMiddleware(h.MongoRunCommand))
+
+	// Elasticsearch 原生接口
+	mux.HandleFunc("POST /es/indices", recoverMiddleware(h.ESListIndices))
+	mux.HandleFunc("POST /es/search", recoverMiddleware(h.ESSearch))
+	mux.HandleFunc("POST /es/mapping", recoverMiddleware(h.ESGetMapping))
+	mux.HandleFunc("POST /es/doc/put", recoverMiddleware(h.ESPutDocument))
+	mux.HandleFunc("POST /es/doc/delete", recoverMiddleware(h.ESDeleteDocument))
+	mux.HandleFunc("POST /es/index/create", recoverMiddleware(h.ESCreateIndex))
+	mux.HandleFunc("POST /es/index/delete", recoverMiddleware(h.ESDeleteIndex))
+	mux.HandleFunc("POST /es/request", recoverMiddleware(h.ESRequest))
 }
 
 // Handler HTTP 处理器

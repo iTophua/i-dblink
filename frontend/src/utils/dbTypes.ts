@@ -10,9 +10,14 @@ export function isMongoDBType(dbType?: string | null): boolean {
   return dbType === 'mongodb';
 }
 
+/** 是否为 Elasticsearch / OpenSearch */
+export function isElasticsearchType(dbType?: string | null): boolean {
+  return dbType === 'elasticsearch';
+}
+
 /** 是否为 NoSQL（非 SQL 工作台）数据库 */
 export function isNoSQLType(dbType?: string | null): boolean {
-  return isRedisType(dbType) || isMongoDBType(dbType);
+  return isRedisType(dbType) || isMongoDBType(dbType) || isElasticsearchType(dbType);
 }
 
 /** 是否为 MySQL 协议家族 */
@@ -80,4 +85,5 @@ export const DB_DEFAULT_PORTS: Record<DatabaseType, number> = {
   doris: 9030,
   starrocks: 9030,
   valkey: 6379,
+  elasticsearch: 9200,
 };

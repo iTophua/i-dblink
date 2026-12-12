@@ -25,7 +25,7 @@ import React from 'react';
 import type { Connection, ConnectionGroup } from '../../../stores/appStore';
 import { api } from '../../../api';
 import { getErrorMessage } from '../../../utils/getErrorMessage';
-import { isMongoDBType, isRedisType, parseRedisDbIndex } from '../../../utils/dbTypes';
+import { isElasticsearchType, isMongoDBType, isRedisType, parseRedisDbIndex } from '../../../utils/dbTypes';
 import { GroupIcon } from '../components/GroupIcon';
 
 interface DialogSetters {
@@ -387,6 +387,21 @@ export function useContextMenuMenus(
                   }
                 },
               });
+            }
+          },
+        };
+      }
+      if (isElasticsearchType(conn?.db_type)) {
+        return {
+          items: [
+            { key: 'new-query', label: t('common.elasticsearch.openConsole'), icon: <PlayCircleOutlined /> },
+            { key: 'refresh-db', label: t('common.refresh'), icon: <ReloadOutlined /> },
+          ],
+          onClick: ({ key }) => {
+            if (key === 'new-query') {
+              callbacks.onNewQuery(connId);
+            } else if (key === 'refresh-db') {
+              callbacks.onDatabaseRefresh?.(connId, dbName);
             }
           },
         };

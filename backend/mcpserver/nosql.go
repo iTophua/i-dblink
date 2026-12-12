@@ -91,6 +91,44 @@ func (s *Server) registerNoSQLTools() {
 		),
 		s.handleMongoExecute,
 	)
+
+	// es_search — 只读 Elasticsearch 索引检索
+	s.addTool(
+		mcp.NewTool("es_search",
+			mcp.WithDescription("Search documents in an Elasticsearch index (read-only). "+
+				"Pass query_json as Query DSL (full search body or just query object); omit for match_all."),
+			mcp.WithString("connection_id", mcp.Required(),
+				mcp.Description("Elasticsearch connection ID, or a unique host/name fragment")),
+			mcp.WithString("index", mcp.Required(),
+				mcp.Description("Target index name or pattern, e.g. 'logs-*'")),
+			mcp.WithString("query_json",
+				mcp.Description("Optional Query DSL JSON, e.g. '{\"match\":{\"status\":\"error\"}}'")),
+			mcp.WithNumber("from", mcp.Description("Optional pagination offset (default 0)")),
+			mcp.WithNumber("size", mcp.Description("Max hits to return (default 20, max 200)")),
+			timeoutParam(),
+			mcp.WithReadOnlyHintAnnotation(true),
+		),
+		s.handleESSearch,
+	)
+
+	// es_request — 通用 Elasticsearch REST / Query DSL 请求
+	s.addTool(
+		mcp.NewTool("es_request",
+			mcp.WithDescription("Send a REST API request to Elasticsearch (GET, POST, PUT, DELETE). "+
+				"Confirm with the user before destructive PUT/DELETE/index-modifying requests."),
+			mcp.WithString("connection_id", mcp.Required(),
+				mcp.Description("Elasticsearch connection ID, or a unique host/name fragment")),
+			mcp.WithString("method", mcp.Required(),
+				mcp.Description("HTTP method"),
+				mcp.Enum("GET", "POST", "PUT", "DELETE")),
+			mcp.WithString("path", mcp.Required(),
+				mcp.Description("Endpoint path, e.g. '_cluster/health' or 'articles/_mapping'")),
+			mcp.WithString("body", mcp.Description("Optional JSON request body")),
+			timeoutParam(),
+			mcp.WithDestructiveHintAnnotation(true),
+		),
+		s.handleESRequest,
+	)
 }
 
 func (s *Server) handleRedisRead(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -216,4 +254,60 @@ func (s *Server) handleMongoExecute(ctx context.Context, req mcp.CallToolRequest
 		return mcp.NewToolResultError("MongoDB error: " + res.Error), nil
 	}
 	return jsonResult(res, nil, "MongoDB command failed")
+}
+
+func (s *Server) handleESSearch(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := req.GetArguments()
+	connID := argStr(args, "connection_id")
+	index := argStr(args, "index")
+	if connID == "" || index == "" {
+		return mcp.NewToolResultError("connection_id and index are required"), nil
+	}
+	if dbType := s.dbTypeOf(connID); !db.IsElasticsearch(dbType) {
+		return mcp.NewToolResultError(fmt.Sprintf("connection %s has db_type=%q, not Elasticsearch", connID, dbType)), nil
+	}
+	size := argInt(args, "size", 20)
+	if size <= 0 {
+		size = 20
+	}
+	if size > 200 {
+		size = 200
+	}
+	from := argInt(args, "from", 0)
+	if from < 0 {
+		from = 0
+	}
+	callCtx, cancel := callContext(ctx, args)
+	defer cancel()
+	res, err := s.app.ESSearchCtx(callCtx, api.ESSearchRequest{
+		ConnectionID: connID,
+		Index:        index,
+		QueryJSON:    argStr(args, "query_json"),
+		From:         from,
+		Size:         size,
+	})
+	return jsonResult(res, err, "Elasticsearch search failed")
+}
+
+func (s *Server) handleESRequest(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := req.GetArguments()
+	connID := argStr(args, "connection_id")
+	method := argStr(args, "method")
+	path := argStr(args, "path")
+	if connID == "" || method == "" || path == "" {
+		return mcp.NewToolResultError("connection_id, method, and path are required"), nil
+	}
+	if dbType := s.dbTypeOf(connID); !db.IsElasticsearch(dbType) {
+		return mcp.NewToolResultError(fmt.Sprintf("connection %s has db_type=%q, not Elasticsearch", connID, dbType)), nil
+	}
+	callCtx, cancel := callContext(ctx, args)
+	defer cancel()
+	res, err := s.app.ESRequestCtx(callCtx, connID, method, path, argStr(args, "body"))
+	if err != nil {
+		return mcp.NewToolResultErrorFromErr("Elasticsearch request failed", err), nil
+	}
+	if res.Error != "" {
+		return mcp.NewToolResultError("Elasticsearch error: " + res.Error), nil
+	}
+	return jsonResult(res, nil, "Elasticsearch request failed")
 }

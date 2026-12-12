@@ -156,6 +156,29 @@ export const mockMongoRunCommand = vi.fn().mockResolvedValue({
   output: '{ "ok": 1 }',
   execution_time_ms: 1,
 });
+export const mockESListIndices = vi.fn().mockResolvedValue([]);
+export const mockESSearch = vi.fn().mockResolvedValue({
+  hits: [],
+  columns: [],
+  total: 0,
+  took_ms: 1,
+  execution_time_ms: 1,
+});
+export const mockESGetMapping = vi.fn().mockResolvedValue({
+  index: '',
+  mapping_json: '{}',
+  settings_json: '{}',
+  fields: [],
+});
+export const mockESPutDocument = vi.fn().mockResolvedValue('1');
+export const mockESDeleteDocument = vi.fn().mockResolvedValue(undefined);
+export const mockESCreateIndex = vi.fn().mockResolvedValue(undefined);
+export const mockESDeleteIndex = vi.fn().mockResolvedValue(undefined);
+export const mockESRequest = vi.fn().mockResolvedValue({
+  status_code: 200,
+  body: '{ "status": "green" }',
+  execution_time_ms: 1,
+});
 export const mockSetShortcutRecording = vi.fn().mockResolvedValue(undefined);
 export const mockSetMenuLanguage = vi.fn().mockResolvedValue(undefined);
 export const mockGetConnectionSSHCredentials = vi.fn().mockResolvedValue({ password: '', passphrase: '' });
@@ -315,6 +338,14 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   MongoAggregate: mockMongoAggregate,
   MongoCreateCollection: mockMongoCreateCollection,
   MongoRunCommand: mockMongoRunCommand,
+  ESListIndices: mockESListIndices,
+  ESSearch: mockESSearch,
+  ESGetMapping: mockESGetMapping,
+  ESPutDocument: mockESPutDocument,
+  ESDeleteDocument: mockESDeleteDocument,
+  ESCreateIndex: mockESCreateIndex,
+  ESDeleteIndex: mockESDeleteIndex,
+  ESRequest: mockESRequest,
 }));
 
 vi.mock('@wailsio/runtime', () => ({

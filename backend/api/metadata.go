@@ -53,6 +53,18 @@ func (h *Handler) GetDatabases(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode(databases)
 			return
 		}
+		if db.IsElasticsearch(dbType) {
+			ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+			defer cancel()
+			indices, err := h.esListIndexNames(ctx, req.ConnectionID)
+			w.Header().Set("Content-Type", "application/json")
+			if err != nil {
+				writeJSONError(w, err.Error())
+				return
+			}
+			json.NewEncoder(w).Encode(indices)
+			return
+		}
 	}
 
 	exec, dbType, err := h.getConnAndType(req.ConnectionID)

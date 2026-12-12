@@ -19,7 +19,8 @@ export type DatabaseType =
   | 'opengauss'
   | 'doris'
   | 'starrocks'
-  | 'valkey';
+  | 'valkey'
+  | 'elasticsearch';
 
 export type ConnectionStatus = 'connected' | 'disconnected' | 'loading';
 
@@ -457,6 +458,64 @@ export interface MongoCommandResponse {
   output: string;
   documents?: MongoDocument[];
   columns?: string[];
+  execution_time_ms: number;
+  error?: string;
+}
+
+// ── Elasticsearch（backend/api/elasticsearch.go） ──
+
+export interface ESIndexInfo {
+  index: string;
+  health: string;
+  status: string;
+  docs_count: number;
+  store_size: string;
+  pri_shards: number;
+  rep_shards: number;
+  is_system: boolean;
+}
+
+export interface ESDocument {
+  id: string;
+  index: string;
+  score: number;
+  source_json: string;
+  source: Record<string, unknown>;
+}
+
+export interface ESSearchRequest {
+  connection_id: string;
+  index: string;
+  query_json?: string;
+  from: number;
+  size: number;
+}
+
+export interface ESSearchResponse {
+  hits: ESDocument[];
+  columns: string[];
+  total: number;
+  took_ms: number;
+  execution_time_ms: number;
+  error?: string;
+}
+
+export interface ESMappingField {
+  name: string;
+  type: string;
+}
+
+export interface ESMappingResponse {
+  index: string;
+  mapping_json: string;
+  settings_json: string;
+  fields: ESMappingField[];
+  error?: string;
+}
+
+export interface ESRequestResponse {
+  status_code: number;
+  body: string;
   execution_time_ms: number;
   error?: string;
 }

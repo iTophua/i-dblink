@@ -34,6 +34,7 @@ import i18n from '../i18n';
 import type { DatabaseType } from '../types/api';
 import {
   DB_DEFAULT_PORTS,
+  isElasticsearchType,
   isMongoDBType,
   isPasswordOptionalType,
   isRedisType,
@@ -86,6 +87,7 @@ const DB_TYPE_OPTIONS = [
   { value: 'redis', label: 'Redis', descKey: 'common.dbDescRedis' },
   { value: 'valkey', label: 'Valkey', descKey: 'common.dbDescValkey' },
   { value: 'mongodb', label: 'MongoDB', descKey: 'common.dbDescMongoDB' },
+  { value: 'elasticsearch', label: 'Elasticsearch', descKey: 'common.dbDescElasticsearch' },
   { value: 'tidb', label: 'TiDB', descKey: 'common.dbDescTiDB' },
   { value: 'cockroachdb', label: 'CockroachDB', descKey: 'common.dbDescCockroachDB' },
   { value: 'oceanbase', label: 'OceanBase', descKey: 'common.dbDescOceanBase' },
@@ -109,7 +111,7 @@ const DB_CATEGORIES = [
   },
   {
     nameKey: 'common.dbCategoryNoSQL',
-    dbs: ['redis', 'valkey', 'mongodb'],
+    dbs: ['redis', 'valkey', 'mongodb', 'elasticsearch'],
   },
   {
     nameKey: 'common.dbCategoryDistributed',
@@ -783,7 +785,9 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
                               placeholder={
                                 isMongoDBType(dbType)
                                   ? t('common.mongoHostPlaceholder')
-                                  : t('common.exampleLocalhost')
+                                  : isElasticsearchType(dbType)
+                                    ? t('common.esHostPlaceholder')
+                                    : t('common.exampleLocalhost')
                               }
                               data-testid="conn-host-input"
                             />

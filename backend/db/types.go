@@ -28,9 +28,14 @@ func IsMongoDB(dbType string) bool {
 	return dbType == "mongodb"
 }
 
+// IsElasticsearch 判定是否为 Elasticsearch / OpenSearch 兼容连接。
+func IsElasticsearch(dbType string) bool {
+	return dbType == "elasticsearch"
+}
+
 // IsNoSQL 判定是否为非关系型（非 database/sql）数据库。
 func IsNoSQL(dbType string) bool {
-	return IsRedisFamily(dbType) || IsMongoDB(dbType)
+	return IsRedisFamily(dbType) || IsMongoDB(dbType) || IsElasticsearch(dbType)
 }
 
 // SQLFamily 将各类数据库归并到其协议与 SQL 方言家族，供 switch 统一分派：
@@ -78,6 +83,8 @@ func DefaultPort(dbType string) int {
 		return 6379
 	case "mongodb":
 		return 27017
+	case "elasticsearch":
+		return 9200
 	default:
 		return 0
 	}

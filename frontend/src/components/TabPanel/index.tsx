@@ -62,7 +62,9 @@ import { RedisBrowser } from '../RedisBrowser';
 import { RedisConsole } from '../RedisBrowser/RedisConsole';
 import { MongoBrowser } from '../MongoBrowser';
 import { MongoConsole } from '../MongoBrowser/MongoConsole';
-import { isMongoDBType, isRedisType } from '../../utils/dbTypes';
+import { ElasticsearchBrowser } from '../ElasticsearchBrowser';
+import { ElasticsearchConsole } from '../ElasticsearchBrowser/ElasticsearchConsole';
+import { isElasticsearchType, isMongoDBType, isRedisType } from '../../utils/dbTypes';
 
 interface TabPanelProps {
   selectedConnectionId: string | null;
@@ -1841,6 +1843,11 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
                   ]
                 }
               />
+            ) : isElasticsearchType(getDbType(sqlTab.connectionId || selectedConnectionId)) ? (
+              <ElasticsearchConsole
+                connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
+                defaultIndex={sqlTab.database}
+              />
             ) : (
               <SQLEditor
                 tabKey={sqlTab.key}
@@ -2190,6 +2197,12 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
                 key={`${selectedConnectionId}::${selectedDatabase ?? ''}`}
                 connectionId={selectedConnectionId as string}
                 database={selectedDatabase}
+              />
+            ) : isElasticsearchType(getDbType(selectedConnectionId)) ? (
+              <ElasticsearchBrowser
+                key={`${selectedConnectionId}::${selectedDatabase ?? ''}`}
+                connectionId={selectedConnectionId as string}
+                initialIndex={selectedDatabase}
               />
             ) : selectedTable && isMongoDBType(getDbType(selectedConnectionId)) ? (
               <MongoBrowser

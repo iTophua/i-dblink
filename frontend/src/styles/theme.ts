@@ -123,6 +123,7 @@ export const DB_TYPE_COLORS: Record<string, string> = {
   doris: '#3B82F6', // Apache Doris 品牌蓝
   starrocks: '#16B5A8', // StarRocks 品牌青绿
   valkey: '#4A5EE8', // Valkey 品牌钴蓝
+  elasticsearch: '#005571', // Elasticsearch 品牌深青
   default: '#4479A1',
 };
 
