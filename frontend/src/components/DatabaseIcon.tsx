@@ -103,6 +103,7 @@ const TEXT_ICONS: Record<string, { color: string; text: string }> = {
   elasticsearch: { color: DB_TYPE_COLORS.elasticsearch, text: 'ES' },
   influxdb: { color: DB_TYPE_COLORS.influxdb, text: 'IF' },
   gaussdb: { color: DB_TYPE_COLORS.gaussdb, text: 'GS' },
+  redshift: { color: DB_TYPE_COLORS.redshift, text: 'RS' },
 };
 
 function OfficialSvgIcon({

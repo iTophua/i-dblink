@@ -87,4 +87,13 @@ func TestPostgresDSNDefaultDatabase(t *testing.T) {
 	if crParsed.Path != "/defaultdb" {
 		t.Errorf("cockroachdb default path = %q, want /defaultdb", crParsed.Path)
 	}
+
+	// Amazon Redshift 没填库名时默认连 dev
+	rsParsed, err := url.Parse(postgresDSN(ConnectArgs{DbType: "redshift", Username: "awsuser", Host: "h", Port: 5439}))
+	if err != nil {
+		t.Fatalf("postgresDSN(redshift): %v", err)
+	}
+	if rsParsed.Path != "/dev" {
+		t.Errorf("redshift default path = %q, want /dev", rsParsed.Path)
+	}
 }

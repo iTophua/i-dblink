@@ -1180,6 +1180,7 @@
     "dbDescTdengine": "国产时序数据库",
     "dbDescDoris": "开源实时分析型数据仓库（MPP OLAP）",
     "dbDescStarRocks": "极速全场景湖仓一体分析引擎（MPP OLAP）",
+    "dbDescRedshift": "AWS 云原生 PB 级数据仓库（PG 协议）",
     "dbDescRedis": "高性能内存键值数据库",
     "dbDescValkey": "Linux 基金会开源高性能键值数据库（兼容 Redis 协议）",
     "dbDescMongoDB": "文档型 NoSQL 数据库",

@@ -1164,6 +1164,7 @@
     "dbDescTdengine": "Time-series database",
     "dbDescDoris": "Open-source real-time analytical warehouse (MPP OLAP)",
     "dbDescStarRocks": "High-performance lakehouse analytics engine (MPP OLAP)",
+    "dbDescRedshift": "AWS cloud data warehouse (PG protocol)",
     "dbDescRedis": "In-memory key-value data store",
     "dbDescValkey": "Linux Foundation open-source key-value store (Redis compatible)",
     "dbDescMongoDB": "Document-oriented NoSQL database",

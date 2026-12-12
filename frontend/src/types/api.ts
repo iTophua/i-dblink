@@ -22,7 +22,8 @@ export type DatabaseType =
   | 'valkey'
   | 'elasticsearch'
   | 'influxdb'
-  | 'gaussdb';
+  | 'gaussdb'
+  | 'redshift';
 
 export type ConnectionStatus = 'connected' | 'disconnected' | 'loading';
 

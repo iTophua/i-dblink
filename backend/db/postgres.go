@@ -24,9 +24,12 @@ func postgresDSN(args ConnectArgs) string {
 
 	dbName := args.Database
 	if dbName == "" {
-		if args.DbType == "cockroachdb" {
+		switch args.DbType {
+		case "cockroachdb":
 			dbName = "defaultdb"
-		} else {
+		case "redshift":
+			dbName = "dev"
+		default:
 			dbName = "postgres"
 		}
 	}
