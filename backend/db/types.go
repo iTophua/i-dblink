@@ -3,7 +3,7 @@ package db
 // IsMySQLFamily 判定是否使用 MySQL 协议与方言家族。
 func IsMySQLFamily(dbType string) bool {
 	switch dbType {
-	case "mysql", "mariadb", "tidb", "oceanbase", "doris":
+	case "mysql", "mariadb", "tidb", "oceanbase", "doris", "starrocks":
 		return true
 	}
 	return false
@@ -56,7 +56,7 @@ func DefaultPort(dbType string) int {
 		return 4000
 	case "oceanbase":
 		return 2881
-	case "doris":
+	case "doris", "starrocks":
 		return 9030
 	case "postgresql", "highgo", "vastbase", "opengauss":
 		return 5432

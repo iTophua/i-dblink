@@ -17,7 +17,8 @@ export type DatabaseType =
   | 'cockroachdb'
   | 'oceanbase'
   | 'opengauss'
-  | 'doris';
+  | 'doris'
+  | 'starrocks';
 
 export type ConnectionStatus = 'connected' | 'disconnected' | 'loading';
 

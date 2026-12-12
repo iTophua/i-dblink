@@ -1162,6 +1162,7 @@
     "dbDescClickhouse": "Columnar analytics DB (AIoTHouse compatible)",
     "dbDescTdengine": "Time-series database",
     "dbDescDoris": "Open-source real-time analytical warehouse (MPP OLAP)",
+    "dbDescStarRocks": "High-performance lakehouse analytics engine (MPP OLAP)",
     "dbDescRedis": "In-memory key-value data store",
     "dbDescMongoDB": "Document-oriented NoSQL database",
     "dbDescTiDB": "Distributed NewSQL database (MySQL protocol)",

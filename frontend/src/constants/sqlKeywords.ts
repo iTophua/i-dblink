@@ -21,6 +21,7 @@ export const DB_GROUP_MAP: Partial<Record<DatabaseType, DbGroup>> = {
   clickhouse: 'mysql-like',
   tdengine: 'mysql-like',
   doris: 'mysql-like',
+  starrocks: 'mysql-like',
 };
 
 export interface SqlKeyword {

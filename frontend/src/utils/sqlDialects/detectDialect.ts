@@ -433,6 +433,7 @@ export const DB_VERSIONS: Partial<Record<DatabaseType, string[]>> = {
   clickhouse: ['23.3', '23.8', '24.3', '24.8'],
   tdengine: ['3.0', '3.1', '3.3'],
   doris: ['2.0', '2.1', '3.0'],
+  starrocks: ['3.1', '3.2', '3.3'],
   redis: ['6.2', '7.0', '7.2', '7.4'],
   mongodb: ['5.0', '6.0', '7.0', '8.0'],
 };

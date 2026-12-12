@@ -98,6 +98,7 @@ const TEXT_ICONS: Record<string, { color: string; text: string }> = {
   oceanbase: { color: DB_TYPE_COLORS.oceanbase, text: 'OB' },
   opengauss: { color: DB_TYPE_COLORS.opengauss, text: 'OG' },
   doris: { color: DB_TYPE_COLORS.doris, text: 'DR' },
+  starrocks: { color: DB_TYPE_COLORS.starrocks, text: 'SR' },
 };
 
 function OfficialSvgIcon({

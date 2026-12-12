@@ -1178,6 +1178,7 @@
     "dbDescClickhouse": "列式分析数据库（兼容 AIoTHouse）",
     "dbDescTdengine": "国产时序数据库",
     "dbDescDoris": "开源实时分析型数据仓库（MPP OLAP）",
+    "dbDescStarRocks": "极速全场景湖仓一体分析引擎（MPP OLAP）",
     "dbDescRedis": "高性能内存键值数据库",
     "dbDescMongoDB": "文档型 NoSQL 数据库",
     "dbDescTiDB": "开源分布式 NewSQL 数据库（MySQL 协议）",

@@ -40,6 +40,7 @@ const dialectRegistry: Partial<Record<DatabaseType, SqlDialect>> = {
   clickhouse: mysqlDialect,
   tdengine: mysqlDialect,
   doris: mysqlDialect,
+  starrocks: mysqlDialect,
 };
 
 /**

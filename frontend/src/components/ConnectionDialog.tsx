@@ -98,6 +98,7 @@ const DB_TYPE_OPTIONS = [
   { value: 'clickhouse', label: 'ClickHouse', descKey: 'common.dbDescClickhouse' },
   { value: 'tdengine', label: 'TDengine', descKey: 'common.dbDescTdengine' },
   { value: 'doris', label: 'Apache Doris', descKey: 'common.dbDescDoris' },
+  { value: 'starrocks', label: 'StarRocks', descKey: 'common.dbDescStarRocks' },
 ];
 
 const DB_CATEGORIES = [
@@ -123,7 +124,7 @@ const DB_CATEGORIES = [
   },
   {
     nameKey: 'common.dbCategoryAnalytics',
-    dbs: ['clickhouse', 'tdengine', 'doris'],
+    dbs: ['clickhouse', 'tdengine', 'doris', 'starrocks'],
   },
 ];
 
