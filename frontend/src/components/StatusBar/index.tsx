@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Layout, Space, Typography, Divider, Tag } from 'antd';
-import { CheckCircleOutlined } from '@ant-design/icons';
+import { Layout, Space, Typography, Divider, Tag, Tooltip } from 'antd';
+import { CheckCircleOutlined, DownloadOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import type { Connection } from '../../stores/appStore';
-import { api } from '../../api';
+import { api, type UpdateInfo } from '../../api';
 
 type StatusBarProps = {
   selectedConnectionId: string | null;
@@ -15,6 +15,9 @@ type StatusBarProps = {
   resultRows?: number;
   executionTime?: number;
   isQuerying?: boolean;
+  appVersion?: string;
+  availableUpdate?: UpdateInfo | null;
+  onOpenUpdateDialog?: () => void;
 };
 
 export function StatusBar({
@@ -27,6 +30,9 @@ export function StatusBar({
   resultRows,
   executionTime,
   isQuerying,
+  appVersion,
+  availableUpdate,
+  onOpenUpdateDialog,
 }: StatusBarProps) {
   const { t } = useTranslation();
   const { Footer } = Layout;
@@ -184,7 +190,66 @@ export function StatusBar({
           </Text>
         )}
         {!isConnected && <Text style={{ fontSize: 11 }}>UTF-8</Text>}
-        <Text style={{ fontSize: 11, fontVariantNumeric: 'tabular-nums' }}>v1.0.0</Text>
+        {availableUpdate?.has_update ? (
+          <Tooltip title={t('common.updateDialog.newVersionAvailable')}>
+            <button
+              type="button"
+              onClick={onOpenUpdateDialog}
+              data-testid="status-update-badge"
+              aria-label={t('common.updateDialog.statusBarBadge', {
+                version: availableUpdate.latest_version,
+              })}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                height: 18,
+                padding: '0 6px',
+                borderRadius: 4,
+                border: '1px solid var(--color-primary-alpha-30)',
+                background: 'var(--color-primary-alpha-15)',
+                color: 'var(--color-primary)',
+                fontSize: 11,
+                fontWeight: 500,
+                fontVariantNumeric: 'tabular-nums',
+                cursor: 'pointer',
+              }}
+            >
+              <DownloadOutlined style={{ fontSize: 11 }} />
+              <span>
+                {t('common.updateDialog.statusBarBadge', {
+                  version: availableUpdate.latest_version,
+                })}
+              </span>
+            </button>
+          </Tooltip>
+        ) : (
+          <Tooltip title={t('common.updateDialog.statusBarVersionTip')}>
+            <button
+              type="button"
+              onClick={onOpenUpdateDialog}
+              data-testid="status-app-version"
+              aria-label={t('common.updateDialog.statusBarVersionTip')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                padding: '0 2px',
+                border: 'none',
+                background: 'transparent',
+                color: 'var(--text-secondary)',
+                fontSize: 11,
+                fontVariantNumeric: 'tabular-nums',
+                cursor: onOpenUpdateDialog ? 'pointer' : 'default',
+              }}
+            >
+              {appVersion
+                ? appVersion.startsWith('v')
+                  ? appVersion
+                  : `v${appVersion}`
+                : 'v0.1.0'}
+            </button>
+          </Tooltip>
+        )}
       </Space>
     </Footer>
   );

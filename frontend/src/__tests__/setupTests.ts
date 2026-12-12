@@ -61,6 +61,29 @@ export const mockCompareSchema = vi.fn().mockResolvedValue({});
 export const mockBatchImport = vi.fn().mockResolvedValue({ success_count: 0, failed_count: 0, total_count: 0 });
 export const mockQuitApp = vi.fn().mockResolvedValue(undefined);
 export const mockGreet = vi.fn().mockResolvedValue('');
+export const mockGetAppVersion = vi.fn().mockResolvedValue('0.1.0');
+export const mockCheckForUpdate = vi.fn().mockResolvedValue({
+  current_version: '0.1.0',
+  latest_version: '0.1.0',
+  has_update: false,
+  release_notes: '',
+  download_url: '',
+  can_auto_install: false,
+  install_mode: 'manual',
+  published_at: '',
+});
+export const mockDownloadUpdate = vi.fn().mockResolvedValue({
+  file_path: '/tmp/iDBLink-macos.zip',
+  asset_name: 'iDBLink-macos.zip',
+  verified: true,
+  can_auto_install: true,
+  install_mode: 'replace_restart',
+});
+export const mockCancelUpdateDownload = vi.fn().mockResolvedValue(undefined);
+export const mockInstallUpdate = vi.fn().mockResolvedValue({
+  action: 'restarting',
+  message: '',
+});
 export const mockGetConnectionSSHCredentials = vi.fn().mockResolvedValue({ password: '', passphrase: '' });
 export const mockGetConnectionPassword = vi.fn().mockResolvedValue('');
 export const mockWriteAppLog = vi.fn().mockResolvedValue(undefined);
@@ -178,6 +201,11 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   BatchImport: mockBatchImport,
   QuitApp: mockQuitApp,
   Greet: mockGreet,
+  GetAppVersion: mockGetAppVersion,
+  CheckForUpdate: mockCheckForUpdate,
+  DownloadUpdate: mockDownloadUpdate,
+  CancelUpdateDownload: mockCancelUpdateDownload,
+  InstallUpdate: mockInstallUpdate,
   SetNativeWindowAppearance: vi.fn(() => Promise.resolve()),
   ReadSqlFile: vi.fn().mockResolvedValue(''),
   TakePendingOpenFile: vi.fn().mockResolvedValue(''),
@@ -215,6 +243,9 @@ vi.mock('@wailsio/runtime', () => ({
   Dialogs: {
     OpenFile: vi.fn(() => Promise.resolve('')),
     SaveFile: vi.fn(() => Promise.resolve('')),
+  },
+  Browser: {
+    OpenURL: vi.fn(() => Promise.resolve()),
   },
 }));
 

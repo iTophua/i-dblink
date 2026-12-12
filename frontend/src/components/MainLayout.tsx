@@ -21,6 +21,7 @@ import { GlobalSearch } from './GlobalSearch';
 import { Favorites } from './Favorites';
 import { CommandPalette, type Command } from './CommandPalette';
 import { useInitApp } from '../hooks/useApi';
+import { useAppUpdater } from '../hooks/useAppUpdater';
 import { Toolbar, ToolbarBrand, SidebarAppControls } from './Toolbar';
 import { isMacOS } from '../constants/menuShortcuts';
 import { PanelLeft } from 'lucide-react';
@@ -62,6 +63,7 @@ function MainLayoutComponent() {
   const mergedRow = isMac;
 
   useInitApp();
+  const updater = useAppUpdater();
 
   // Create shared ref in parent to break circular dependency between hooks
   const tabPanelRef = useRef<TabPanelRef>(null);
@@ -868,6 +870,9 @@ function MainLayoutComponent() {
           resultRows={tabMgr.currentResultRows}
           executionTime={tabMgr.currentExecutionTime}
           isQuerying={tabMgr.isQuerying}
+          appVersion={updater.appVersion}
+          availableUpdate={updater.availableUpdate}
+          onOpenUpdateDialog={() => layout.setUpdateDialogOpen(true)}
         />
       </Layout>
 
@@ -1012,6 +1017,9 @@ function MainLayoutComponent() {
       <UpdateDialog
         open={layout.updateDialogOpen}
         onClose={() => layout.setUpdateDialogOpen(false)}
+        initialInfo={updater.availableUpdate}
+        onUpdateChecked={updater.recordCheckedInfo}
+        onSkipVersion={updater.skipVersion}
       />
 
       {layout.docGeneratorOpen && layout.docGeneratorConnId && layout.docGeneratorDatabase && (

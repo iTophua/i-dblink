@@ -1,7 +1,7 @@
 name: Release
 
 # 仅在推送 v*.*.* 格式的 tag 时触发打包发布
-# 例: git tag v0.1.0 && git push origin v0.1.0
+# 例: git tag v0.2.0 && git push origin v0.2.0
 on:
   push:
     tags:
@@ -21,6 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Extract version from tag
+        run: echo "APP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
@@ -40,7 +43,7 @@ jobs:
 
       - name: Install Wails CLI
         run: |
-          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
           echo "$HOME/go/bin" >> $GITHUB_PATH
 
       - name: Install frontend dependencies
@@ -51,12 +54,14 @@ jobs:
         run: brew install create-dmg
 
       - name: Build (darwin/universal)
-        run: wails3 task package:universal
+        run: wails3 task darwin:package:universal APP_VERSION="${APP_VERSION}"
 
-      - name: Create DMG
+      - name: Create ZIP (for in-app auto update) & DMG (for manual install)
         run: |
-          # create-dmg 对未签名 app 可能报 code signing 警告，用 || true 容错；
-          # 失败时回退到 zip，保证总有可分发的 macOS 产物。
+          # ZIP 始终生成：供应用内自动更新解压替换 .app 使用
+          ditto -c -k --keepParent "build/bin/iDBLink.app" "build/bin/iDBLink-macos.zip"
+
+          # DMG 供首次手动安装；若 create-dmg 因环境原因失败，不阻塞 ZIP 发布
           if create-dmg \
               --volname "iDBLink" \
               --window-pos 200 120 \
@@ -68,8 +73,7 @@ jobs:
               "build/bin/iDBLink.app"; then
             echo "DMG created successfully"
           else
-            echo "DMG creation failed, falling back to zip"
-            cd build/bin && ditto -c -k --keepParent iDBLink.app iDBLink-macos.zip && cd -
+            echo "DMG creation failed, ZIP artifact is still available"
           fi
 
       - name: Upload artifact
@@ -88,6 +92,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Extract version from tag
+        shell: pwsh
+        run: |
+          $ver = $env:GITHUB_REF_NAME -replace '^v', ''
+          "APP_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
@@ -107,7 +117,7 @@ jobs:
 
       - name: Install Wails CLI
         run: |
-          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
           echo "$HOME/go/bin" >> $GITHUB_PATH
 
       - name: Install NSIS
@@ -119,7 +129,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build (windows/amd64, NSIS installer)
-        run: wails3 task package
+        shell: pwsh
+        run: wails3 task package APP_VERSION="$env:APP_VERSION"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -142,12 +153,15 @@ jobs:
         with:
           path: artifacts
 
-      - name: Prepare release assets
+      - name: Prepare release assets & SHA256 checksums
         run: |
           mkdir -p release
           find artifacts -type f \( -name "*.dmg" -o -name "*.zip" -o -name "*.exe" \) -exec cp {} release/ \;
+          (cd release && sha256sum * > checksums.txt)
           echo "=== Release assets ==="
           ls -la release/
+          echo "=== Checksums ==="
+          cat release/checksums.txt
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

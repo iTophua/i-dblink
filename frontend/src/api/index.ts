@@ -1,9 +1,11 @@
-import { Events } from '@wailsio/runtime';
+import { Browser, Events } from '@wailsio/runtime';
 import {
   BackupDatabase,
   BatchImport,
   BeginTransaction,
+  CancelUpdateDownload,
   CheckBackupTool,
+  CheckForUpdate,
   ClearConnectionHistory,
   CommitTransaction,
   CompareSchema,
@@ -14,6 +16,7 @@ import {
   DeleteGroup,
   DeleteSnippet,
   DisconnectDatabase,
+  DownloadUpdate,
   DropTable,
   DropUser,
   DropView,
@@ -23,6 +26,7 @@ import {
   ExecuteScriptBatch,
   CancelScriptBatch,
   GetAllColumns,
+  GetAppVersion,
   GetColumns,
   GetConnectionHistory,
   GetConnections,
@@ -52,6 +56,7 @@ import {
   GetUserPrivileges,
   GetUsers,
   GrantPrivilege,
+  InstallUpdate,
   MaintainTable,
   QuitApp,
   RenameTable,
@@ -120,6 +125,45 @@ export { ConnectDatabase, DisconnectDatabase, UpdateConnectionPassword };
 export interface TablesResult {
   tables: TableInfo[];
   views: TableInfo[];
+}
+
+export interface UpdateInfo {
+  current_version: string;
+  latest_version: string;
+  has_update: boolean;
+  release_notes: string;
+  download_url: string;
+  asset_name?: string;
+  asset_url?: string;
+  asset_size?: number;
+  checksum_url?: string;
+  can_auto_install: boolean;
+  install_mode: 'replace_restart' | 'run_installer' | 'manual' | string;
+  published_at: string;
+}
+
+export interface UpdateDownloadProgress {
+  phase: 'downloading' | 'verifying' | 'ready' | 'error' | 'cancelled';
+  downloaded: number;
+  total: number;
+  percent: number;
+  speed_bytes: number;
+  file_path?: string;
+  verified?: boolean;
+  error?: string;
+}
+
+export interface DownloadUpdateResult {
+  file_path: string;
+  asset_name: string;
+  verified: boolean;
+  can_auto_install: boolean;
+  install_mode: 'replace_restart' | 'run_installer' | 'manual' | string;
+}
+
+export interface InstallUpdateResult {
+  action: 'restarting' | 'launching_installer' | 'opened_installer' | 'revealed' | string;
+  message?: string;
 }
 
 // ── AI 类型 ──
@@ -1089,28 +1133,39 @@ export const api = {
 
   // ── 自动更新 ──
 
-  async checkForUpdate(): Promise<{
-    current_version: string;
-    latest_version: string;
-    has_update: boolean;
-    release_notes: string;
-    download_url: string;
-    published_at: string;
-  }> {
-    const { CheckForUpdate } = await import('../../bindings/idblink/backend/app');
+  async checkForUpdate(): Promise<UpdateInfo> {
     const result = await CheckForUpdate();
-    return result as unknown as {
-      current_version: string;
-      latest_version: string;
-      has_update: boolean;
-      release_notes: string;
-      download_url: string;
-      published_at: string;
-    };
+    return result as unknown as UpdateInfo;
+  },
+
+  async downloadUpdate(
+    assetURL: string,
+    assetName: string,
+    checksumURL = ''
+  ): Promise<DownloadUpdateResult> {
+    const result = await DownloadUpdate(assetURL, assetName, checksumURL);
+    return result as unknown as DownloadUpdateResult;
+  },
+
+  async cancelUpdateDownload(): Promise<void> {
+    await CancelUpdateDownload();
+  },
+
+  async installUpdate(filePath: string): Promise<InstallUpdateResult> {
+    const result = await InstallUpdate(filePath);
+    return result as unknown as InstallUpdateResult;
+  },
+
+  async openExternalURL(url: string): Promise<void> {
+    if (!url) return;
+    try {
+      await Browser.OpenURL(url);
+    } catch {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
   },
 
   async getAppVersion(): Promise<string> {
-    const { GetAppVersion } = await import('../../bindings/idblink/backend/app');
     return await GetAppVersion();
   },
 

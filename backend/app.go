@@ -137,9 +137,13 @@ type App struct {
 	// 返回 context canceled），未开始的语句在语句间检查跳过。
 	scriptCancels sync.Map
 
-	// 关闭保护：前端上报的数据修改脏状态 + 后端统计的执行中查询数
-	closeGuardDirty atomic.Bool
-	queriesInFlight atomic.Int32
+	// 关闭保护：前端上报的数据修改脏状态 + 后端统计的执行中查询数 + 更新重启放行标记
+	closeGuardDirty  atomic.Bool
+	queriesInFlight  atomic.Int32
+	updateRestarting atomic.Bool
+
+	// 在线更新状态（ETag 缓存、下载取消句柄、已校验安装包路径）
+	updater updateState
 
 	// 连接增删/连接状态变化回调（main 注入：刷新托盘快速连接菜单）
 	connectionsChanged func()
@@ -525,6 +529,9 @@ func (a *App) updateDockBadge() {
 
 // CloseGuardReason 返回需要关闭保护的原因；空串表示无需拦截。
 func (a *App) CloseGuardReason() string {
+	if a.updateRestarting.Load() {
+		return ""
+	}
 	dirty := a.closeGuardDirty.Load()
 	running := a.queriesInFlight.Load() > 0
 	switch {
