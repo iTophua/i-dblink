@@ -42,6 +42,7 @@ import {
   GetIndexes,
   GetProcedureBody,
   GetProcedures,
+  GetReleaseHistory,
   GetRoutines,
   GetServerInfo,
   GetServerStatus,
@@ -69,6 +70,7 @@ import {
   StreamExportTable,
   ReadSqlFile,
   SetCloseGuardState,
+  SetShortcutRecording,
   ShowDevTools,
   OpenResultPopup,
   SaveSqlFileDialog,
@@ -164,6 +166,15 @@ export interface DownloadUpdateResult {
 export interface InstallUpdateResult {
   action: 'restarting' | 'launching_installer' | 'opened_installer' | 'revealed' | string;
   message?: string;
+}
+
+export interface ReleaseNoteItem {
+  tag_name: string;
+  name: string;
+  body: string;
+  published_at: string;
+  html_url: string;
+  prerelease: boolean;
 }
 
 // ── AI 类型 ──
@@ -1020,6 +1031,15 @@ export const api = {
     await SetCloseGuardState(dataDirty);
   },
 
+  /** 上报快捷键录制 / 按键搜索状态，让 macOS 原生菜单与 KeyBindings 暂停触发并转发按键 */
+  async setShortcutRecording(active: boolean): Promise<void> {
+    try {
+      await SetShortcutRecording(active);
+    } catch {
+      // 纯浏览器环境无 Wails 运行时，忽略
+    }
+  },
+
   /** 打开开发者工具（macOS 走原生 WebKit 私有 API，生产包需 devtools tag 构建） */
   async showDevTools(): Promise<void> {
     await ShowDevTools();
@@ -1167,6 +1187,11 @@ export const api = {
 
   async getAppVersion(): Promise<string> {
     return await GetAppVersion();
+  },
+
+  async getReleaseHistory(limit = 10): Promise<ReleaseNoteItem[]> {
+    const result = await GetReleaseHistory(limit);
+    return (result ?? []) as unknown as ReleaseNoteItem[];
   },
 
   // ── 数据迁移 ──

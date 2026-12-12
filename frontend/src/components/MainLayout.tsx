@@ -47,6 +47,7 @@ import { getErrorMessage } from '../utils/getErrorMessage';
 import { qualifiedTableName } from '../utils/qualifiedName';
 import { injectSqlToEditor, readSqlFromEditor } from '../utils/activeSqlRegistry';
 import type { SqlInjectMode } from '../utils/activeSqlRegistry';
+import { isShortcutRecording } from '../utils/shortcutRecorder';
 import { useConnectionManager } from './MainLayout/hooks/useConnectionManager';
 import { useTabManager } from './MainLayout/hooks/useTabManager';
 import { useLayoutActions } from './MainLayout/hooks/useLayoutActions';
@@ -144,6 +145,7 @@ function MainLayoutComponent() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isShortcutRecording()) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((v) => !v);
@@ -904,6 +906,9 @@ function MainLayoutComponent() {
       <SettingsDialog
         open={layout.settingsDialogOpen}
         onCancel={() => layout.setSettingsDialogOpen(false)}
+        appVersion={updater.appVersion}
+        availableUpdate={updater.availableUpdate}
+        onUpdateChecked={updater.recordCheckedInfo}
       />
 
       {/* 工具菜单 备份/恢复数据库（与连接树右键同一对话框） */}

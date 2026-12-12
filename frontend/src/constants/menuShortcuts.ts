@@ -40,11 +40,11 @@ export const MENU_SHORTCUTS: ShortcutMapping[] = [
   { id: 'connect-selected', keys: 'mod+shift+c', description: '连接所选', category: 'connection' },
   { id: 'disconnect', keys: 'mod+shift+d', description: '断开连接', category: 'connection' },
   { id: 'new-query', keys: 'mod+shift+q', description: '新建查询', category: 'connection' },
-  // macOS 默认 Cmd+R，其他平台 Ctrl+Enter
+  // macOS 默认同时支持 Cmd+R（Navicat 习惯）与 Cmd+Enter，其他平台默认 Ctrl+Enter
   {
     id: 'execute-query',
     keys: 'mod+enter',
-    macKeys: 'mod+r',
+    macKeys: 'mod+r, mod+enter',
     description: '执行查询',
     category: 'connection',
   },
@@ -121,18 +121,95 @@ export function getEffectiveShortcut(
 }
 
 /**
- * 将快捷键格式化为 UI 显示文本
+ * 将逗号分隔的多快捷键字符串拆分为去重后的单个快捷键列表。
+ * 负向后瞻 `(?<!\+)` 保护 `mod+,` 这类以逗号本身为主键的组合不被拆断。
+ * @example "mod+r, mod+enter" -> ["mod+r", "mod+enter"]
+ * @example "mod+," -> ["mod+,"]
+ */
+export function splitShortcutList(raw: string): string[] {
+  if (!raw || !raw.trim()) return [];
+  const seen = new Set<string>();
+  const list: string[] = [];
+  for (const part of raw.split(/(?<!\+),/)) {
+    const trimmed = part.trim().toLowerCase();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      list.push(trimmed);
+    }
+  }
+  return list;
+}
+
+/**
+ * 将多个快捷键重新合并为规范的逗号分隔字符串（空列表返回空串表示禁用）。
+ */
+export function joinShortcutList(list: string[]): string {
+  return splitShortcutList(list.join(',')).join(', ');
+}
+
+/**
+ * 获取某动作当前生效的快捷键列表（可能包含多个绑定，如执行查询在 macOS 上为 ["mod+r", "mod+enter"]）。
+ */
+export function getEffectiveShortcutList(
+  shortcutId: string,
+  shortcuts: Record<string, string> = {},
+  isMac: boolean = isMacOS()
+): string[] {
+  return splitShortcutList(getEffectiveShortcut(shortcutId, shortcuts, isMac));
+}
+
+function formatSingleShortcut(combo: string, isMac: boolean): string {
+  const parts = combo
+    .trim()
+    .toLowerCase()
+    .split('+')
+    .filter(Boolean);
+  if (parts.length === 0) return '';
+
+  const mapped = parts.map((p) => {
+    switch (p) {
+      case 'mod':
+        return isMac ? '⌘' : 'Ctrl';
+      case 'ctrl':
+        return isMac ? '⌃' : 'Ctrl';
+      case 'shift':
+        return isMac ? '⇧' : 'Shift';
+      case 'alt':
+        return isMac ? '⌥' : 'Alt';
+      case 'enter':
+        return '↵';
+      case 'arrowleft':
+        return '←';
+      case 'arrowright':
+        return '→';
+      case 'arrowup':
+        return '↑';
+      case 'arrowdown':
+        return '↓';
+      case 'tab':
+        return isMac ? '⇥' : 'Tab';
+      case 'space':
+        return 'Space';
+      case 'delete':
+        return isMac ? '⌫' : 'Del';
+      case 'comma':
+        return ',';
+      default:
+        return p.toUpperCase();
+    }
+  });
+  return isMac ? mapped.join('') : mapped.join('+');
+}
+
+/**
+ * 将单个或逗号分隔的多快捷键格式化为 UI 显示文本。
  * @example "mod+n" -> "⌘N" (macOS) / "Ctrl+N" (Win/Linux)
+ * @example "mod+r, mod+enter" -> "⌘R / ⌘↵"
  */
 export function formatShortcutForDisplay(keys: string, isMac: boolean = isMacOS()): string {
-  if (!keys) return '';
-
-  return keys
-    .replace('mod+', isMac ? '⌘' : 'Ctrl+')
-    .replace('shift+', '⇧')
-    .replace('alt+', isMac ? '⌥' : 'Alt+')
-    .replace('enter', '↵')
-    .toUpperCase();
+  const list = splitShortcutList(keys);
+  if (list.length === 0) return '';
+  return list.map((item) => formatSingleShortcut(item, isMac)).join(' / ');
 }
 
 /**

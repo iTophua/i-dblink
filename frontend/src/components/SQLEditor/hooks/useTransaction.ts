@@ -8,10 +8,15 @@ import { appModal } from '../../../utils/appModal';
 /** 事务模式：auto=自动提交（默认），manual=手动事务（执行后需提交/回滚，模式保持） */
 export type TransactionMode = 'auto' | 'manual';
 
-export function useTransaction(connectionId?: string | null, sessionId = '', database = '') {
+export function useTransaction(
+  connectionId?: string | null,
+  sessionId = '',
+  database = '',
+  defaultMode: TransactionMode = 'auto'
+) {
   const { t } = useTranslation();
   const { message } = App.useApp();
-  const [txMode, setTxMode] = useState<TransactionMode>('auto');
+  const [txMode, setTxMode] = useState<TransactionMode>(defaultMode);
   const [transactionActive, setTransactionActive] = useState(false);
   // 当前事务开在哪个库上；null = 不确定（挂载时从后端认领的事务不知道是带哪个库开的）。
   // 事务固定开在开启时的库上，换了库的语句进不了它——执行前先在这里拦下并说清楚原因
@@ -42,7 +47,7 @@ export function useTransaction(connectionId?: string | null, sessionId = '', dat
         });
       }
       setTransactionActive(false);
-      setTxMode('auto');
+      setTxMode(defaultMode);
       txDatabaseRef.current = null;
     }
     if (!connectionId) return;

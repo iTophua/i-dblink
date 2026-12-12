@@ -138,9 +138,10 @@ type App struct {
 	scriptCancels sync.Map
 
 	// 关闭保护：前端上报的数据修改脏状态 + 后端统计的执行中查询数 + 更新重启放行标记
-	closeGuardDirty  atomic.Bool
-	queriesInFlight  atomic.Int32
-	updateRestarting atomic.Bool
+	closeGuardDirty   atomic.Bool
+	queriesInFlight   atomic.Int32
+	updateRestarting  atomic.Bool
+	shortcutRecording atomic.Bool
 
 	// 在线更新状态（ETag 缓存、下载取消句柄、已校验安装包路径）
 	updater updateState
@@ -504,6 +505,18 @@ func callHandlerRaw(handlerFunc func(http.ResponseWriter, *http.Request), reqBod
 // 关闭/退出时后端结合执行中查询数决定是否弹原生确认框。
 func (a *App) SetCloseGuardState(dataDirty bool) {
 	a.closeGuardDirty.Store(dataDirty)
+}
+
+// SetShortcutRecording 前端上报「正在录制/搜索快捷键」状态。
+// 录制期间 macOS 原生菜单加速器与 KeyBindings（如 ⌘R / ⌘N / ⌘Enter）不再触发原功能，
+// 而是通过 native-shortcut-key 事件把按键原样转发给前端录制器。
+func (a *App) SetShortcutRecording(active bool) {
+	a.shortcutRecording.Store(active)
+}
+
+// IsShortcutRecording 返回当前是否处于前端快捷键录制态。
+func (a *App) IsShortcutRecording() bool {
+	return a.shortcutRecording.Load()
 }
 
 // queryStarted / queryFinished 维护执行中查询计数并同步 dock 角标。

@@ -67,16 +67,29 @@ func scheduleUpdateQuit() {
 
 // updateState 挂载在 App 上的在线更新运行时状态（零值即可用）。
 type updateState struct {
-	mu           sync.Mutex
-	cachedETag   string
-	cachedInfo   *UpdateInfo
-	downloading  bool
-	cancel       context.CancelFunc
-	readyFile    string
-	readyAsset   string
-	readyMode    string
-	readyVerify  bool
-	readyWorkDir string
+	mu                 sync.Mutex
+	cachedETag         string
+	cachedInfo         *UpdateInfo
+	cachedHistoryETag  string
+	cachedHistoryLimit int
+	cachedHistory      []ReleaseNoteItem
+	downloading        bool
+	cancel             context.CancelFunc
+	readyFile          string
+	readyAsset         string
+	readyMode          string
+	readyVerify        bool
+	readyWorkDir       string
+}
+
+// ReleaseNoteItem 单条 GitHub Release 版本更新记录。
+type ReleaseNoteItem struct {
+	TagName     string `json:"tag_name"`
+	Name        string `json:"name"`
+	Body        string `json:"body"`
+	PublishedAt string `json:"published_at"`
+	HTMLURL     string `json:"html_url"`
+	Prerelease  bool   `json:"prerelease"`
 }
 
 // UpdateInfo 检查更新返回的结构化信息。
@@ -136,6 +149,8 @@ type GitHubRelease struct {
 	Body        string               `json:"body"`
 	PublishedAt string               `json:"published_at"`
 	HTMLURL     string               `json:"html_url"`
+	Draft       bool                 `json:"draft"`
+	Prerelease  bool                 `json:"prerelease"`
 	Assets      []GitHubReleaseAsset `json:"assets"`
 }
 
@@ -537,6 +552,98 @@ func (a *App) InstallUpdate(filePath string) (InstallUpdateResult, error) {
 // GetAppVersion 获取当前应用版本。
 func (a *App) GetAppVersion() string {
 	return AppVersion
+}
+
+// GetReleaseHistory 获取 GitHub 历史 Release 版本记录（过滤草稿，支持 ETag 缓存）。
+func (a *App) GetReleaseHistory(limit int) ([]ReleaseNoteItem, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+	if limit > 20 {
+		limit = 20
+	}
+
+	endpoint := fmt.Sprintf("%s/repos/%s/releases?per_page=%d",
+		strings.TrimRight(updateAPIBase, "/"), updateRepo, limit)
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
+	if err != nil {
+		return []ReleaseNoteItem{}, fmt.Errorf("构建版本历史请求失败: %w", err)
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "iDBLink/"+AppVersion)
+
+	a.updater.mu.Lock()
+	etag := a.updater.cachedHistoryETag
+	cachedLimit := a.updater.cachedHistoryLimit
+	cachedList := a.updater.cachedHistory
+	a.updater.mu.Unlock()
+
+	if etag != "" && cachedLimit == limit && cachedList != nil {
+		req.Header.Set("If-None-Match", etag)
+	}
+
+	client := getUpdateHTTPClient(15 * time.Second)
+	resp, err := client.Do(req)
+	if err != nil {
+		return []ReleaseNoteItem{}, fmt.Errorf("获取版本更新记录失败: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotModified && cachedList != nil {
+		out := make([]ReleaseNoteItem, len(cachedList))
+		copy(out, cachedList)
+		return out, nil
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return []ReleaseNoteItem{}, nil
+	}
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
+		return []ReleaseNoteItem{}, fmt.Errorf("GitHub API 请求频率受限（HTTP %d），请稍后再试", resp.StatusCode)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return []ReleaseNoteItem{}, fmt.Errorf("GitHub API 返回状态码: %d", resp.StatusCode)
+	}
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return []ReleaseNoteItem{}, fmt.Errorf("读取版本历史失败: %w", err)
+	}
+
+	var releases []GitHubRelease
+	if err := json.Unmarshal(body, &releases); err != nil {
+		return []ReleaseNoteItem{}, fmt.Errorf("解析版本历史失败: %w", err)
+	}
+
+	items := make([]ReleaseNoteItem, 0, len(releases))
+	for _, rel := range releases {
+		if rel.Draft {
+			continue
+		}
+		name := strings.TrimSpace(rel.Name)
+		if name == "" {
+			name = rel.TagName
+		}
+		items = append(items, ReleaseNoteItem{
+			TagName:     rel.TagName,
+			Name:        name,
+			Body:        rel.Body,
+			PublishedAt: rel.PublishedAt,
+			HTMLURL:     rel.HTMLURL,
+			Prerelease:  rel.Prerelease,
+		})
+	}
+
+	if newETag := resp.Header.Get("ETag"); newETag != "" {
+		cp := make([]ReleaseNoteItem, len(items))
+		copy(cp, items)
+		a.updater.mu.Lock()
+		a.updater.cachedHistoryETag = newETag
+		a.updater.cachedHistoryLimit = limit
+		a.updater.cachedHistory = cp
+		a.updater.mu.Unlock()
+	}
+
+	return items, nil
 }
 
 func fetchExpectedSHA256(ctx context.Context, checksumURL string, assetName string) (string, bool, error) {

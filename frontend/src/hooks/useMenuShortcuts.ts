@@ -1,7 +1,11 @@
 import { useHotkeys, Options as HotkeysOptions } from 'react-hotkeys-hook';
-import { useCallback, useRef } from 'react';
-import { MENU_SHORTCUTS, isMacOS } from '../constants/menuShortcuts';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { MENU_SHORTCUTS, isMacOS, splitShortcutList } from '../constants/menuShortcuts';
 import { useSettingsStore } from '../stores/settingsStore';
+import {
+  isShortcutRecording,
+  subscribeShortcutRecording,
+} from '../utils/shortcutRecorder';
 
 export interface MenuActions {
   onNewConnection?: () => void;
@@ -41,12 +45,16 @@ const defaultOptions: HotkeysOptions = {
 
 // 获取快捷键配置（优先用户自定义，其次 macOS 特定，最后默认）
 // 返回空字符串表示该快捷键已被用户禁用
-function getShortcutKeys(shortcutId: string, isMac: boolean): string {
-  const { settings } = useSettingsStore.getState();
+function getShortcutKeys(
+  shortcutId: string,
+  isMac: boolean,
+  customShortcuts?: Record<string, string>
+): string {
+  const shortcuts = customShortcuts ?? useSettingsStore.getState().settings.shortcuts;
 
   // 1. 优先使用用户自定义的快捷键（兼容旧数据，shortcuts 可能不存在）
-  if (settings.shortcuts && shortcutId in settings.shortcuts) {
-    return settings.shortcuts[shortcutId];
+  if (shortcuts && shortcutId in shortcuts) {
+    return shortcuts[shortcutId];
   }
 
   // 2. 查找默认配置
@@ -65,59 +73,75 @@ function getShortcutKeys(shortcutId: string, isMac: boolean): string {
 export function useMenuShortcuts(actions?: MenuActions) {
   const isMac = isMacOS();
   const safeActions = actions ?? {};
+  // 订阅自定义快捷键：在设置里修改后无需重启立即生效
+  const customShortcuts = useSettingsStore((s) => s.settings.shortcuts);
+  // 订阅全局快捷键录制态：录制新快捷键期间暂停全部全局快捷键，防止误触发功能
+  const [recording, setRecording] = useState<boolean>(() => isShortcutRecording());
+  useEffect(() => subscribeShortcutRecording(setRecording), []);
 
   // 通用的 registerShortcut 函数，使用原生事件监听（避免 Hook 规则问题）
   const activeShortcutsRef = useRef<Set<string>>(new Set());
-  
+
   const registerShortcut = useCallback(
     (id: string, callback: () => void, options: HotkeysOptions = defaultOptions) => {
-      const keys = getShortcutKeys(id, isMac);
+      const keys = getShortcutKeys(id, isMac, customShortcuts);
       if (!keys) return () => {}; // 返回空清理函数
-      
+
       const isFormElement = (el: EventTarget | null): boolean => {
         if (!el || !(el instanceof Element)) return false;
         const tag = el.tagName.toLowerCase();
-        return tag === 'input' || tag === 'textarea' || tag === 'select' ||
+        return (
+          tag === 'input' ||
+          tag === 'textarea' ||
+          tag === 'select' ||
           el.getAttribute('contenteditable') === 'true' ||
-          el.closest('.monaco-editor') !== null;
+          el.closest('.monaco-editor') !== null
+        );
       };
 
+      const combos = splitShortcutList(keys);
       const handler = (e: KeyboardEvent) => {
+        if (isShortcutRecording()) return;
         // 跳过表单元素中的快捷键拦截，让浏览器原生处理
         if (!options.enableOnFormTags && isFormElement(e.target)) return;
 
-        // 解析快捷键字符串（简化版，支持 mod+key 格式）
-        const parts = keys.toLowerCase().split('+');
-        const key = parts[parts.length - 1];
-        const needsMod = parts.includes('mod');
-        const needsShift = parts.includes('shift');
-        const needsAlt = parts.includes('alt');
-        
         const isMod = isMac ? e.metaKey : e.ctrlKey;
-        
-        if (
-          e.key.toLowerCase() === key &&
-          (!needsMod || isMod) &&
-          (!needsShift || e.shiftKey) &&
-          (!needsAlt || e.altKey)
-        ) {
-          if (options.preventDefault !== false) {
-            e.preventDefault();
+        const pressedKey = e.key.toLowerCase();
+
+        for (const combo of combos) {
+          const parts = combo.split('+');
+          const key = parts[parts.length - 1];
+          const needsMod = parts.includes('mod');
+          const needsCtrl = parts.includes('ctrl');
+          const needsShift = parts.includes('shift');
+          const needsAlt = parts.includes('alt');
+
+          if (
+            pressedKey === key &&
+            (!needsMod || isMod) &&
+            (!needsCtrl || e.ctrlKey) &&
+            (!needsShift || e.shiftKey) &&
+            (!needsAlt || e.altKey)
+          ) {
+            if (options.preventDefault !== false) {
+              e.preventDefault();
+            }
+            callback();
+            return;
           }
-          callback();
         }
       };
-      
+
       document.addEventListener('keydown', handler);
       activeShortcutsRef.current.add(id);
-      
+
       // 返回清理函数
       return () => {
         document.removeEventListener('keydown', handler);
         activeShortcutsRef.current.delete(id);
       };
     },
-    [isMac]
+    [isMac, customShortcuts]
   );
 
   // 编辑操作的快捷键由浏览器原生处理（input/textarea 中的 Ctrl+C/V），
@@ -133,12 +157,18 @@ export function useMenuShortcuts(actions?: MenuActions) {
   ) => {
     // 编辑操作跳过 useHotkeys 注册，交给浏览器原生处理
     if (editIds.has(id)) return;
-    const keys = getShortcutKeys(id, isMac);
+    const keys = getShortcutKeys(id, isMac, customShortcuts);
+    const hotkeyList = splitShortcutList(keys).map((combo) =>
+      combo.replace(/\+,$/, '+comma')
+    );
     useHotkeys(
-      keys || 'void',
-      callback,
-      { ...options, enabled: !!keys && options.enabled !== false },
-      deps
+      hotkeyList.length > 0 ? hotkeyList : 'void',
+      () => {
+        if (isShortcutRecording()) return;
+        callback();
+      },
+      { ...options, enabled: !recording && hotkeyList.length > 0 && options.enabled !== false },
+      [recording, keys, ...deps]
     );
   };
 

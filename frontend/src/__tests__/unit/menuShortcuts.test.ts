@@ -4,6 +4,9 @@ import {
   MACOS_SHORTCUTS,
   getShortcutsByCategory,
   isMacOS,
+  splitShortcutList,
+  joinShortcutList,
+  formatShortcutForDisplay,
 } from '../../constants/menuShortcuts';
 
 describe('MENU_SHORTCUTS', () => {
@@ -18,11 +21,17 @@ describe('MENU_SHORTCUTS', () => {
     expect(categories).toContain('help');
   });
 
-  it('has execute-query with macKeys', () => {
+  it('has execute-query with macKeys supporting both Cmd+R and Cmd+Enter', () => {
     const executeQuery = MENU_SHORTCUTS.find((s) => s.id === 'execute-query');
     expect(executeQuery).toBeDefined();
-    expect(executeQuery!.macKeys).toBe('mod+r');
+    expect(splitShortcutList(executeQuery!.macKeys || '')).toEqual(['mod+r', 'mod+enter']);
     expect(executeQuery!.keys).toBe('mod+enter');
+    expect(formatShortcutForDisplay(executeQuery!.macKeys || '', true)).toBe('⌘R / ⌘↵');
+    expect(joinShortcutList(['mod+r', 'mod+enter', 'mod+r'])).toBe('mod+r, mod+enter');
+    // 逗号本身作为主键（如设置 mod+,）不能被多键分隔符误拆
+    expect(splitShortcutList('mod+,')).toEqual(['mod+,']);
+    expect(formatShortcutForDisplay('mod+,', true)).toBe('⌘,');
+    expect(splitShortcutList('mod+,, mod+shift+,')).toEqual(['mod+,', 'mod+shift+,']);
   });
 
   it('all shortcuts have required fields', () => {

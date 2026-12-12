@@ -16,16 +16,18 @@ import {
 } from 'antd';
 import {
   ApiOutlined,
-  BgColorsOutlined,
   CheckOutlined,
   CopyOutlined,
+  DatabaseOutlined,
   LaptopOutlined,
   EditOutlined,
   ExclamationCircleOutlined,
   FolderOutlined,
-  GlobalOutlined,
+  InfoCircleOutlined,
   LoadingOutlined,
+  MacCommandOutlined,
   MoonOutlined,
+  PlusOutlined,
   ReloadOutlined,
   RobotOutlined,
   SearchOutlined,
@@ -35,15 +37,29 @@ import {
   UndoOutlined,
 } from '@ant-design/icons';
 import { useAIStore } from '../stores/aiStore';
-import { api } from '../api';
-import { useSettingsStore, type AppSettings } from '../stores/settingsStore';
+import { api, EventsOn, type UpdateInfo } from '../api';
+import {
+  useSettingsStore,
+  normalizeSettingsTab,
+  type AppSettings,
+  type SettingsTab,
+} from '../stores/settingsStore';
+import { SettingsAboutPanel } from './SettingsAboutPanel';
 import { THEME_PRESETS_LIST, THEMES, type ThemePreset } from '../styles/theme';
 import {
   MENU_SHORTCUTS,
   isMacOS,
   formatShortcutForDisplay,
   getEffectiveShortcut,
+  getEffectiveShortcutList,
+  joinShortcutList,
 } from '../constants/menuShortcuts';
+import {
+  matchesRecordedShortcut,
+  matchesShortcutQuery,
+  parseShortcutKeyEvent,
+  setShortcutRecording,
+} from '../utils/shortcutRecorder';
 import { SQL_LIVE_TEMPLATES } from '../constants/sqlLiveTemplates';
 import { useTranslation } from 'react-i18next';
 import { useThemeColors } from '../hooks/useThemeColors';
@@ -120,9 +136,10 @@ function DiagnosticsRow({ active }: { active: boolean }) {
 interface SettingsDialogProps {
   open: boolean;
   onCancel: () => void;
+  appVersion?: string;
+  availableUpdate?: UpdateInfo | null;
+  onUpdateChecked?: (info: UpdateInfo) => void;
 }
-
-type SettingsTab = 'general' | 'appearance' | 'language' | 'shortcuts' | 'editor' | 'ai' | 'mcp';
 
 const MENU_ITEMS: Array<{
   key: SettingsTab;
@@ -131,12 +148,17 @@ const MENU_ITEMS: Array<{
   group: 'basic' | 'advanced';
 }> = [
   { key: 'general', labelKey: 'common.general', icon: <SettingOutlined />, group: 'basic' },
-  { key: 'appearance', labelKey: 'common.appearance', icon: <BgColorsOutlined />, group: 'basic' },
-  { key: 'language', labelKey: 'common.language', icon: <GlobalOutlined />, group: 'basic' },
+  {
+    key: 'query',
+    labelKey: 'common.settingsUi.dataAndQuery',
+    icon: <DatabaseOutlined />,
+    group: 'basic',
+  },
+  { key: 'editor', labelKey: 'common.editor', icon: <EditOutlined />, group: 'basic' },
   { key: 'shortcuts', labelKey: 'common.shortcuts', icon: <ThunderboltOutlined />, group: 'advanced' },
-  { key: 'editor', labelKey: 'common.editor', icon: <EditOutlined />, group: 'advanced' },
   { key: 'ai', labelKey: 'common.ai', icon: <RobotOutlined />, group: 'advanced' },
   { key: 'mcp', labelKey: 'common.mcp', icon: <ApiOutlined />, group: 'advanced' },
+  { key: 'about', labelKey: 'common.about', icon: <InfoCircleOutlined />, group: 'advanced' },
 ];
 
 /** 设置面板分区标题：一个分区内的设置行用 1px 分隔线串起来，不再嵌套卡片 */
@@ -343,15 +365,29 @@ function ThemePresetPicker({
   );
 }
 
-export function SettingsDialog({ open, onCancel }: SettingsDialogProps) {
+export function SettingsDialog({
+  open,
+  onCancel,
+  appVersion,
+  availableUpdate,
+  onUpdateChecked,
+}: SettingsDialogProps) {
   const updateSettings = useSettingsStore((s) => s.updateSettings);
+  const resetSettings = useSettingsStore((s) => s.resetSettings);
   const [form] = Form.useForm();
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const { t } = useTranslation();
 
+  const handleResetAllSettings = () => {
+    resetSettings();
+    const next = useSettingsStore.getState().settings;
+    form.setFieldsValue(next);
+    message.success(t('common.settingsUi.resetAllSettingsDone'));
+  };
+
   useEffect(() => {
     if (open) {
-      const savedTab = useSettingsStore.getState().settings.settingsActiveTab || 'general';
+      const savedTab = normalizeSettingsTab(useSettingsStore.getState().settings.settingsActiveTab);
       form.setFieldsValue(useSettingsStore.getState().settings);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- 打开弹窗时恢复上次所在 tab
       setActiveTab(savedTab);
@@ -363,11 +399,15 @@ export function SettingsDialog({ open, onCancel }: SettingsDialogProps) {
   const handleTabChange = (tab: SettingsTab) => {
     setActiveTab(tab);
     updateSettings({ settingsActiveTab: tab });
-    contentRef.current?.scrollTo({ top: 0 });
+    if (contentRef.current) {
+      contentRef.current.scrollTop = 0;
+    }
   };
 
   useEffect(() => {
-    contentRef.current?.scrollTo({ top: 0 });
+    if (contentRef.current) {
+      contentRef.current.scrollTop = 0;
+    }
   }, [activeTab]);
 
   // 设置即时生效：表单值变化后立即写回 store（setFieldsValue 不会触发本回调）
@@ -385,7 +425,9 @@ export function SettingsDialog({ open, onCancel }: SettingsDialogProps) {
       ? t('common.aiSettings.autoSaveHint')
       : activeTab === 'mcp'
         ? t('common.settingsUi.mcpReadonlyHint')
-        : t('common.settingsUi.instantHint');
+        : activeTab === 'about'
+          ? t('common.settingsUi.aboutHint')
+          : t('common.settingsUi.instantHint');
 
   const navGroups = useMemo(
     () => [
@@ -459,8 +501,22 @@ export function SettingsDialog({ open, onCancel }: SettingsDialogProps) {
                     aria-current={active ? 'page' : undefined}
                     onClick={() => handleTabChange(item.key)}
                   >
-                    <span style={{ fontSize: 14, display: 'inline-flex' }}>{item.icon}</span>
-                    <span>{t(item.labelKey)}</span>
+                    <span aria-hidden="true" style={{ fontSize: 14, display: 'inline-flex' }}>
+                      {item.icon}
+                    </span>
+                    <span style={{ flex: 1, textAlign: 'left' }}>{t(item.labelKey)}</span>
+                    {item.key === 'about' && availableUpdate?.has_update && (
+                      <span
+                        data-testid="settings-about-update-dot"
+                        style={{
+                          width: 6,
+                          height: 6,
+                          borderRadius: '50%',
+                          background: 'var(--color-primary)',
+                          flexShrink: 0,
+                        }}
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -479,9 +535,106 @@ export function SettingsDialog({ open, onCancel }: SettingsDialogProps) {
             onValuesChange={handleValuesChange}
           >
             {activeTab === 'general' && (
+              <div>
+                <SettingsSection
+                  title={t('common.appearance')}
+                  description={t('common.settingsUi.presetDesc')}
+                >
+                  <div
+                    style={{
+                      padding: '12px 0',
+                      borderBottom: '1px solid var(--border-light, var(--border))',
+                    }}
+                  >
+                    <Form.Item name="themePreset" noStyle>
+                      <ThemePresetPicker />
+                    </Form.Item>
+                  </div>
+                  <SettingsRow
+                    label={t('common.themeMode')}
+                    description={t('common.settingsUi.modeDesc')}
+                    control={
+                      <Form.Item name="themeMode" noStyle>
+                        <Segmented
+                          options={[
+                            {
+                              value: 'light',
+                              label: (
+                                <span className="settings-mode-option">
+                                  <SunOutlined />
+                                  {t('common.light')}
+                                </span>
+                              ),
+                            },
+                            {
+                              value: 'dark',
+                              label: (
+                                <span className="settings-mode-option">
+                                  <MoonOutlined />
+                                  {t('common.dark')}
+                                </span>
+                              ),
+                            },
+                            {
+                              value: 'system',
+                              label: (
+                                <span className="settings-mode-option">
+                                  <LaptopOutlined />
+                                  {t('common.followSystem')}
+                                </span>
+                              ),
+                            },
+                          ]}
+                        />
+                      </Form.Item>
+                    }
+                  />
+                </SettingsSection>
+
+                <SettingsSection
+                  title={t('common.language')}
+                  description={t('common.settingsUi.languageDesc')}
+                >
+                  <SettingsRow
+                    label={t('common.interfaceLanguage')}
+                    control={
+                      <Form.Item name="language" noStyle>
+                        <Select
+                          style={{ width: 200 }}
+                          options={[
+                            { value: 'zh-CN', label: '简体中文' },
+                            { value: 'en-US', label: 'English' },
+                          ]}
+                        />
+                      </Form.Item>
+                    }
+                  />
+                </SettingsSection>
+
+                <SettingsSection title={t('common.settingsUi.systemSection')}>
+                  <DiagnosticsRow active={open} />
+                  <SettingsRow
+                    label={t('common.settingsUi.resetAllSettings')}
+                    description={t('common.settingsUi.resetAllSettingsDesc')}
+                    control={
+                      <Button
+                        size="small"
+                        icon={<UndoOutlined />}
+                        className="settings-reset-btn"
+                        onClick={handleResetAllSettings}
+                      >
+                        {t('common.restoreDefault')}
+                      </Button>
+                    }
+                  />
+                </SettingsSection>
+              </div>
+            )}
+
+            {activeTab === 'query' && (
               <SettingsSection
-                title={t('common.general')}
-                description={t('common.settingsUi.generalDesc')}
+                title={t('common.settingsUi.dataAndQuery')}
+                description={t('common.settingsUi.dataAndQueryDesc')}
               >
                 <SettingsRow
                   label={t('common.defaultPageSize')}
@@ -521,84 +674,44 @@ export function SettingsDialog({ open, onCancel }: SettingsDialogProps) {
                     </Form.Item>
                   }
                 />
-                <DiagnosticsRow active={open} />
-              </SettingsSection>
-            )}
-
-            {activeTab === 'appearance' && (
-              <div>
-                <SettingsSection
-                  title={t('common.themePreset')}
-                  description={t('common.settingsUi.presetDesc')}
-                >
-                  <div style={{ padding: '12px 0', borderBottom: '1px solid var(--border-light, var(--border))' }}>
-                    <Form.Item name="themePreset" noStyle>
-                      <ThemePresetPicker />
-                    </Form.Item>
-                  </div>
-                </SettingsSection>
-                <SettingsSection
-                  title={t('common.settingsUi.modeSection')}
-                  description={t('common.settingsUi.modeDesc')}
-                >
-                  <SettingsRow
-                    label={t('common.themeMode')}
-                    control={
-                      <Form.Item name="themeMode" noStyle>
-                        <Segmented
-                          options={[
-                            {
-                              value: 'light',
-                              label: (
-                                <span className="settings-mode-option">
-                                  <SunOutlined />
-                                  {t('common.light')}
-                                </span>
-                              ),
-                            },
-                            {
-                              value: 'dark',
-                              label: (
-                                <span className="settings-mode-option">
-                                  <MoonOutlined />
-                                  {t('common.dark')}
-                                </span>
-                              ),
-                            },
-                            {
-                              value: 'system',
-                              label: (
-                                <span className="settings-mode-option">
-                                  <LaptopOutlined />
-                                  {t('common.followSystem')}
-                                </span>
-                              ),
-                            },
-                          ]}
-                        />
-                      </Form.Item>
-                    }
-                  />
-                </SettingsSection>
-              </div>
-            )}
-
-            {activeTab === 'language' && (
-              <SettingsSection
-                title={t('common.language')}
-                description={t('common.settingsUi.languageDesc')}
-              >
                 <SettingsRow
-                  label={t('common.interfaceLanguage')}
+                  label={t('common.settingsUi.gridDensity')}
+                  description={t('common.settingsUi.gridDensityDesc')}
                   control={
-                    <Form.Item name="language" noStyle>
-                      <Select
-                        style={{ width: 200 }}
+                    <Form.Item name="gridDensity" noStyle>
+                      <Segmented
                         options={[
-                          { value: 'zh-CN', label: '简体中文' },
-                          { value: 'en-US', label: 'English' },
+                          { value: 'compact', label: t('common.settingsUi.densityCompact') },
+                          { value: 'standard', label: t('common.settingsUi.densityStandard') },
+                          {
+                            value: 'comfortable',
+                            label: t('common.settingsUi.densityComfortable'),
+                          },
                         ]}
                       />
+                    </Form.Item>
+                  }
+                />
+                <SettingsRow
+                  label={t('common.settingsUi.defaultTxMode')}
+                  description={t('common.settingsUi.defaultTxModeDesc')}
+                  control={
+                    <Form.Item name="defaultTxMode" noStyle>
+                      <Segmented
+                        options={[
+                          { value: 'auto', label: t('common.settingsUi.txModeAuto') },
+                          { value: 'manual', label: t('common.settingsUi.txModeManual') },
+                        ]}
+                      />
+                    </Form.Item>
+                  }
+                />
+                <SettingsRow
+                  label={t('common.settingsUi.dialectDetection')}
+                  description={t('common.settingsUi.dialectDetectionDesc')}
+                  control={
+                    <Form.Item name="dialectDetectionEnabled" valuePropName="checked" noStyle>
+                      <Switch aria-label={t('common.settingsUi.dialectDetection')} />
                     </Form.Item>
                   }
                 />
@@ -612,6 +725,15 @@ export function SettingsDialog({ open, onCancel }: SettingsDialogProps) {
             {activeTab === 'ai' && <AISettings />}
 
             {activeTab === 'mcp' && <MCPSettings />}
+
+            {activeTab === 'about' && (
+              <SettingsAboutPanel
+                active={open && activeTab === 'about'}
+                appVersion={appVersion}
+                availableUpdate={availableUpdate}
+                onUpdateChecked={onUpdateChecked}
+              />
+            )}
           </Form>
         </div>
       </div>
@@ -619,104 +741,294 @@ export function SettingsDialog({ open, onCancel }: SettingsDialogProps) {
   );
 }
 
+interface RecordingTarget {
+  id: string;
+  /** 要替换的快捷键下标；等于当前列表长度表示追加一条备用快捷键 */
+  index: number;
+}
+
 function ShortcutsSettings() {
   const settings = useSettingsStore((s) => s.settings);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
-  const [editingKey, setEditingKey] = useState<string | null>(null);
-  const [inputValue, setInputValue] = useState('');
-  const [conflictKey, setConflictKey] = useState<string | null>(null);
+  const [recordingTarget, setRecordingTarget] = useState<RecordingTarget | null>(null);
+  const [previewModifiers, setPreviewModifiers] = useState<string[]>([]);
+  const [recordError, setRecordError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [recordingSearch, setRecordingSearch] = useState(false);
+  const [recordedSearchCombo, setRecordedSearchCombo] = useState('');
+  const [searchPreviewMods, setSearchPreviewMods] = useState<string[]>([]);
   const [messageApi, contextHolder] = message.useMessage();
   const isMac = isMacOS();
   const { t } = useTranslation();
+
+  // 统一管理全局录制锁（前端 JS 层 + Go 原生菜单 / KeyBindings 层）
+  useEffect(() => {
+    const active = Boolean(recordingTarget || recordingSearch);
+    setShortcutRecording(active);
+    void api.setShortcutRecording(active);
+    return () => {
+      setShortcutRecording(false);
+      void api.setShortcutRecording(false);
+    };
+  }, [recordingTarget, recordingSearch]);
 
   const shortcuts = useMemo<Record<string, string>>(
     () => settings.shortcuts || {},
     [settings.shortcuts]
   );
 
-  // 获取当前生效的快捷键映射 (id -> keys)
-  const effectiveShortcuts = useMemo(() => {
-    const map: Record<string, string> = {};
+  // 获取每个动作生效的多快捷键列表 (id -> string[])
+  const effectiveShortcutLists = useMemo(() => {
+    const map: Record<string, string[]> = {};
     MENU_SHORTCUTS.forEach((s) => {
-      map[s.id] = getEffectiveShortcut(s.id, shortcuts, isMac);
+      map[s.id] = getEffectiveShortcutList(s.id, shortcuts, isMac);
     });
     return map;
   }, [shortcuts, isMac]);
 
-  // 检查快捷键冲突，返回冲突的快捷键 id，无冲突返回 null
-  const checkConflict = (targetKey: string, newKeys: string): string | null => {
-    if (!newKeys) return null;
-    const normalized = newKeys.toLowerCase();
-    for (const [id, k] of Object.entries(effectiveShortcuts)) {
-      if (id !== targetKey && k && k.toLowerCase() === normalized) {
-        return id;
+  // 检测单个按键是否与其他任意动作的任一快捷键冲突
+  const findConflictAction = useCallback(
+    (targetId: string, candidateKey: string): string | null => {
+      if (!candidateKey) return null;
+      const normalized = candidateKey.toLowerCase();
+      for (const [id, list] of Object.entries(effectiveShortcutLists)) {
+        if (id === targetId) continue;
+        if (list.some((k) => k.toLowerCase() === normalized)) {
+          return id;
+        }
       }
-    }
-    return null;
-  };
+      return null;
+    },
+    [effectiveShortcutLists]
+  );
 
-  const handleShortcutClick = (shortcutId: string) => {
-    setEditingKey(shortcutId);
-    setConflictKey(null);
-    // 显示当前生效的快捷键（用户自定义或默认）
-    const current = getEffectiveShortcut(shortcutId, shortcuts, isMac);
-    setInputValue(current);
-  };
+  const stopRecording = useCallback(() => {
+    setRecordingTarget(null);
+    setPreviewModifiers([]);
+    setRecordError(null);
+  }, []);
 
-  const handleShortcutSave = () => {
-    if (editingKey) {
-      const conflict = inputValue ? checkConflict(editingKey, inputValue) : null;
-      if (conflict) {
-        const conflictDesc = MENU_SHORTCUTS.find((s) => s.id === conflict)?.description || conflict;
-        messageApi.warning(t('common.confirmWith', { desc: conflictDesc }), 3);
+  const stopSearchRecording = useCallback(() => {
+    setRecordingSearch(false);
+    setSearchPreviewMods([]);
+  }, []);
+
+  const startRecording = useCallback((id: string, index: number) => {
+    setRecordingSearch(false);
+    setSearchPreviewMods([]);
+    setRecordingTarget({ id, index });
+    setPreviewModifiers([]);
+    setRecordError(null);
+  }, []);
+
+  const toggleSearchRecording = useCallback(() => {
+    setRecordingTarget(null);
+    setPreviewModifiers([]);
+    setRecordError(null);
+    setRecordingSearch((prev) => {
+      if (prev) {
+        setSearchPreviewMods([]);
+        return false;
+      }
+      return true;
+    });
+  }, []);
+
+  // 按按键搜索捕获：同时接管 window capture keydown 和 macOS 原生菜单/KeyBindings 转发的按键
+  useEffect(() => {
+    if (!recordingSearch) return;
+
+    const applySearchCombo = (combo: string, complete: boolean) => {
+      if (complete) {
+        setRecordedSearchCombo(combo);
+        setQuery('');
+      } else {
+        // 按了单个普通按键（如 "r"）也友好支持：按单键文字筛选
+        setRecordedSearchCombo('');
+        setQuery(combo);
+      }
+      stopSearchRecording();
+    };
+
+    const handleSearchKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+
+      const parsed = parseShortcutKeyEvent(e);
+      if (parsed.cancel) {
+        stopSearchRecording();
         return;
       }
-      const newShortcuts = { ...shortcuts };
-      if (inputValue) {
-        newShortcuts[editingKey] = inputValue;
-      } else {
-        // 用户清空输入，保存为空字符串表示禁用
-        newShortcuts[editingKey] = '';
+      if (parsed.clear) {
+        setRecordedSearchCombo('');
+        stopSearchRecording();
+        return;
       }
-      updateSettings({ shortcuts: newShortcuts });
-      messageApi.success(inputValue ? t('common.shortcutSaved') : t('common.shortcutDisabled'));
-    }
-    setEditingKey(null);
-    setInputValue('');
-    setConflictKey(null);
-  };
+      if (!parsed.combo) {
+        setSearchPreviewMods(parsed.modifiers);
+        return;
+      }
+      applySearchCombo(parsed.combo, parsed.complete);
+    };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    e.preventDefault();
+    const handleSearchKeyUp = (e: KeyboardEvent) => {
+      const mods: string[] = [];
+      if (e.metaKey || e.ctrlKey) mods.push('mod');
+      if (e.altKey) mods.push('alt');
+      if (e.shiftKey) mods.push('shift');
+      setSearchPreviewMods(mods);
+    };
 
-    // Delete / Backspace 清空快捷键（表示禁用）
-    if (e.key === 'Delete' || e.key === 'Backspace') {
-      setInputValue('');
-      setConflictKey(null);
-      return;
-    }
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-shortcut-search-recorder="true"]')) return;
+      stopSearchRecording();
+    };
 
-    const keys: string[] = [];
-    if (e.metaKey || e.ctrlKey) keys.push('mod');
-    if (e.altKey) keys.push('alt');
-    if (e.shiftKey) keys.push('shift');
-    if (!['Control', 'Meta', 'Alt', 'Shift', 'Delete', 'Backspace'].includes(e.key)) {
-      keys.push(e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase());
-    }
-    if (keys.length > 0) {
-      const newKeys = keys.join('+');
-      setInputValue(newKeys);
-      // 实时检测冲突
-      const conflict = editingKey ? checkConflict(editingKey, newKeys) : null;
-      setConflictKey(conflict);
-    }
-  };
+    const offNative = EventsOn('native-shortcut-key', (payload) => {
+      if (typeof payload === 'string' && payload.trim()) {
+        applySearchCombo(payload.trim().toLowerCase(), true);
+      }
+    });
 
-  const handleCancel = () => {
-    setEditingKey(null);
-    setInputValue('');
-    setConflictKey(null);
-  };
+    window.addEventListener('keydown', handleSearchKeyDown, { capture: true });
+    window.addEventListener('keyup', handleSearchKeyUp, { capture: true });
+    window.addEventListener('mousedown', handleOutside, { capture: true });
+
+    return () => {
+      offNative();
+      window.removeEventListener('keydown', handleSearchKeyDown, { capture: true });
+      window.removeEventListener('keyup', handleSearchKeyUp, { capture: true });
+      window.removeEventListener('mousedown', handleOutside, { capture: true });
+    };
+  }, [recordingSearch, stopSearchRecording]);
+
+  // 编辑某条快捷键：同时接管 window capture keydown 和 macOS 原生菜单/KeyBindings 转发的按键
+  useEffect(() => {
+    if (!recordingTarget) return;
+
+    const applyCapturedCombo = (combo: string) => {
+      const currentList = effectiveShortcutLists[recordingTarget.id] || [];
+
+      // 同一动作其他槽位已绑定同一组合键
+      const dupSelf = currentList.some(
+        (k, idx) => idx !== recordingTarget.index && k.toLowerCase() === combo.toLowerCase()
+      );
+      if (dupSelf) {
+        setPreviewModifiers([]);
+        setRecordError(t('common.settingsUi.shortcutDuplicateSelf'));
+        return;
+      }
+
+      // 跨动作冲突检测（覆盖单键与多键场景）
+      const conflictId = findConflictAction(recordingTarget.id, combo);
+      if (conflictId) {
+        const conflictDesc =
+          MENU_SHORTCUTS.find((s) => s.id === conflictId)?.description || conflictId;
+        setPreviewModifiers([]);
+        setRecordError(t('common.confirmWithKey', { key: conflictDesc }));
+        return;
+      }
+
+      // 合法且无冲突：无需点确认，立即生效保存并结束录制
+      const nextList = [...currentList];
+      if (recordingTarget.index < nextList.length) {
+        nextList[recordingTarget.index] = combo;
+      } else {
+        nextList.push(combo);
+      }
+      const nextShortcuts = { ...shortcuts, [recordingTarget.id]: joinShortcutList(nextList) };
+      updateSettings({ shortcuts: nextShortcuts });
+      messageApi.success(t('common.shortcutSaved'));
+      stopRecording();
+    };
+
+    const handleCaptureKeyDown = (e: KeyboardEvent) => {
+      // 无论按下什么键，录制期间一律在 capture 阶段吞掉，防止触发全局快捷键或 Esc 关弹窗
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+
+      if (e.repeat) return;
+
+      const parsed = parseShortcutKeyEvent(e);
+      if (parsed.cancel) {
+        stopRecording();
+        return;
+      }
+
+      const currentList = effectiveShortcutLists[recordingTarget.id] || [];
+
+      if (parsed.clear) {
+        // 移除当前正在编辑的这颗快捷键；多键时保留其余，清空则禁用
+        const nextList = currentList.filter((_, i) => i !== recordingTarget.index);
+        const nextShortcuts = { ...shortcuts, [recordingTarget.id]: joinShortcutList(nextList) };
+        updateSettings({ shortcuts: nextShortcuts });
+        messageApi.success(
+          nextList.length > 0 ? t('common.shortcutSaved') : t('common.shortcutDisabled')
+        );
+        stopRecording();
+        return;
+      }
+
+      // 仅按住修饰键时实时展示预览
+      if (!parsed.combo) {
+        setPreviewModifiers(parsed.modifiers);
+        setRecordError(null);
+        return;
+      }
+
+      if (!parsed.complete) {
+        setPreviewModifiers([]);
+        setRecordError(t('common.settingsUi.shortcutNeedModifier'));
+        return;
+      }
+
+      applyCapturedCombo(parsed.combo);
+    };
+
+    const handleCaptureKeyUp = (e: KeyboardEvent) => {
+      const mods: string[] = [];
+      if (e.metaKey || e.ctrlKey) mods.push('mod');
+      if (e.altKey) mods.push('alt');
+      if (e.shiftKey) mods.push('shift');
+      setPreviewModifiers(mods);
+    };
+
+    const handleOutsideMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-shortcut-recorder-active="true"]')) return;
+      stopRecording();
+    };
+
+    const offNative = EventsOn('native-shortcut-key', (payload) => {
+      if (typeof payload === 'string' && payload.trim()) {
+        applyCapturedCombo(payload.trim().toLowerCase());
+      }
+    });
+
+    window.addEventListener('keydown', handleCaptureKeyDown, { capture: true });
+    window.addEventListener('keyup', handleCaptureKeyUp, { capture: true });
+    window.addEventListener('mousedown', handleOutsideMouseDown, { capture: true });
+
+    return () => {
+      offNative();
+      window.removeEventListener('keydown', handleCaptureKeyDown, { capture: true });
+      window.removeEventListener('keyup', handleCaptureKeyUp, { capture: true });
+      window.removeEventListener('mousedown', handleOutsideMouseDown, { capture: true });
+    };
+  }, [
+    recordingTarget,
+    effectiveShortcutLists,
+    findConflictAction,
+    shortcuts,
+    updateSettings,
+    messageApi,
+    stopRecording,
+    t,
+  ]);
 
   const handleRestoreDefault = (shortcutId: string) => {
     const newShortcuts = { ...shortcuts };
@@ -725,34 +1037,37 @@ function ShortcutsSettings() {
     messageApi.success(t('common.shortcutRestored'));
   };
 
-  const getDisplayKeys = (shortcutId: string) => {
-    const keys = getEffectiveShortcut(shortcutId, shortcuts, isMac);
-    if (!keys) return t('common.disabled');
-    return formatShortcutForDisplay(keys, isMac);
+  const handleRestoreAllDefaults = () => {
+    stopRecording();
+    stopSearchRecording();
+    updateSettings({ shortcuts: {} });
+    messageApi.success(t('common.settingsUi.shortcutResetAllDone'));
   };
 
   const isCustomized = (shortcutId: string) => shortcutId in shortcuts;
-
-  const [query, setQuery] = useState('');
+  const hasAnyCustomized = Object.keys(shortcuts).length > 0;
 
   const categories = useMemo(() => {
-    const q = query.trim().toLowerCase();
     const cats: Record<string, typeof MENU_SHORTCUTS> = {};
     MENU_SHORTCUTS.forEach((s) => {
       // 编辑类快捷键为系统级，不允许修改
       if (s.category === 'edit') return;
-      if (
-        q &&
-        !s.description.toLowerCase().includes(q) &&
-        !(getEffectiveShortcut(s.id, shortcuts, isMac) || '').toLowerCase().includes(q)
-      ) {
+      const combos = effectiveShortcutLists[s.id] || [];
+      if (recordedSearchCombo && !matchesRecordedShortcut(combos, recordedSearchCombo)) {
         return;
+      }
+      if (query.trim()) {
+        const raw = getEffectiveShortcut(s.id, shortcuts, isMac) || '';
+        const display = formatShortcutForDisplay(raw, isMac);
+        if (!matchesShortcutQuery(s.description, combos, display, query)) {
+          return;
+        }
       }
       if (!cats[s.category]) cats[s.category] = [];
       cats[s.category].push(s);
     });
     return cats;
-  }, [query, shortcuts, isMac]);
+  }, [query, recordedSearchCombo, effectiveShortcutLists, shortcuts, isMac]);
 
   const hasResults = Object.keys(categories).length > 0;
 
@@ -766,27 +1081,105 @@ function ShortcutsSettings() {
     help: t('common.helpOperations'),
   };
 
+  const recordingPreviewText =
+    previewModifiers.length > 0
+      ? `${formatShortcutForDisplay(previewModifiers.join('+'), isMac)} + …`
+      : t('common.settingsUi.shortcutPressNow');
+
+  const searchCaptureText =
+    searchPreviewMods.length > 0
+      ? `${formatShortcutForDisplay(searchPreviewMods.join('+'), isMac)} + …`
+      : t('common.settingsUi.shortcutRecordSearchListening');
+
   return (
     <div>
       {contextHolder}
       <SettingsSection
         title={t('common.shortcuts')}
-        description={t('common.clickToModifyOrDelete')}
+        description={t('common.settingsUi.shortcutRecordHint')}
       >
-        <div style={{ padding: '12px 0' }}>
-          <Input
-            allowClear
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            prefix={<SearchOutlined style={{ color: 'var(--text-tertiary)' }} />}
-            placeholder={t('common.settingsUi.shortcutSearch')}
-            style={{ width: 260 }}
-          />
+        <div
+          style={{
+            padding: '12px 0',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <Input
+              allowClear
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (recordedSearchCombo) setRecordedSearchCombo('');
+              }}
+              prefix={<SearchOutlined style={{ color: 'var(--text-tertiary)' }} />}
+              placeholder={
+                recordingSearch
+                  ? searchCaptureText
+                  : t('common.settingsUi.shortcutSearch')
+              }
+              style={{
+                width: 280,
+                ...(recordingSearch
+                  ? {
+                      borderColor: 'var(--color-primary)',
+                      boxShadow: '0 0 0 2px var(--color-primary-alpha-15)',
+                    }
+                  : {}),
+              }}
+              data-testid="shortcut-search-input"
+            />
+            <Tooltip title={t('common.settingsUi.shortcutRecordSearchTip')}>
+              <Button
+                size="middle"
+                type={recordingSearch || recordedSearchCombo ? 'primary' : 'default'}
+                icon={<MacCommandOutlined />}
+                data-shortcut-search-recorder="true"
+                data-testid="shortcut-record-search-btn"
+                aria-pressed={recordingSearch}
+                onClick={toggleSearchRecording}
+              >
+                {t('common.settingsUi.shortcutRecordSearch')}
+              </Button>
+            </Tooltip>
+            {recordedSearchCombo && (
+              <Tag
+                closable
+                color="blue"
+                data-testid="shortcut-key-filter-tag"
+                onClose={() => setRecordedSearchCombo('')}
+                style={{
+                  margin: 0,
+                  fontFamily: 'var(--font-family-code)',
+                  fontSize: 12,
+                  padding: '2px 8px',
+                }}
+              >
+                {formatShortcutForDisplay(recordedSearchCombo, isMac)}
+              </Tag>
+            )}
+          </div>
+          {hasAnyCustomized && (
+            <Button size="small" icon={<UndoOutlined />} onClick={handleRestoreAllDefaults}>
+              {t('common.settingsUi.shortcutResetAll')}
+            </Button>
+          )}
         </div>
       </SettingsSection>
 
       {!hasResults && (
-        <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 12 }}>
+        <div
+          style={{
+            padding: '24px 0',
+            textAlign: 'center',
+            color: 'var(--text-tertiary)',
+            fontSize: 12,
+          }}
+        >
           {t('common.settingsUi.shortcutNoMatch')}
         </div>
       )}
@@ -805,93 +1198,152 @@ function ShortcutsSettings() {
             {categoryNames[category] || category}
           </div>
           <div style={{ borderTop: '1px solid var(--border)' }}>
-            {catShortcuts.map((shortcut) => (
-              <div
-                key={shortcut.id}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 16,
-                  padding: '9px 0',
-                  borderBottom: '1px solid var(--border-light, var(--border))',
-                }}
-              >
-                <span style={{ fontSize: 13 }}>{shortcut.description}</span>
-                {editingKey === shortcut.id ? (
-                  <div>
-                    <Space size="small" align="center">
-                      <Input
-                        size="small"
-                        value={inputValue}
-                        onChange={(e) => setInputValue(e.target.value)}
-                        onKeyDown={handleKeyDown}
-                        style={{
-                          width: 140,
-                          fontFamily: 'var(--font-family-code)',
-                          fontSize: 12,
-                          ...(conflictKey
-                            ? {
-                                borderColor: 'var(--color-error)',
-                                boxShadow: '0 0 0 2px var(--color-error-alpha-15)',
-                              }
-                            : {}),
-                        }}
-                        autoFocus
-                        placeholder={t('common.pressComboKeysOrDelete')}
-                        status={conflictKey ? 'error' : undefined}
-                      />
-                      <Button size="small" type="primary" onClick={handleShortcutSave}>
-                        {t('common.confirm')}
-                      </Button>
-                      <Button size="small" onClick={handleCancel}>
-                        {t('common.cancel')}
-                      </Button>
-                    </Space>
-                    {conflictKey && (
-                      <div style={{ color: 'var(--color-error)', fontSize: 11, marginTop: 2 }}>
-                        {t('common.confirmWithKey', {
-                          key:
-                            MENU_SHORTCUTS.find((s) => s.id === conflictKey)?.description ||
-                            conflictKey,
-                        })}
+            {catShortcuts.map((shortcut) => {
+              const keyList = effectiveShortcutLists[shortcut.id] || [];
+              const isRowRecording = recordingTarget?.id === shortcut.id;
+              const isAddingSlot = isRowRecording && recordingTarget.index >= keyList.length;
+
+              return (
+                <div
+                  key={shortcut.id}
+                  className="shortcut-row"
+                  data-testid={`shortcut-row-${shortcut.id}`}
+                >
+                  <span style={{ fontSize: 13, color: 'var(--text-primary)' }}>
+                    {shortcut.description}
+                  </span>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'flex-end',
+                      gap: 3,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        flexWrap: 'wrap',
+                        justifyContent: 'flex-end',
+                      }}
+                    >
+                      {!isRowRecording && (
+                        <span className="shortcut-hover-hint">
+                          {t('common.settingsUi.shortcutClickToChange')}
+                        </span>
+                      )}
+
+                      {keyList.length === 0 ? (
+                        isRowRecording ? (
+                          <button
+                            type="button"
+                            data-shortcut-recorder-active="true"
+                            data-testid={`shortcut-recorder-${shortcut.id}`}
+                            className={`shortcut-key-pill is-recording${recordError ? ' is-conflict' : ''}`}
+                          >
+                            {recordingPreviewText}
+                          </button>
+                        ) : (
+                          <Tooltip title={t('common.settingsUi.shortcutHoverTip')}>
+                            <button
+                              type="button"
+                              data-testid={`shortcut-pill-${shortcut.id}-0`}
+                              className="shortcut-key-pill is-disabled"
+                              onClick={() => startRecording(shortcut.id, 0)}
+                            >
+                              {t('common.disabled')}
+                            </button>
+                          </Tooltip>
+                        )
+                      ) : (
+                        keyList.map((combo, idx) => {
+                          const isThisSlotRecording =
+                            isRowRecording && recordingTarget.index === idx;
+                          if (isThisSlotRecording) {
+                            return (
+                              <button
+                                key={`${shortcut.id}-${idx}`}
+                                type="button"
+                                data-shortcut-recorder-active="true"
+                                data-testid={`shortcut-recorder-${shortcut.id}`}
+                                className={`shortcut-key-pill is-recording${recordError ? ' is-conflict' : ''}`}
+                              >
+                                {recordingPreviewText}
+                              </button>
+                            );
+                          }
+                          return (
+                            <Tooltip
+                              key={`${shortcut.id}-${combo}-${idx}`}
+                              title={t('common.settingsUi.shortcutHoverTip')}
+                            >
+                              <button
+                                type="button"
+                                data-testid={`shortcut-pill-${shortcut.id}-${idx}`}
+                                className="shortcut-key-pill"
+                                onClick={() => startRecording(shortcut.id, idx)}
+                              >
+                                {formatShortcutForDisplay(combo, isMac)}
+                              </button>
+                            </Tooltip>
+                          );
+                        })
+                      )}
+
+                      {isAddingSlot && (
+                        <button
+                          type="button"
+                          data-shortcut-recorder-active="true"
+                          data-testid={`shortcut-recorder-${shortcut.id}`}
+                          className={`shortcut-key-pill is-recording${recordError ? ' is-conflict' : ''}`}
+                        >
+                          {recordingPreviewText}
+                        </button>
+                      )}
+
+                      {!isRowRecording && keyList.length > 0 && keyList.length < 3 && (
+                        <Tooltip title={t('common.settingsUi.shortcutAddAnother')}>
+                          <button
+                            type="button"
+                            className="shortcut-add-btn"
+                            aria-label={t('common.settingsUi.shortcutAddAnother')}
+                            data-testid={`shortcut-add-${shortcut.id}`}
+                            onClick={() => startRecording(shortcut.id, keyList.length)}
+                          >
+                            <PlusOutlined />
+                          </button>
+                        </Tooltip>
+                      )}
+
+                      {!isRowRecording && isCustomized(shortcut.id) && (
+                        <Tooltip title={t('common.restoreDefault')}>
+                          <Button
+                            size="small"
+                            type="text"
+                            icon={<UndoOutlined />}
+                            aria-label={t('common.restoreDefault')}
+                            style={{ fontSize: 11, padding: '0 4px', height: 22 }}
+                            onClick={() => handleRestoreDefault(shortcut.id)}
+                          />
+                        </Tooltip>
+                      )}
+                    </div>
+
+                    {isRowRecording && recordError && (
+                      <div
+                        data-testid={`shortcut-error-${shortcut.id}`}
+                        style={{ color: 'var(--color-error)', fontSize: 11 }}
+                      >
+                        {recordError}
                       </div>
                     )}
                   </div>
-                ) : (
-                  <Space size="small">
-                    <Tag
-                      style={{
-                        cursor: 'pointer',
-                        fontFamily: 'var(--font-family-code)',
-                        fontSize: 12,
-                        padding: '2px 8px',
-                        marginInlineEnd: 0,
-                        color: !effectiveShortcuts[shortcut.id]
-                          ? 'var(--text-tertiary)'
-                          : undefined,
-                      }}
-                      onClick={() => handleShortcutClick(shortcut.id)}
-                    >
-                      {getDisplayKeys(shortcut.id)}
-                    </Tag>
-                    {isCustomized(shortcut.id) && (
-                      <Tooltip title={t('common.restoreDefault')}>
-                        <Button
-                          size="small"
-                          type="text"
-                          icon={<UndoOutlined />}
-                          style={{ fontSize: 11, padding: '0 4px', height: 20 }}
-                          onClick={() => handleRestoreDefault(shortcut.id)}
-                        >
-                          {t('common.restoreDefault')}
-                        </Button>
-                      </Tooltip>
-                    )}
-                  </Space>
-                )}
-              </div>
-            ))}
+                </div>
+              );
+            })}
           </div>
         </div>
       ))}
@@ -913,6 +1365,10 @@ function EditorSettings() {
 
   const liveTemplatesEnabled = settings.liveTemplatesEnabled !== false;
   const editorWordWrap = settings.editorWordWrap === true;
+  const editorFontSize = settings.editorFontSize ?? 14;
+  const editorTabSize = settings.editorTabSize ?? 2;
+  const editorLineNumbers = settings.editorLineNumbers !== false;
+  const editorMinimap = settings.editorMinimap === true;
 
   // Group templates by category
   const grouped = SQL_LIVE_TEMPLATES.reduce<Record<string, typeof SQL_LIVE_TEMPLATES>>(
@@ -926,17 +1382,70 @@ function EditorSettings() {
 
   return (
     <div>
-      <SettingsSection
-        title={t('common.editor')}
-        description={t('common.settingsUi.editorDesc')}
-      >
+      <SettingsSection title={t('common.editor')} description={t('common.settingsUi.editorDesc')}>
+        <SettingsRow
+          label={t('common.editorSettings.fontSize')}
+          description={t('common.editorSettings.fontSizeDesc')}
+          control={
+            <InputNumber
+              min={11}
+              max={22}
+              step={1}
+              value={editorFontSize}
+              onChange={(val) => {
+                if (typeof val === 'number' && val >= 11 && val <= 22) {
+                  updateSettings({ editorFontSize: val });
+                }
+              }}
+              style={{ width: 120 }}
+              suffix="px"
+            />
+          }
+        />
+        <SettingsRow
+          label={t('common.editorSettings.tabSize')}
+          description={t('common.editorSettings.tabSizeDesc')}
+          control={
+            <Segmented
+              value={editorTabSize}
+              onChange={(val) => updateSettings({ editorTabSize: Number(val) })}
+              options={[
+                { value: 2, label: t('common.editorSettings.spaces', { count: 2 }) },
+                { value: 4, label: t('common.editorSettings.spaces', { count: 4 }) },
+              ]}
+            />
+          }
+        />
         <SettingsRow
           label={t('common.editorSettings.wordWrap')}
           description={t('common.editorSettings.wordWrapDesc')}
           control={
             <Switch
               checked={editorWordWrap}
+              aria-label={t('common.editorSettings.wordWrap')}
               onChange={(checked) => updateSettings({ editorWordWrap: checked })}
+            />
+          }
+        />
+        <SettingsRow
+          label={t('common.editorSettings.lineNumbers')}
+          description={t('common.editorSettings.lineNumbersDesc')}
+          control={
+            <Switch
+              checked={editorLineNumbers}
+              aria-label={t('common.editorSettings.lineNumbers')}
+              onChange={(checked) => updateSettings({ editorLineNumbers: checked })}
+            />
+          }
+        />
+        <SettingsRow
+          label={t('common.editorSettings.minimap')}
+          description={t('common.editorSettings.minimapDesc')}
+          control={
+            <Switch
+              checked={editorMinimap}
+              aria-label={t('common.editorSettings.minimap')}
+              onChange={(checked) => updateSettings({ editorMinimap: checked })}
             />
           }
         />
@@ -946,6 +1455,7 @@ function EditorSettings() {
           control={
             <Switch
               checked={liveTemplatesEnabled}
+              aria-label={t('common.liveTemplates.title')}
               onChange={(checked) => updateSettings({ liveTemplatesEnabled: checked })}
             />
           }

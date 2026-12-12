@@ -39,8 +39,12 @@ export interface UseMonacoEditorParams {
   setContextMenuPos: (pos: { x: number; y: number }) => void;
   contextMenuSelectedSqlRef: React.MutableRefObject<string>;
   contextMenuMeasuredRef: React.MutableRefObject<boolean>;
-  // SQL 编辑器自动换行（默认关闭）
+  // SQL 编辑器外观与行为设置
   editorWordWrap: boolean;
+  editorFontSize?: number;
+  editorTabSize?: number;
+  editorLineNumbers?: boolean;
+  editorMinimap?: boolean;
 }
 
 export function useMonacoEditor({
@@ -57,6 +61,10 @@ export function useMonacoEditor({
   contextMenuSelectedSqlRef,
   contextMenuMeasuredRef,
   editorWordWrap,
+  editorFontSize = 14,
+  editorTabSize = 2,
+  editorLineNumbers = true,
+  editorMinimap = false,
 }: UseMonacoEditorParams) {
   const { t } = useTranslation();
   const tc = useThemeColors();
@@ -97,10 +105,16 @@ export function useMonacoEditor({
     dbTypeRef.current = dbType;
   }, [dbType]);
 
-  // 响应式切换自动换行（运行时修改设置后即时生效）
+  // 响应式同步编辑器设置（运行时修改设置后所有打开的 SQL 标签页即时生效）
   useEffect(() => {
-    editorRef.current?.updateOptions({ wordWrap: editorWordWrap ? 'on' : 'off' });
-  }, [editorWordWrap]);
+    editorRef.current?.updateOptions({
+      wordWrap: editorWordWrap ? 'on' : 'off',
+      fontSize: editorFontSize,
+      tabSize: editorTabSize,
+      lineNumbers: editorLineNumbers ? 'on' : 'off',
+      minimap: { enabled: editorMinimap },
+    });
+  }, [editorWordWrap, editorFontSize, editorTabSize, editorLineNumbers, editorMinimap]);
 
   // 应用/切换 Monaco 主题（defineTheme + setTheme）。
   // 必须在 monaco 实例就绪后调用：Editor mount 回调里调一次（首次），
@@ -284,14 +298,15 @@ export function useMonacoEditor({
 
     // 优化配置：减少内存使用，提升性能
     editor.updateOptions({
-      fontSize: 14,
+      fontSize: editorFontSize,
       fontFamily:
         'ui-monospace, "SF Mono", "JetBrains Mono", "Fira Code", "Cascadia Code", Menlo, Consolas, "Courier New", monospace',
-      minimap: { enabled: false }, // 禁用小地图减少内存
+      minimap: { enabled: editorMinimap },
       scrollBeyondLastLine: false,
       automaticLayout: true,
+      tabSize: editorTabSize,
       wordWrap: editorWordWrap ? 'on' : 'off',
-      lineNumbers: 'on',
+      lineNumbers: editorLineNumbers ? 'on' : 'off',
       renderLineHighlight: 'all',
       selectOnLineNumbers: true,
       matchBrackets: 'near',

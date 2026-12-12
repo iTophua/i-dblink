@@ -4,11 +4,50 @@ import type { ThemePreset } from '../../styles/theme';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
+export type GridDensity = 'compact' | 'standard' | 'comfortable';
+
+export type DefaultTxMode = 'auto' | 'manual';
+
+export function getGridRowHeight(density?: GridDensity, variant: 'table' | 'result' = 'table'): number {
+  if (variant === 'result') {
+    if (density === 'compact') return 24;
+    if (density === 'comfortable') return 34;
+    return 28;
+  }
+  if (density === 'compact') return 25;
+  if (density === 'comfortable') return 36;
+  return 30;
+}
+
 export interface ShortcutConfig {
   id: string;
   keys: string;
   description: string;
   category: 'file' | 'edit' | 'view' | 'connection' | 'tools' | 'window' | 'help';
+}
+
+export type SettingsTab =
+  | 'general'
+  | 'query'
+  | 'editor'
+  | 'shortcuts'
+  | 'ai'
+  | 'mcp'
+  | 'about';
+
+export function normalizeSettingsTab(tab?: string): SettingsTab {
+  if (
+    tab === 'general' ||
+    tab === 'query' ||
+    tab === 'editor' ||
+    tab === 'shortcuts' ||
+    tab === 'ai' ||
+    tab === 'mcp' ||
+    tab === 'about'
+  ) {
+    return tab;
+  }
+  return 'general';
 }
 
 export interface AppSettings {
@@ -17,10 +56,18 @@ export interface AppSettings {
   themePreset: ThemePreset;
   themeMode: ThemeMode;
   language: 'zh-CN' | 'en-US';
-  settingsActiveTab?: 'general' | 'appearance' | 'language' | 'shortcuts' | 'editor';
+  settingsActiveTab?: SettingsTab;
   shortcuts: Record<string, string>;
   liveTemplatesEnabled: boolean;
   editorWordWrap: boolean;
+  editorFontSize?: number;
+  editorTabSize?: number;
+  editorLineNumbers?: boolean;
+  editorMinimap?: boolean;
+  gridDensity?: GridDensity;
+  defaultTxMode?: DefaultTxMode;
+  dialectDetectionEnabled?: boolean;
+  autoCheckUpdates?: boolean;
 }
 
 interface SettingsState {
@@ -38,6 +85,14 @@ const defaultSettings: AppSettings = {
   shortcuts: {},
   liveTemplatesEnabled: true,
   editorWordWrap: false,
+  editorFontSize: 14,
+  editorTabSize: 2,
+  editorLineNumbers: true,
+  editorMinimap: false,
+  gridDensity: 'standard',
+  defaultTxMode: 'auto',
+  dialectDetectionEnabled: true,
+  autoCheckUpdates: true,
 };
 
 const VERSION = 1;

@@ -84,6 +84,8 @@ export const mockInstallUpdate = vi.fn().mockResolvedValue({
   action: 'restarting',
   message: '',
 });
+export const mockGetReleaseHistory = vi.fn().mockResolvedValue([]);
+export const mockSetShortcutRecording = vi.fn().mockResolvedValue(undefined);
 export const mockGetConnectionSSHCredentials = vi.fn().mockResolvedValue({ password: '', passphrase: '' });
 export const mockGetConnectionPassword = vi.fn().mockResolvedValue('');
 export const mockWriteAppLog = vi.fn().mockResolvedValue(undefined);
@@ -206,10 +208,12 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   DownloadUpdate: mockDownloadUpdate,
   CancelUpdateDownload: mockCancelUpdateDownload,
   InstallUpdate: mockInstallUpdate,
+  GetReleaseHistory: mockGetReleaseHistory,
   SetNativeWindowAppearance: vi.fn(() => Promise.resolve()),
   ReadSqlFile: vi.fn().mockResolvedValue(''),
   TakePendingOpenFile: vi.fn().mockResolvedValue(''),
   SetCloseGuardState: vi.fn().mockResolvedValue(undefined),
+  SetShortcutRecording: mockSetShortcutRecording,
   OpenResultPopup: vi.fn().mockResolvedValue('result-1'),
   SaveSqlFileDialog: vi.fn().mockResolvedValue(''),
   SaveStartupTheme: vi.fn().mockResolvedValue(undefined),

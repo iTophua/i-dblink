@@ -5,7 +5,9 @@ import { useMenuShortcuts } from '../../../hooks/useMenuShortcuts';
 import type { TableInfo } from '../../../types/api';
 import type { Connection } from '../../../stores/appStore';
 import { useAppStore } from '../../../stores/appStore';
+import { useSettingsStore } from '../../../stores/settingsStore';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
+import { isShortcutRecording } from '../../../utils/shortcutRecorder';
 import { api } from '../../../api';
 import { getMainLayoutStyles } from '../styles';
 
@@ -218,6 +220,8 @@ export function useLayoutActions({
     const handleMenuAction = async (
       event: CustomEvent<{ action: string; connectionId?: string; database?: string }>
     ) => {
+      // 快捷键录制期间屏蔽原生菜单加速器触发的功能动作，避免录键时误执行
+      if (isShortcutRecording()) return;
       const { action } = event.detail;
       switch (action) {
         case 'new-connection':
@@ -353,6 +357,10 @@ export function useLayoutActions({
           break;
         case 'check-update':
           setUpdateDialogOpen(true);
+          break;
+        case 'about':
+          useSettingsStore.getState().updateSettings({ settingsActiveTab: 'about' });
+          setSettingsDialogOpen(true);
           break;
         case 'data-sync':
           // 从库节点的右键菜单进来时带着那个库；从工具菜单进来则从空白开始

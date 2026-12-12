@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { api, type UpdateInfo } from '../api';
+import { useSettingsStore } from '../stores/settingsStore';
 
 const IGNORED_VERSION_KEY = 'idblink-update-ignored-version';
 const LAST_CHECK_KEY = 'idblink-update-last-check';
@@ -62,7 +63,11 @@ export function useAppUpdater(): AppUpdaterState {
   }, []);
 
   // 启动后延迟静默检查一次更新（按时间间隔节流，不打扰首屏启动）
+  const autoCheckUpdates = useSettingsStore((s) => s.settings.autoCheckUpdates ?? true);
   useEffect(() => {
+    if (!autoCheckUpdates) {
+      return;
+    }
     const lastCheckRaw = readStorage(LAST_CHECK_KEY);
     const lastCheck = lastCheckRaw ? Number(lastCheckRaw) : 0;
     if (Number.isFinite(lastCheck) && Date.now() - lastCheck < AUTO_CHECK_INTERVAL_MS) {
@@ -90,7 +95,7 @@ export function useAppUpdater(): AppUpdaterState {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, []);
+  }, [autoCheckUpdates]);
 
   const skipVersion = useCallback((version: string) => {
     const clean = version.trim();

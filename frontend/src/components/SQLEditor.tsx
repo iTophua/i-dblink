@@ -217,8 +217,13 @@ export function SQLEditor({
   // Editor resizer
   const { editorRatio, containerRef, handleResizeStart, resetRatio } = useEditorResizer();
 
-  // SQL 编辑器自动换行设置（默认关闭）
+  // SQL 编辑器外观与行为设置
   const editorWordWrap = useSettingsStore((s) => s.settings.editorWordWrap);
+  const editorFontSize = useSettingsStore((s) => s.settings.editorFontSize ?? 14);
+  const editorTabSize = useSettingsStore((s) => s.settings.editorTabSize ?? 2);
+  const editorLineNumbers = useSettingsStore((s) => s.settings.editorLineNumbers !== false);
+  const editorMinimap = useSettingsStore((s) => s.settings.editorMinimap === true);
+  const defaultTxMode = useSettingsStore((s) => s.settings.defaultTxMode ?? 'auto');
 
   // Monaco 补全用：当前连接的库列表（从合并数据派生）
   const availableDatabases = useMemo(
@@ -243,6 +248,10 @@ export function SQLEditor({
       contextMenuSelectedSqlRef,
       contextMenuMeasuredRef,
       editorWordWrap,
+      editorFontSize,
+      editorTabSize,
+      editorLineNumbers,
+      editorMinimap,
     });
 
   // Transaction（须在 useQueryExecution 之前：执行前钩子要确保手动模式下事务已开启）
@@ -254,7 +263,7 @@ export function SQLEditor({
     ensureTransactionForExecution,
     handleCommitTransaction,
     handleRollbackTransaction,
-  } = useTransaction(connectionId, tabKey, database);
+  } = useTransaction(connectionId, tabKey, database, defaultTxMode);
 
   // Query execution
   const {
@@ -973,13 +982,13 @@ export function SQLEditor({
           }}
           onMount={handleEditorMount}
           options={{
-            minimap: { enabled: false },
-            fontSize: 14,
-            lineNumbers: 'on',
+            minimap: { enabled: editorMinimap },
+            fontSize: editorFontSize,
+            lineNumbers: editorLineNumbers ? 'on' : 'off',
             roundedSelection: false,
             scrollBeyondLastLine: false,
             automaticLayout: true,
-            tabSize: 2,
+            tabSize: editorTabSize,
             wordWrap: editorWordWrap ? 'on' : 'off',
             folding: true,
             foldingStrategy: 'auto',

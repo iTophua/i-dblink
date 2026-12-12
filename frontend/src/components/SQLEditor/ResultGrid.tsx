@@ -23,6 +23,7 @@ import type { QueryResult, DatabaseType, ColumnInfo } from '../../types/api';
 import { getDialect } from '../../utils/sqlDialects';
 import { GlideDataTable, type GlideRow } from '../DataTable/GlideDataTable';
 import { EnhancedEmptyState } from '../LoadingStates';
+import { useSettingsStore, getGridRowHeight } from '../../stores/settingsStore';
 import { createResultCellModified } from '../DataTable/adapters/resultAdapter';
 import { useContextMenu } from '../ContextMenu';
 import { ResultGridContextMenu } from './ResultGridContextMenu';
@@ -131,6 +132,7 @@ export const ResultGrid = memo(function ResultGrid({
   }, [connectionId, tableName, tableLookup, columnsKey, database, getColumns]);
 
   // 编辑状态
+  const gridDensity = useSettingsStore((s) => s.settings.gridDensity);
   const [modifiedRows, setModifiedRows] = useState<Map<number, unknown[]>>(new Map());
   // ref 同步最新 modifiedRows，供 handleCellEdited 同步读取「当前值」避免闭包陈旧
   const modifiedRowsRef = useRef(modifiedRows);
@@ -790,7 +792,7 @@ export const ResultGrid = memo(function ResultGrid({
             editable={isEditable}
             enableFindReplace
             headerHeight={44}
-            rowHeight={28}
+            rowHeight={getGridRowHeight(gridDensity, 'result')}
             formatRules={formatRules}
           />
         )}

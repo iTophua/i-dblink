@@ -37,6 +37,7 @@ import {
   ExclamationCircleOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
+import { useSettingsStore, getGridRowHeight } from '../stores/settingsStore';
 import { useDatabase } from '../hooks/useApi';
 import { useAppStore } from '../stores/appStore';
 import type { ColumnInfo } from '../types/api';
@@ -197,7 +198,8 @@ export const DataTable = memo(function DataTable({
   const [rowData, setRowData] = useState<RowData[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [selectedRows, setSelectedRows] = useState<RowData[]>([]);
-  const defaultPageSize = 1000;
+  const defaultPageSize = useSettingsStore((s) => s.settings.pageSize || 1000);
+  const gridDensity = useSettingsStore((s) => s.settings.gridDensity);
   const [pageSize, setPageSizeState] = useState(propPageSize ?? defaultPageSize);
   const [currentPage, setCurrentPage] = useState(1);
   const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(new Set());
@@ -1974,7 +1976,7 @@ export const DataTable = memo(function DataTable({
             onPaste={handlePaste}
             onHeaderContextMenu={handleHeaderContextMenu}
             headerHeight={46}
-            rowHeight={30}
+            rowHeight={getGridRowHeight(gridDensity, 'table')}
             editable={true}
             enableFindReplace
             findReplaceVisible={findVisible}

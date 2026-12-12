@@ -5,6 +5,48 @@ import type { ThemePreset } from '../styles/theme';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
+export type GridDensity = 'compact' | 'standard' | 'comfortable';
+
+export type DefaultTxMode = 'auto' | 'manual';
+
+export function getGridRowHeight(density?: GridDensity, variant: 'table' | 'result' = 'table'): number {
+  if (variant === 'result') {
+    if (density === 'compact') return 24;
+    if (density === 'comfortable') return 34;
+    return 28;
+  }
+  if (density === 'compact') return 25;
+  if (density === 'comfortable') return 36;
+  return 30;
+}
+
+export type SettingsTab =
+  | 'general'
+  | 'query'
+  | 'editor'
+  | 'shortcuts'
+  | 'ai'
+  | 'mcp'
+  | 'about';
+
+const VALID_SETTINGS_TABS = new Set<SettingsTab>([
+  'general',
+  'query',
+  'editor',
+  'shortcuts',
+  'ai',
+  'mcp',
+  'about',
+]);
+
+/** 兼容旧版持久化 tab：已并入通用的 appearance / language 自动回落到 general */
+export function normalizeSettingsTab(tab?: string): SettingsTab {
+  if (tab && VALID_SETTINGS_TABS.has(tab as SettingsTab)) {
+    return tab as SettingsTab;
+  }
+  return 'general';
+}
+
 export interface ShortcutConfig {
   id: string;
   keys: string;
@@ -18,10 +60,18 @@ export interface AppSettings {
   themeMode: ThemeMode;
   themePreset: ThemePreset;
   language: 'zh-CN' | 'en-US';
-  settingsActiveTab?: 'general' | 'appearance' | 'language' | 'shortcuts' | 'editor' | 'ai' | 'mcp';
+  settingsActiveTab?: SettingsTab;
   shortcuts: Record<string, string>; // id -> keys
   liveTemplatesEnabled: boolean;
   editorWordWrap: boolean; // SQL 编辑器自动换行，默认关闭
+  editorFontSize?: number; // SQL 编辑器字号（11-22），默认 14
+  editorTabSize?: number; // SQL 编辑器缩进空格数（2 或 4），默认 2
+  editorLineNumbers?: boolean; // SQL 编辑器显示行号，默认开启
+  editorMinimap?: boolean; // SQL 编辑器显示代码缩略图，默认关闭
+  gridDensity?: GridDensity; // 表格行高密度：compact / standard / comfortable
+  defaultTxMode?: DefaultTxMode; // 新建查询默认事务模式：auto / manual
+  dialectDetectionEnabled?: boolean; // SQL 方言差异检测横幅，默认开启
+  autoCheckUpdates?: boolean; // 启动时自动静默检查更新，默认开启
 }
 
 interface SettingsState {
@@ -40,6 +90,14 @@ const defaultSettings: AppSettings = {
   shortcuts: {},
   liveTemplatesEnabled: true,
   editorWordWrap: false,
+  editorFontSize: 14,
+  editorTabSize: 2,
+  editorLineNumbers: true,
+  editorMinimap: false,
+  gridDensity: 'standard',
+  defaultTxMode: 'auto',
+  dialectDetectionEnabled: true,
+  autoCheckUpdates: true,
 };
 
 const VERSION = 1;

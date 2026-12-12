@@ -6,6 +6,7 @@ import { detectSqlDialect, mergeCompatibleDialect, type DialectDetection } from 
 import { convertByRules } from '../../../utils/sqlDialects/convertRules';
 import { streamAITask } from '../../../services/aiService';
 import { useAIStore } from '../../../stores/aiStore';
+import { useSettingsStore } from '../../../stores/settingsStore';
 import { getErrorMessage } from '../../../utils/getErrorMessage';
 
 // 从 AI 输出中提取第一个 sql 代码块内容；无代码块则返回去空白原文。
@@ -23,6 +24,9 @@ export function useSqlDialectDetection(
 ) {
   const { t } = useTranslation();
   const { message } = App.useApp();
+  const dialectDetectionEnabled = useSettingsStore(
+    (s) => s.settings.dialectDetectionEnabled !== false
+  );
   const [dialectMismatch, setDialectMismatch] = useState<DialectDetection | null>(null);
   const [dialectDismissed, setDialectDismissed] = useState(false);
   const [aiConverting, setAiConverting] = useState(false);
@@ -34,7 +38,7 @@ export function useSqlDialectDetection(
       clearTimeout(dialectDetectTimerRef.current);
     }
 
-    if (dialectDismissed || !sql || !dbType) {
+    if (!dialectDetectionEnabled || dialectDismissed || !sql || !dbType) {
       setDialectMismatch(null);
       return;
     }
@@ -55,7 +59,7 @@ export function useSqlDialectDetection(
         clearTimeout(dialectDetectTimerRef.current);
       }
     };
-  }, [sql, dbType, dialectDismissed]);
+  }, [sql, dbType, dialectDismissed, dialectDetectionEnabled]);
 
   // 切换连接时重置方言检测
   useEffect(() => {

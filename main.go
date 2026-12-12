@@ -45,117 +45,138 @@ func emitMenuEvent(action string) {
 	}
 }
 
-func callback(action string) func(*application.Context) {
+func emitNativeShortcut(combo string) {
+	if wApp := application.Get(); wApp != nil && combo != "" {
+		wApp.Event.Emit("native-shortcut-key", combo)
+	}
+}
+
+func callback(app *backend.App, action string, combo string) func(*application.Context) {
 	return func(*application.Context) {
+		if app.IsShortcutRecording() && combo != "" {
+			emitNativeShortcut(combo)
+			return
+		}
 		emitMenuEvent(action)
 	}
 }
 
-func createFileMenu() *application.Menu {
+func createFileMenu(app *backend.App) *application.Menu {
 	m := application.NewMenu()
-	m.Add("新建连接").SetAccelerator("CmdOrCtrl+n").OnClick(callback("new-connection"))
-	m.Add("打开连接").SetAccelerator("CmdOrCtrl+o").OnClick(callback("open-connection"))
+	m.Add("新建连接").SetAccelerator("CmdOrCtrl+n").OnClick(callback(app, "new-connection", "mod+n"))
+	m.Add("打开连接").SetAccelerator("CmdOrCtrl+o").OnClick(callback(app, "open-connection", "mod+o"))
 	m.AddSeparator()
-	m.Add("保存").SetAccelerator("CmdOrCtrl+s").OnClick(callback("save"))
-	m.Add("另存为...").SetAccelerator("Shift+CmdOrCtrl+s").OnClick(callback("save-as"))
+	m.Add("保存").SetAccelerator("CmdOrCtrl+s").OnClick(callback(app, "save", "mod+s"))
+	m.Add("另存为...").SetAccelerator("Shift+CmdOrCtrl+s").OnClick(callback(app, "save-as", "mod+shift+s"))
 	m.AddSeparator()
-	m.Add("导入连接配置...").SetAccelerator("CmdOrCtrl+i").OnClick(callback("import-connections"))
-	m.Add("导出连接配置...").SetAccelerator("CmdOrCtrl+e").OnClick(callback("export-connections"))
+	m.Add("导入连接配置...").SetAccelerator("CmdOrCtrl+i").OnClick(callback(app, "import-connections", "mod+i"))
+	m.Add("导出连接配置...").SetAccelerator("CmdOrCtrl+e").OnClick(callback(app, "export-connections", "mod+e"))
 	return m
 }
 
-func createEditMenu() *application.Menu {
+func createEditMenu(app *backend.App) *application.Menu {
 	m := application.NewMenu()
 	// 非 macOS 平台的编辑菜单（macOS 使用 EditMenu 角色菜单）
-	m.Add("撤销").OnClick(callback("undo"))
-	m.Add("重做").OnClick(callback("redo"))
+	m.Add("撤销").OnClick(callback(app, "undo", ""))
+	m.Add("重做").OnClick(callback(app, "redo", ""))
 	m.AddSeparator()
-	m.Add("剪切").OnClick(callback("cut"))
-	m.Add("复制").OnClick(callback("copy"))
-	m.Add("粘贴").OnClick(callback("paste"))
-	m.Add("全选").OnClick(callback("select-all"))
+	m.Add("剪切").OnClick(callback(app, "cut", ""))
+	m.Add("复制").OnClick(callback(app, "copy", ""))
+	m.Add("粘贴").OnClick(callback(app, "paste", ""))
+	m.Add("全选").OnClick(callback(app, "select-all", ""))
 	m.AddSeparator()
-	m.Add("查找/替换...").SetAccelerator("CmdOrCtrl+f").OnClick(callback("find"))
+	m.Add("查找/替换...").SetAccelerator("CmdOrCtrl+f").OnClick(callback(app, "find", "mod+f"))
 	return m
 }
 
-func createViewMenu(wailsApp *application.App) *application.Menu {
-	// 原生窗口操作（v3）：菜单直调窗口方法，不经前端事件转发
-	withMain := func(f func(application.Window)) func(*application.Context) {
+func createViewMenu(app *backend.App, wailsApp *application.App) *application.Menu {
+	// 原生窗口操作（v3）：菜单直调窗口方法，不经前端事件转发；录制快捷键时改为上报按键
+	withMain := func(combo string, f func(application.Window)) func(*application.Context) {
 		return func(*application.Context) {
+			if app.IsShortcutRecording() && combo != "" {
+				emitNativeShortcut(combo)
+				return
+			}
 			if w, ok := wailsApp.Window.Get("main"); ok {
 				f(w)
 			}
 		}
 	}
 	// macOS 全屏用系统惯例 ⌃⌘F，其他平台 F11
-	fullscreenAccel := "f11"
+	fullscreenAccel, fullscreenCombo := "f11", "f11"
 	if gos.GOOS == "darwin" {
-		fullscreenAccel = "Ctrl+Cmd+f"
+		fullscreenAccel, fullscreenCombo = "Ctrl+Cmd+f", "mod+ctrl+f"
 	}
 	m := application.NewMenu()
-	m.Add("刷新").SetAccelerator("f5").OnClick(callback("refresh"))
+	m.Add("刷新").SetAccelerator("f5").OnClick(callback(app, "refresh", "f5"))
 	m.AddSeparator()
-	m.Add("放大").SetAccelerator("CmdOrCtrl+plus").OnClick(withMain(func(w application.Window) { w.ZoomIn() }))
-	m.Add("缩小").SetAccelerator("CmdOrCtrl+-").OnClick(withMain(func(w application.Window) { w.ZoomOut() }))
-	m.Add("实际大小").SetAccelerator("CmdOrCtrl+0").OnClick(withMain(func(w application.Window) { w.ZoomReset() }))
+	m.Add("放大").SetAccelerator("CmdOrCtrl+plus").OnClick(withMain("mod+=", func(w application.Window) { w.ZoomIn() }))
+	m.Add("缩小").SetAccelerator("CmdOrCtrl+-").OnClick(withMain("mod+-", func(w application.Window) { w.ZoomOut() }))
+	m.Add("实际大小").SetAccelerator("CmdOrCtrl+0").OnClick(withMain("mod+0", func(w application.Window) { w.ZoomReset() }))
 	m.AddSeparator()
-	m.Add("全屏切换").SetAccelerator(fullscreenAccel).OnClick(withMain(func(w application.Window) { w.ToggleFullscreen() }))
+	m.Add("全屏切换").SetAccelerator(fullscreenAccel).OnClick(withMain(fullscreenCombo, func(w application.Window) { w.ToggleFullscreen() }))
 	return m
 }
 
-func createConnectionMenu() *application.Menu {
+func createConnectionMenu(app *backend.App) *application.Menu {
 	m := application.NewMenu()
-	m.Add("连接所选").SetAccelerator("Shift+CmdOrCtrl+c").OnClick(callback("connect-selected"))
-	m.Add("断开连接").OnClick(callback("disconnect"))
+	m.Add("连接所选").SetAccelerator("Shift+CmdOrCtrl+c").OnClick(callback(app, "connect-selected", "mod+shift+c"))
+	m.Add("断开连接").OnClick(callback(app, "disconnect", ""))
 	m.AddSeparator()
-	m.Add("新建查询").SetAccelerator("CmdOrCtrl+q").OnClick(callback("new-query"))
-	m.Add("执行查询").SetAccelerator("CmdOrCtrl+enter").OnClick(callback("execute-query"))
+	m.Add("新建查询").SetAccelerator("CmdOrCtrl+q").OnClick(callback(app, "new-query", "mod+q"))
+	m.Add("执行查询").SetAccelerator("CmdOrCtrl+enter").OnClick(callback(app, "execute-query", "mod+enter"))
 	m.AddSeparator()
-	m.Add("关闭所有连接").OnClick(callback("close-all"))
+	m.Add("关闭所有连接").OnClick(callback(app, "close-all", ""))
 	return m
 }
 
-func createToolsMenu() *application.Menu {
+func createToolsMenu(app *backend.App) *application.Menu {
 	m := application.NewMenu()
-	m.Add("选项/设置...").SetAccelerator("CmdOrCtrl+,").OnClick(callback("options"))
-	m.Add("操作日志").OnClick(callback("operation-log"))
-	m.Add("数据迁移...").OnClick(callback("data-migration"))
-	m.Add("数据同步...").OnClick(callback("data-sync"))
-	m.Add("连接监控...").OnClick(callback("connection-monitor"))
+	m.Add("选项/设置...").SetAccelerator("CmdOrCtrl+,").OnClick(callback(app, "options", "mod+,"))
+	m.Add("操作日志").OnClick(callback(app, "operation-log", ""))
+	m.Add("数据迁移...").OnClick(callback(app, "data-migration", ""))
+	m.Add("数据同步...").OnClick(callback(app, "data-sync", ""))
+	m.Add("连接监控...").OnClick(callback(app, "connection-monitor", ""))
 	m.AddSeparator()
-	m.Add("备份数据库...").OnClick(callback("backup"))
-	m.Add("恢复数据库...").OnClick(callback("restore"))
+	m.Add("备份数据库...").OnClick(callback(app, "backup", ""))
+	m.Add("恢复数据库...").OnClick(callback(app, "restore", ""))
 	m.AddSeparator()
-	m.Add("ER 图...").OnClick(callback("model-designer"))
+	m.Add("ER 图...").OnClick(callback(app, "model-designer", ""))
 	return m
 }
 
-func createWindowMenu() *application.Menu {
+func createWindowMenu(app *backend.App) *application.Menu {
 	// macOS 的 ⌘Tab/⇧⌘Tab 是系统级应用切换，应用层收不到，
 	// 改用 ⌥⌘→/⌥⌘←（与 macOS 编辑器标签切换惯例一致）
 	nextTabAccel, prevTabAccel := "CmdOrCtrl+tab", "Shift+CmdOrCtrl+tab"
+	nextTabCombo, prevTabCombo := "mod+tab", "mod+shift+tab"
 	if gos.GOOS == "darwin" {
 		nextTabAccel, prevTabAccel = "OptionOrAlt+Cmd+ArrowRight", "OptionOrAlt+Cmd+ArrowLeft"
+		nextTabCombo, prevTabCombo = "mod+alt+arrowright", "mod+alt+arrowleft"
 	}
 	m := application.NewMenu()
-	m.Add("新建标签页").SetAccelerator("CmdOrCtrl+t").OnClick(callback("new-tab"))
-	m.Add("关闭标签页").SetAccelerator("CmdOrCtrl+w").OnClick(callback("close-tab"))
+	m.Add("新建标签页").SetAccelerator("CmdOrCtrl+t").OnClick(callback(app, "new-tab", "mod+t"))
+	m.Add("关闭标签页").SetAccelerator("CmdOrCtrl+w").OnClick(callback(app, "close-tab", "mod+w"))
 	m.AddSeparator()
-	m.Add("切换到下一个标签页").SetAccelerator(nextTabAccel).OnClick(callback("next-tab"))
-	m.Add("切换到上一个标签页").SetAccelerator(prevTabAccel).OnClick(callback("previous-tab"))
+	m.Add("切换到下一个标签页").SetAccelerator(nextTabAccel).OnClick(callback(app, "next-tab", nextTabCombo))
+	m.Add("切换到上一个标签页").SetAccelerator(prevTabAccel).OnClick(callback(app, "previous-tab", prevTabCombo))
 	return m
 }
 
 func createHelpMenu(app *backend.App) *application.Menu {
 	m := application.NewMenu()
-	m.Add("文档").SetAccelerator("f1").OnClick(callback("documentation"))
-	m.Add("搜索...").OnClick(callback("search"))
+	m.Add("文档").SetAccelerator("f1").OnClick(callback(app, "documentation", "f1"))
+	m.Add("搜索...").OnClick(callback(app, "search", ""))
 	m.AddSeparator()
-	m.Add("检查更新...").OnClick(callback("check-update"))
+	m.Add("检查更新...").OnClick(callback(app, "check-update", ""))
+	m.Add("关于").OnClick(callback(app, "about", ""))
 
 	m.AddSeparator()
 	m.Add("开发者工具").SetAccelerator("f12").OnClick(func(*application.Context) {
+		if app.IsShortcutRecording() {
+			emitNativeShortcut("f12")
+			return
+		}
 		app.ShowDevTools()
 	})
 	return m
@@ -168,17 +189,17 @@ func createMenu(app *backend.App, wailsApp *application.App) *application.Menu {
 		// macOS: AppMenu 角色菜单（关于/服务/隐藏/退出），EditMenu 角色菜单
 		// 系统会自动将 Cmd+C/V/X/Z/A 转发给 WebView
 		menu.AddRole(application.AppMenu)
-		menu.AddSubmenu("文件").Append(createFileMenu())
+		menu.AddSubmenu("文件").Append(createFileMenu(app))
 		menu.AddRole(application.EditMenu)
 	} else {
-		menu.AddSubmenu("文件").Append(createFileMenu())
-		menu.AddSubmenu("编辑").Append(createEditMenu())
+		menu.AddSubmenu("文件").Append(createFileMenu(app))
+		menu.AddSubmenu("编辑").Append(createEditMenu(app))
 	}
 
-	menu.AddSubmenu("查看").Append(createViewMenu(wailsApp))
-	menu.AddSubmenu("连接").Append(createConnectionMenu())
-	menu.AddSubmenu("工具").Append(createToolsMenu())
-	menu.AddSubmenu("窗口").Append(createWindowMenu())
+	menu.AddSubmenu("查看").Append(createViewMenu(app, wailsApp))
+	menu.AddSubmenu("连接").Append(createConnectionMenu(app))
+	menu.AddSubmenu("工具").Append(createToolsMenu(app))
+	menu.AddSubmenu("窗口").Append(createWindowMenu(app))
 	menu.AddSubmenu("帮助").Append(createHelpMenu(app))
 
 	return menu
@@ -258,6 +279,10 @@ func runGUI() {
 				}
 				if name := window.Name(); name != "" && name != "main" {
 					return // 结果弹窗/连接面板等子窗口不触发执行
+				}
+				if app.IsShortcutRecording() {
+					emitNativeShortcut("mod+r")
+					return
 				}
 				wailsApp.Event.Emit("menu-action", "execute-query")
 			},

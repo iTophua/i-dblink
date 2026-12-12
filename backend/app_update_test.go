@@ -343,6 +343,21 @@ func TestCloseGuardBypassedWhenUpdateRestarting(t *testing.T) {
 	}
 }
 
+func TestShortcutRecordingFlag(t *testing.T) {
+	app := NewApp()
+	if app.IsShortcutRecording() {
+		t.Fatalf("expected shortcut recording false by default")
+	}
+	app.SetShortcutRecording(true)
+	if !app.IsShortcutRecording() {
+		t.Fatalf("expected shortcut recording true after SetShortcutRecording(true)")
+	}
+	app.SetShortcutRecording(false)
+	if app.IsShortcutRecording() {
+		t.Fatalf("expected shortcut recording false after SetShortcutRecording(false)")
+	}
+}
+
 func TestMacBundleResolutionAndScript(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("darwin-specific test")
@@ -539,5 +554,59 @@ func TestMacRealEndToEndZipDownloadVerifyAndReplace(t *testing.T) {
 	openArgs, err := os.ReadFile(openLog)
 	if err != nil || !strings.Contains(string(openArgs), "-n "+targetApp) {
 		t.Fatalf("expected open -n %s to be called, got %q (err=%v)", targetApp, string(openArgs), err)
+	}
+}
+
+func TestGetReleaseHistory_FilterDraftETagAnd404(t *testing.T) {
+	statusCode := http.StatusOK
+	var gotIfNoneMatch string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotIfNoneMatch = r.Header.Get("If-None-Match")
+		if statusCode == http.StatusNotFound {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if gotIfNoneMatch == `"hist-v2"` {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", `"hist-v2"`)
+		_ = json.NewEncoder(w).Encode([]GitHubRelease{
+			{TagName: "v0.3.0-draft", Name: "Draft", Draft: true},
+			{TagName: "v0.2.0", Name: "v0.2.0 正式版", Body: "## 更新\n- 在线更新", PublishedAt: "2026-12-12T08:00:00Z", HTMLURL: "https://github.com/iTophua/i-dblink/releases/tag/v0.2.0"},
+			{TagName: "v0.1.0", Name: "", Body: "首个版本", PublishedAt: "2026-12-01T08:00:00Z", HTMLURL: "https://github.com/iTophua/i-dblink/releases/tag/v0.1.0", Prerelease: true},
+		})
+	}))
+	defer srv.Close()
+
+	withUpdateTestHooks(t, srv)
+
+	app := NewApp()
+	items, err := app.GetReleaseHistory(10)
+	if err != nil {
+		t.Fatalf("GetReleaseHistory err: %v", err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("expected 2 non-draft releases, got %d: %+v", len(items), items)
+	}
+	if items[0].TagName != "v0.2.0" || items[1].Name != "v0.1.0" || !items[1].Prerelease {
+		t.Fatalf("unexpected release items: %+v", items)
+	}
+
+	// 第二次应带 ETag 命中 304 缓存
+	items2, err := app.GetReleaseHistory(10)
+	if err != nil || gotIfNoneMatch != `"hist-v2"` || len(items2) != 2 {
+		t.Fatalf("ETag cache miss: err=%v header=%q len=%d", err, gotIfNoneMatch, len(items2))
+	}
+
+	// 404 时返回非 nil 空列表且不报错
+	statusCode = http.StatusNotFound
+	app404 := NewApp()
+	empty, err := app404.GetReleaseHistory(5)
+	if err != nil {
+		t.Fatalf("404 should not fail: %v", err)
+	}
+	if empty == nil || len(empty) != 0 {
+		t.Fatalf("expected non-nil empty slice on 404, got %#v", empty)
 	}
 }
