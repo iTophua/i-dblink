@@ -87,6 +87,7 @@ const DB_TYPE_OPTIONS = [
   { value: 'mongodb', label: 'MongoDB', descKey: 'common.dbDescMongoDB' },
   { value: 'tidb', label: 'TiDB', descKey: 'common.dbDescTiDB' },
   { value: 'cockroachdb', label: 'CockroachDB', descKey: 'common.dbDescCockroachDB' },
+  { value: 'oceanbase', label: 'OceanBase', descKey: 'common.dbDescOceanBase' },
   { value: 'sqlserver', label: 'SQL Server', descKey: 'common.dbDescSQLServer' },
   { value: 'oracle', label: 'Oracle', descKey: 'common.dbDescOracle' },
   { value: 'dameng', label: i18n.t('common.damengLabel'), descKey: 'common.dbDescDameng' },
@@ -108,7 +109,7 @@ const DB_CATEGORIES = [
   },
   {
     nameKey: 'common.dbCategoryDistributed',
-    dbs: ['tidb', 'cockroachdb'],
+    dbs: ['tidb', 'cockroachdb', 'oceanbase'],
   },
   {
     nameKey: 'common.dbCategoryEnterprise',
@@ -820,7 +821,9 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
                           placeholder={
                             isRedisType(dbType)
                               ? t('common.redisUsernamePlaceholder')
-                              : t('common.exampleRoot')
+                              : dbType === 'oceanbase'
+                                ? t('common.oceanbaseUsernamePlaceholder')
+                                : t('common.exampleRoot')
                           }
                           data-testid="conn-username-input"
                         />

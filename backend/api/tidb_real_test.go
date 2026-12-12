@@ -20,6 +20,7 @@ func TestRealTiDBEndToEnd(t *testing.T) {
 		t.Skip("set IDBLINK_SMOKE_TIDB=1 with a running TiDB container")
 	}
 
+	dbType := envOrDefault("IDBLINK_TIDB_TYPE", "tidb")
 	host := envOrDefault("IDBLINK_TIDB_HOST", "127.0.0.1")
 	port, _ := strconv.Atoi(envOrDefault("IDBLINK_TIDB_PORT", "14000"))
 	user := envOrDefault("IDBLINK_TIDB_USER", "root")
@@ -30,12 +31,12 @@ func TestRealTiDBEndToEnd(t *testing.T) {
 	mux := http.NewServeMux()
 	RegisterRoutes(mux, mgr)
 
-	connID := "tidb-real-test"
+	connID := dbType + "-real-test"
 	defer func() { _ = mgr.Disconnect(connID) }()
 
 	rec := postJSON(t, mux, "/connect", models.ConnectRequest{
 		ConnectionID: connID,
-		DbType:       "tidb",
+		DbType:       dbType,
 		Host:         host,
 		Port:         port,
 		Username:     user,

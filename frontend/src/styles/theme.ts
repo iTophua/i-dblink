@@ -118,6 +118,7 @@ export const DB_TYPE_COLORS: Record<string, string> = {
   mongodb: '#00AA55', // MongoDB 品牌绿
   tidb: '#E30C34', // TiDB 品牌红
   cockroachdb: '#6933FF', // CockroachDB 品牌紫
+  oceanbase: '#006EFF', // OceanBase 品牌蓝
   default: '#4479A1',
 };
 

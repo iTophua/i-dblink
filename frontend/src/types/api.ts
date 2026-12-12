@@ -14,7 +14,8 @@ export type DatabaseType =
   | 'redis'
   | 'mongodb'
   | 'tidb'
-  | 'cockroachdb';
+  | 'cockroachdb'
+  | 'oceanbase';
 
 export type ConnectionStatus = 'connected' | 'disconnected' | 'loading';
 

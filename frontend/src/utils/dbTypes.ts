@@ -17,7 +17,12 @@ export function isNoSQLType(dbType?: string | null): boolean {
 
 /** 是否为 MySQL 协议家族 */
 export function isMySQLFamilyType(dbType?: string | null): boolean {
-  return dbType === 'mysql' || dbType === 'mariadb' || dbType === 'tidb';
+  return (
+    dbType === 'mysql' ||
+    dbType === 'mariadb' ||
+    dbType === 'tidb' ||
+    dbType === 'oceanbase'
+  );
 }
 
 /** 是否为 PostgreSQL 协议家族 */
@@ -67,4 +72,5 @@ export const DB_DEFAULT_PORTS: Record<DatabaseType, number> = {
   mongodb: 27017,
   tidb: 4000,
   cockroachdb: 26257,
+  oceanbase: 2881,
 };

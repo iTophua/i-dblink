@@ -28,6 +28,7 @@ const dialectRegistry: Partial<Record<DatabaseType, SqlDialect>> = {
   oracle: oracleDialect,
   mariadb: mysqlDialect, // MariaDB 兼容 MySQL
   tidb: mysqlDialect, // TiDB 兼容 MySQL
+  oceanbase: mysqlDialect, // OceanBase MySQL 兼容模式
   dameng: oracleDialect, // Dameng 兼容 Oracle
   kingbase: postgresDialect, // Kingbase 兼容 PostgreSQL
   highgo: postgresDialect, // HighGo 兼容 PostgreSQL

@@ -6,6 +6,7 @@ export const DB_GROUP_MAP: Partial<Record<DatabaseType, DbGroup>> = {
   mysql: 'mysql-like',
   mariadb: 'mysql-like',
   tidb: 'mysql-like',
+  oceanbase: 'mysql-like',
   postgresql: 'pg-like',
   sqlite: 'sqlite-like',
   sqlserver: 'mssql-like',

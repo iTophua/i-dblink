@@ -3,7 +3,7 @@ package db
 import "testing"
 
 func TestSQLFamilyAndHelpers(t *testing.T) {
-	mysqlTypes := []string{"mysql", "mariadb", "tidb"}
+	mysqlTypes := []string{"mysql", "mariadb", "tidb", "oceanbase"}
 	for _, dt := range mysqlTypes {
 		if !IsMySQLFamily(dt) {
 			t.Errorf("IsMySQLFamily(%q) = false, want true", dt)

@@ -65,3 +65,26 @@ func TestMySQLDSNTimeouts(t *testing.T) {
 		t.Errorf("dial Timeout = %v, want a short fallback", cfg.Timeout)
 	}
 }
+
+// OceanBase 租户格式账号（user@tenant#cluster）原样保留，不被 DSN 解析拆坏
+func TestMySQLDSNOceanBaseTenantUser(t *testing.T) {
+	args := ConnectArgs{
+		DbType:   "oceanbase",
+		Username: "root@sys#obcluster",
+		Password: "p@ss#word",
+		Host:     "127.0.0.1",
+		Port:     2881,
+		Database: "test",
+	}
+	dsn, err := mysqlDSN(args)
+	if err != nil {
+		t.Fatalf("mysqlDSN(oceanbase): %v", err)
+	}
+	cfg, err := mysql.ParseDSN(dsn)
+	if err != nil {
+		t.Fatalf("ParseDSN(%q): %v", dsn, err)
+	}
+	if cfg.User != args.Username || cfg.Passwd != args.Password || cfg.Addr != "127.0.0.1:2881" {
+		t.Errorf("unexpected oceanbase cfg: user=%q pass=%q addr=%q", cfg.User, cfg.Passwd, cfg.Addr)
+	}
+}
