@@ -99,6 +99,7 @@ const TEXT_ICONS: Record<string, { color: string; text: string }> = {
   opengauss: { color: DB_TYPE_COLORS.opengauss, text: 'OG' },
   doris: { color: DB_TYPE_COLORS.doris, text: 'DR' },
   starrocks: { color: DB_TYPE_COLORS.starrocks, text: 'SR' },
+  valkey: { color: DB_TYPE_COLORS.valkey, text: 'VK' },
 };
 
 function OfficialSvgIcon({

@@ -435,5 +435,6 @@ export const DB_VERSIONS: Partial<Record<DatabaseType, string[]>> = {
   doris: ['2.0', '2.1', '3.0'],
   starrocks: ['3.1', '3.2', '3.3'],
   redis: ['6.2', '7.0', '7.2', '7.4'],
+  valkey: ['7.2', '8.0', '8.1'],
   mongodb: ['5.0', '6.0', '7.0', '8.0'],
 };

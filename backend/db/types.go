@@ -18,9 +18,9 @@ func IsPostgresFamily(dbType string) bool {
 	return false
 }
 
-// IsRedisFamily 判定是否为 Redis 协议家族（Redis / 后续 Valkey 等）。
+// IsRedisFamily 判定是否为 Redis 协议家族（Redis / Valkey）。
 func IsRedisFamily(dbType string) bool {
-	return dbType == "redis"
+	return dbType == "redis" || dbType == "valkey"
 }
 
 // IsMongoDB 判定是否为 MongoDB 连接。
@@ -74,7 +74,7 @@ func DefaultPort(dbType string) int {
 		return 8123
 	case "tdengine":
 		return 6041
-	case "redis":
+	case "redis", "valkey":
 		return 6379
 	case "mongodb":
 		return 27017

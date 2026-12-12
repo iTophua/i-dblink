@@ -1107,18 +1107,25 @@ func (h *Handler) redisGetServerInfo(ctx context.Context, connectionID string) (
 	if err != nil {
 		return ServerInfoResponse{}, err
 	}
+	dbType, _ := h.mgr.GetDBType(connectionID)
+	if dbType == "" {
+		dbType = "redis"
+	}
 	raw, err := client.Info(ctx, "server", "clients").Result()
 	if err != nil {
 		return ServerInfoResponse{}, err
 	}
 	kv := parseRedisInfoMap(raw)
-	resp := ServerInfoResponse{
-		ServerType:   "redis",
-		Version:      kv["redis_version"],
-		CharacterSet: "UTF-8",
+	version := kv["redis_version"]
+	if dbType == "valkey" && kv["valkey_version"] != "" {
+		version = kv["valkey_version"]
+	} else if version == "" {
+		version = kv["valkey_version"]
 	}
-	if resp.Version == "" {
-		resp.Version = kv["valkey_version"]
+	resp := ServerInfoResponse{
+		ServerType:   dbType,
+		Version:      version,
+		CharacterSet: "UTF-8",
 	}
 	if up := kv["uptime_in_seconds"]; up != "" {
 		if sec, err := strconv.ParseInt(up, 10, 64); err == nil {

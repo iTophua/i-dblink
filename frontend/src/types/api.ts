@@ -18,7 +18,8 @@ export type DatabaseType =
   | 'oceanbase'
   | 'opengauss'
   | 'doris'
-  | 'starrocks';
+  | 'starrocks'
+  | 'valkey';
 
 export type ConnectionStatus = 'connected' | 'disconnected' | 'loading';
 

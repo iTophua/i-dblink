@@ -1,8 +1,8 @@
 import type { DatabaseType } from '../types/api';
 
-/** 是否为 Redis 协议家族 */
+/** 是否为 Redis 协议家族（Redis / Valkey） */
 export function isRedisType(dbType?: string | null): boolean {
-  return dbType === 'redis';
+  return dbType === 'redis' || dbType === 'valkey';
 }
 
 /** 是否为 MongoDB */
@@ -79,4 +79,5 @@ export const DB_DEFAULT_PORTS: Record<DatabaseType, number> = {
   opengauss: 5432,
   doris: 9030,
   starrocks: 9030,
+  valkey: 6379,
 };

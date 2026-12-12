@@ -1164,6 +1164,7 @@
     "dbDescDoris": "Open-source real-time analytical warehouse (MPP OLAP)",
     "dbDescStarRocks": "High-performance lakehouse analytics engine (MPP OLAP)",
     "dbDescRedis": "In-memory key-value data store",
+    "dbDescValkey": "Linux Foundation open-source key-value store (Redis compatible)",
     "dbDescMongoDB": "Document-oriented NoSQL database",
     "dbDescTiDB": "Distributed NewSQL database (MySQL protocol)",
     "dbDescCockroachDB": "Cloud-native distributed SQL database (PG protocol)",

@@ -48,4 +48,7 @@ func TestSQLFamilyAndHelpers(t *testing.T) {
 	if DefaultPort("starrocks") != 9030 || SupportsTx("starrocks") {
 		t.Errorf("starrocks port/tx mismatch: port=%d tx=%v", DefaultPort("starrocks"), SupportsTx("starrocks"))
 	}
+	if !IsRedisFamily("valkey") || !IsNoSQL("valkey") || DefaultPort("valkey") != 6379 || SupportsTx("valkey") {
+		t.Errorf("valkey family/port/tx mismatch")
+	}
 }

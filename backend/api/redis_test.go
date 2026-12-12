@@ -93,6 +93,7 @@ func TestRealRedisEndToEnd(t *testing.T) {
 		t.Skip("set IDBLINK_SMOKE_REDIS=1 with a running Redis container")
 	}
 
+	dbType := envOrDefault("IDBLINK_REDIS_TYPE", "redis")
 	host := envOrDefault("IDBLINK_REDIS_HOST", "127.0.0.1")
 	port, _ := strconv.Atoi(envOrDefault("IDBLINK_REDIS_PORT", "16379"))
 	pass := os.Getenv("IDBLINK_REDIS_PASS")
@@ -101,13 +102,13 @@ func TestRealRedisEndToEnd(t *testing.T) {
 	mux := http.NewServeMux()
 	RegisterRoutes(mux, mgr)
 
-	connID := "redis-real-test"
+	connID := dbType + "-real-test"
 	defer func() { _ = mgr.Disconnect(connID) }()
 
 	// 1. Connect
 	rec := postJSON(t, mux, "/connect", models.ConnectRequest{
 		ConnectionID: connID,
-		DbType:       "redis",
+		DbType:       dbType,
 		Host:         host,
 		Port:         port,
 		Password:     pass,

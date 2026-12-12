@@ -84,6 +84,7 @@ const DB_TYPE_OPTIONS = [
   { value: 'sqlite', label: 'SQLite', descKey: 'common.dbDescSQLite' },
   { value: 'mariadb', label: 'MariaDB', descKey: 'common.dbDescMariaDB' },
   { value: 'redis', label: 'Redis', descKey: 'common.dbDescRedis' },
+  { value: 'valkey', label: 'Valkey', descKey: 'common.dbDescValkey' },
   { value: 'mongodb', label: 'MongoDB', descKey: 'common.dbDescMongoDB' },
   { value: 'tidb', label: 'TiDB', descKey: 'common.dbDescTiDB' },
   { value: 'cockroachdb', label: 'CockroachDB', descKey: 'common.dbDescCockroachDB' },
@@ -108,7 +109,7 @@ const DB_CATEGORIES = [
   },
   {
     nameKey: 'common.dbCategoryNoSQL',
-    dbs: ['redis', 'mongodb'],
+    dbs: ['redis', 'valkey', 'mongodb'],
   },
   {
     nameKey: 'common.dbCategoryDistributed',
