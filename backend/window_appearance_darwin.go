@@ -45,7 +45,9 @@ static void setWindowAppearance(const char* mode) {
     NSString *m = [NSString stringWithUTF8String:mode];
     NSAppearance *appearance = nil;
     if ([m isEqualToString:@"dark"]) {
-        appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+        if (@available(macOS 10.14, *)) {
+            appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+        }
     } else if ([m isEqualToString:@"light"]) {
         appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
     }
@@ -59,10 +61,12 @@ static void setWindowAppearance(const char* mode) {
 }
 
 // systemPrefersDark 系统当前是否为深色外观：AppleInterfaceStyle 为 Dark 即是，浅色时没有这个键。
-// 只看系统设置，和本应用有没有用 setWindowAppearance 覆盖过外观无关
-static BOOL systemPrefersDark(void) {
+// 只看系统设置，和本应用有没有用 setWindowAppearance 覆盖过外观无关。
+// 返回 int 而非 ObjC BOOL：darwin/arm64 下 BOOL 是 _Bool，darwin/amd64 下是 signed char，
+// 统一返回 int 避免 universal 构建在 amd64 上报 C.BOOL 不能转 bool。
+static int systemPrefersDark(void) {
     NSString *style = [[NSUserDefaults standardUserDefaults] stringForKey:@"AppleInterfaceStyle"];
-    return style != nil && [style isEqualToString:@"Dark"];
+    return (style != nil && [style isEqualToString:@"Dark"]) ? 1 : 0;
 }
 */
 import "C"
@@ -87,7 +91,7 @@ func SetWindowAppearance(mode string) {
 // SystemPrefersDark 系统当前是否为深色外观（仅 darwin 能查到，其他平台恒为 false）。
 // 启动早期解析「跟随系统」的主题要用：那时前端还没起来，也没有现成的 effectiveAppearance 可读
 func SystemPrefersDark() bool {
-	return bool(C.systemPrefersDark())
+	return C.systemPrefersDark() != 0
 }
 
 // setDockBadgeDarwin 设置/清除 dock 角标（运行中查询数；空串清除）。
