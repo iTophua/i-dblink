@@ -5,13 +5,13 @@
 <h1 align="center">iDBLink</h1>
 
 <p align="center">
-  现代、轻量的跨平台桌面数据库客户端，支持 12 种数据库，内置 AI 助手与原生 MCP Server
+  现代、轻量的跨平台桌面数据库客户端，支持 25 种关系型与 NoSQL 数据库，内置 AI 助手与原生 MCP Server
 </p>
 
 <p align="center">
   <a href="https://github.com/iTophua/i-dblink/releases"><img src="https://img.shields.io/github/v/release/iTophua/i-dblink?include_prereleases&style=flat-square" alt="Release" /></a>
   <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-555?style=flat-square" alt="Platform" />
-  <img src="https://img.shields.io/badge/MCP-35%20Tools-6366F1?style=flat-square" alt="MCP Ready" />
+  <img src="https://img.shields.io/badge/MCP-43%20Tools-6366F1?style=flat-square" alt="MCP Ready" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="MIT License" /></a>
 </p>
 
@@ -30,14 +30,16 @@
 
 **iDBLink** 是一款基于 Wails（Go + 系统原生 WebView）与 React 构建的轻量桌面数据库管理工具，无 Electron 内存开销。它将多数据库管理、SQL 工作台、高性能数据浏览、ER 图与结构/数据对比、内置 AI 助手以及开箱即用的 MCP Server 整合进同一款应用中。
 
-## 支持的数据库
+## 支持的数据库（25 种）
 
 | 分类 | 数据库 |
 |------|--------|
 | **常用开源** | MySQL · PostgreSQL · SQLite · MariaDB |
+| **NoSQL 数据库** | Redis · Valkey · MongoDB · Elasticsearch（兼容 OpenSearch）· InfluxDB v2 |
+| **分布式与云原生** | TiDB · CockroachDB · OceanBase |
+| **分析与时序** | ClickHouse（兼容 AIoTHouse）· TDengine · Apache Doris · StarRocks · Amazon Redshift |
 | **商业数据库** | SQL Server · Oracle |
-| **国产数据库** | 达梦（DM）· 人大金仓（KingbaseES）· 瀚高（HighGo）· VastBase |
-| **分析与时序** | ClickHouse · TDengine |
+| **国产数据库** | 达梦（DM）· 人大金仓（KingbaseES）· 瀚高（HighGo）· VastBase · openGauss · GaussDB |
 
 ## 核心功能
 
@@ -45,6 +47,12 @@
 - **离线 SQL 编辑器**：多标签页、语法高亮、智能补全、SQL 格式化、多语句按方言切分、方言检测与转换。
 - **灵活的查询与事务**：支持参数化查询、多结果集切换、执行计划（`EXPLAIN`）、会话级手动事务管理、查询结果弹出独立窗口，以及 SQL 片段与执行历史。
 - **高性能数据网格**：流畅浏览大数据量，支持单元格/选区原地编辑、明确区分 `NULL` 与空串，右键菜单一键复制为 `INSERT` / `UPDATE` / `DELETE`。
+
+### 原生 NoSQL 工作台
+- **Redis / Valkey**：按逻辑库隔离的独立连接池、按 `:` 分层命名空间树与平铺视图、游标 `SCAN` 与类型过滤、String / Hash / List / Set / ZSet / Stream 实时浏览与细粒度编辑、TTL 管理与内置 CLI 控制台。
+- **MongoDB**：支持直连及 `mongodb+srv://` URI、库/集合浏览、无损 Extended JSON 文档卡片与表格双视图、Filter / Sort / 聚合管道、索引查看及支持 `mongosh` 与原生 JSON 命令的控制台。
+- **Elasticsearch**：索引健康度/文档数/体积浏览、Query DSL 文档检索与增删改、嵌套 Mapping 扁平化解析、Kibana 风格 REST 控制台（支持 Basic Auth 与 ApiKey）。
+- **InfluxDB v2**：Token 鉴权与 Org 自动探测、Bucket / Measurement 浏览、Flux 查询表格与 CSV 双视图、Line Protocol 时序写入。
 
 ### 内置 AI 助手与多主题外观
 - **多模型接入**：预置 DeepSeek、通义千问、智谱 GLM、Kimi、OpenAI，并支持任意 OpenAI 兼容接口（含本地模型）。
@@ -94,7 +102,7 @@ iDBLink 内置标准 **Model Context Protocol（MCP）Server**，无需部署额
 - **开箱即用**：支持通过连接名或主机片段直接定位目标库；应用升级替换后，后台 MCP 进程会自动重启以加载新版本。
 
 <details>
-<summary>查看内置的 35 个 MCP 工具</summary>
+<summary>查看内置的 43 个 MCP 工具</summary>
 
 | 类别 | 工具 |
 |------|------|
@@ -102,6 +110,7 @@ iDBLink 内置标准 **Model Context Protocol（MCP）Server**，无需部署额
 | **元数据探索** | `list_databases` · `list_schemas` · `list_tables` · `describe_table` · `get_table_info` · `get_table_ddl` · `get_database_ddl` · `search_columns` |
 | **数据库对象** | `list_views` · `list_procedures` · `get_procedure_body` · `list_functions` · `get_function_body` · `list_triggers` · `list_sequences` |
 | **查询与执行** | `execute_query`（只读）· `explain_query` · `execute_update` · `execute_ddl` · `execute_procedure` · `execute_script` |
+| **NoSQL 工具** | `redis_read`（只读）· `redis_execute` · `mongodb_find`（只读）· `mongodb_execute` · `es_search`（只读）· `es_request` · `influx_query`（只读）· `influx_write` |
 | **事务控制** | `begin_transaction` · `commit_transaction` · `rollback_transaction` · `get_transaction_status` |
 | **运维与权限** | `list_processes` · `kill_process` · `list_users` · `list_privileges` · `get_server_info` |
 
