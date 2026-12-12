@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -103,6 +105,19 @@ func TestSelectReleaseAsset(t *testing.T) {
 	if winAsset == nil || winAsset.Name != "iDBLink-amd64-installer.exe" {
 		t.Fatalf("windows asset = %+v, want iDBLink-amd64-installer.exe", winAsset)
 	}
+
+	// Apple Silicon 专属包：darwin/arm64 优先 .zip，darwin/amd64 不得误匹配 arm64 包
+	armOnly := []GitHubReleaseAsset{
+		{Name: "iDBLink-macos-arm64.dmg", Size: 14_000_000, BrowserDownloadURL: "https://github.com/a/iDBLink-macos-arm64.dmg"},
+		{Name: "iDBLink-macos-arm64.zip", Size: 19_000_000, BrowserDownloadURL: "https://github.com/a/iDBLink-macos-arm64.zip"},
+		{Name: "checksums.txt", Size: 300, BrowserDownloadURL: "https://github.com/a/checksums.txt"},
+	}
+	if armAsset, _ := selectReleaseAsset(armOnly, "darwin", "arm64"); armAsset == nil || armAsset.Name != "iDBLink-macos-arm64.zip" {
+		t.Fatalf("darwin/arm64 asset = %+v, want iDBLink-macos-arm64.zip", armAsset)
+	}
+	if intelAsset, _ := selectReleaseAsset(armOnly, "darwin", "amd64"); intelAsset != nil {
+		t.Fatalf("darwin/amd64 should not match arm64-only asset, got %+v", intelAsset)
+	}
 }
 
 func TestParseChecksumFile(t *testing.T) {
@@ -127,24 +142,32 @@ func TestParseChecksumFile(t *testing.T) {
 func withUpdateTestHooks(t *testing.T, srv *httptest.Server) {
 	t.Helper()
 	prevBase := updateAPIBase
+	prevWebBase := updateWebBase
 	prevRepo := updateRepo
 	prevLoop := allowLoopbackUpdate
 	prevClient := updateHTTPClient
+	prevRetries := updateRetryDelays
+	prevProxyReader := updateReadSystemProxy
 	prevEmit := updateEmitEvent
 	prevVer := AppVersion
 	prevGOOS := updateCurrentGOOS
 	prevGOARCH := updateCurrentGOARCH
 
 	updateAPIBase = srv.URL
+	updateWebBase = ""
 	updateRepo = "iTophua/i-dblink"
 	allowLoopbackUpdate = true
 	updateHTTPClient = srv.Client()
+	updateRetryDelays = []time.Duration{0, 0}
 
 	t.Cleanup(func() {
 		updateAPIBase = prevBase
+		updateWebBase = prevWebBase
 		updateRepo = prevRepo
 		allowLoopbackUpdate = prevLoop
 		updateHTTPClient = prevClient
+		updateRetryDelays = prevRetries
+		updateReadSystemProxy = prevProxyReader
 		updateEmitEvent = prevEmit
 		AppVersion = prevVer
 		updateCurrentGOOS = prevGOOS
@@ -608,5 +631,244 @@ func TestGetReleaseHistory_FilterDraftETagAnd404(t *testing.T) {
 	}
 	if empty == nil || len(empty) != 0 {
 		t.Fatalf("expected non-nil empty slice on 404, got %#v", empty)
+	}
+}
+
+func TestParseScutilProxyOutput(t *testing.T) {
+	sample := `<dictionary> {
+  ExceptionsList : <array> {
+    0 : *.local
+    1 : 169.254/16
+    2 : 127.0.0.1
+    3 : localhost
+  }
+  HTTPEnable : 1
+  HTTPPort : 7890
+  HTTPProxy : 127.0.0.1
+  HTTPSEnable : 1
+  HTTPSPort : 7891
+  HTTPSProxy : 127.0.0.1
+  SOCKSEnable : 1
+  SOCKSPort : 7892
+  SOCKSProxy : ::1
+}`
+	cfg := parseScutilProxyOutput(sample)
+
+	httpsTarget, _ := url.Parse("https://api.github.com/repos/iTophua/i-dblink/releases/latest")
+	if got := cfg.proxyURLFor(httpsTarget); got == nil || got.String() != "http://127.0.0.1:7891" {
+		t.Fatalf("https proxy = %v, want http://127.0.0.1:7891", got)
+	}
+
+	httpTarget, _ := url.Parse("http://example.com/")
+	if got := cfg.proxyURLFor(httpTarget); got == nil || got.String() != "http://127.0.0.1:7890" {
+		t.Fatalf("http proxy = %v, want http://127.0.0.1:7890", got)
+	}
+
+	// ExceptionsList 命中时必须直连
+	for _, bypassURL := range []string{
+		"https://localhost/api",
+		"https://127.0.0.1/api",
+		"https://printer.local/api",
+		"https://169.254.10.20/api",
+	} {
+		u, _ := url.Parse(bypassURL)
+		if got := cfg.proxyURLFor(u); got != nil {
+			t.Errorf("expected bypass for %s, got proxy %v", bypassURL, got)
+		}
+	}
+
+	// 仅开启 SOCKS 时回退到 socks5（支持 IPv6 地址）
+	cfg.HTTPSEnabled = false
+	cfg.HTTPEnabled = false
+	if got := cfg.proxyURLFor(httpsTarget); got == nil || got.String() != "socks5://[::1]:7892" {
+		t.Fatalf("socks fallback proxy = %v, want socks5://[::1]:7892", got)
+	}
+}
+
+func TestParseWindowsProxyConfig(t *testing.T) {
+	// 统一代理地址 + ProxyOverride
+	cfg := parseWindowsProxyConfig(true, "127.0.0.1:7890", "localhost;127.*;*.internal;<local>")
+	gh, _ := url.Parse("https://api.github.com/")
+	if got := cfg.proxyURLFor(gh); got == nil || got.String() != "http://127.0.0.1:7890" {
+		t.Fatalf("windows unified proxy = %v, want http://127.0.0.1:7890", got)
+	}
+	for _, bypassURL := range []string{
+		"https://localhost/",
+		"https://127.0.0.5/",
+		"https://git.internal/",
+		"https://intranet/",
+	} {
+		u, _ := url.Parse(bypassURL)
+		if got := cfg.proxyURLFor(u); got != nil {
+			t.Errorf("expected windows bypass for %s, got %v", bypassURL, got)
+		}
+	}
+
+	// 分协议格式 + socks 回退
+	perScheme := parseWindowsProxyConfig(true, "http=127.0.0.1:8080;socks=127.0.0.1:1080", "")
+	if got := perScheme.proxyURLFor(gh); got == nil || got.String() != "socks5://127.0.0.1:1080" {
+		t.Fatalf("windows socks proxy = %v, want socks5://127.0.0.1:1080", got)
+	}
+
+	// 未启用时返回空
+	disabled := parseWindowsProxyConfig(false, "127.0.0.1:7890", "")
+	if got := disabled.proxyURLFor(gh); got != nil {
+		t.Fatalf("disabled proxy should return nil, got %v", got)
+	}
+}
+
+func TestUpdateProxyFunc_EnvOverridesSystem(t *testing.T) {
+	prevReader := updateReadSystemProxy
+	updateReadSystemProxy = func() systemProxyConfig {
+		return systemProxyConfig{HTTPSEnabled: true, HTTPSAddr: "127.0.0.1:7890"}
+	}
+	t.Cleanup(func() { updateReadSystemProxy = prevReader })
+
+	req, _ := http.NewRequest(http.MethodGet, "https://api.github.com/repos/iTophua/i-dblink/releases/latest", nil)
+
+	// 无环境变量时回退到系统代理
+	t.Setenv("HTTPS_PROXY", "")
+	t.Setenv("https_proxy", "")
+	t.Setenv("ALL_PROXY", "")
+	t.Setenv("all_proxy", "")
+	t.Setenv("NO_PROXY", "")
+	t.Setenv("no_proxy", "")
+	if got, err := updateProxyFunc(req); err != nil || got == nil || got.String() != "http://127.0.0.1:7890" {
+		t.Fatalf("system proxy fallback = (%v, %v), want http://127.0.0.1:7890", got, err)
+	}
+
+	// 环境变量优先覆盖系统代理
+	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:9999")
+	if got, err := updateProxyFunc(req); err != nil || got == nil || got.String() != "http://127.0.0.1:9999" {
+		t.Fatalf("env proxy override = (%v, %v), want http://127.0.0.1:9999", got, err)
+	}
+
+	// 支持 ALL_PROXY=socks5://
+	t.Setenv("HTTPS_PROXY", "")
+	t.Setenv("ALL_PROXY", "socks5://127.0.0.1:1080")
+	if got, err := updateProxyFunc(req); err != nil || got == nil || got.String() != "socks5://127.0.0.1:1080" {
+		t.Fatalf("ALL_PROXY override = (%v, %v), want socks5://127.0.0.1:1080", got, err)
+	}
+
+	// NO_PROXY 命中时必须直连，不得回退到系统代理
+	t.Setenv("NO_PROXY", "github.com")
+	if got, err := updateProxyFunc(req); err != nil || got != nil {
+		t.Fatalf("NO_PROXY bypass = (%v, %v), want (nil, nil)", got, err)
+	}
+}
+
+func TestCheckForUpdate_RetryOnTransientEOF(t *testing.T) {
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := attempts.Add(1)
+		if n <= 2 {
+			// 劫持底层 TCP 连接直接关闭，复现真实 EOF
+			if hj, ok := w.(http.Hijacker); ok {
+				if conn, _, err := hj.Hijack(); err == nil {
+					_ = conn.Close()
+					return
+				}
+			}
+		}
+		_ = json.NewEncoder(w).Encode(GitHubRelease{
+			TagName: "v0.2.0",
+			HTMLURL: "https://github.com/iTophua/i-dblink/releases/tag/v0.2.0",
+		})
+	}))
+	defer srv.Close()
+
+	withUpdateTestHooks(t, srv)
+	AppVersion = "0.1.0"
+
+	app := NewApp()
+	info, err := app.CheckForUpdate()
+	if err != nil {
+		t.Fatalf("CheckForUpdate should recover after transient EOF, got err: %v", err)
+	}
+	if attempts.Load() != 3 {
+		t.Fatalf("expected 3 attempts, got %d", attempts.Load())
+	}
+	if !info.HasUpdate || info.LatestVersion != "v0.2.0" {
+		t.Fatalf("unexpected UpdateInfo after retry: %+v", info)
+	}
+}
+
+func TestCheckForUpdate_FallbackToWebRedirectOnAPIError(t *testing.T) {
+	// API 服务始终断连返回 EOF
+	apiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hj, ok := w.(http.Hijacker); ok {
+			if conn, _, err := hj.Hijack(); err == nil {
+				_ = conn.Close()
+				return
+			}
+		}
+	}))
+	defer apiSrv.Close()
+
+	// Web Releases 页面通过 302 Location 指向最新 tag
+	redirectLocation := "/iTophua/i-dblink/releases/tag/v0.2.0"
+	webSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/iTophua/i-dblink/releases/latest" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Location", redirectLocation)
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer webSrv.Close()
+
+	withUpdateTestHooks(t, apiSrv)
+	updateWebBase = webSrv.URL
+	AppVersion = "0.1.0"
+
+	app := NewApp()
+	info, err := app.CheckForUpdate()
+	if err != nil {
+		t.Fatalf("expected web redirect fallback to succeed, got err: %v", err)
+	}
+	if !info.HasUpdate || info.LatestVersion != "v0.2.0" || info.InstallMode != installModeManual {
+		t.Fatalf("unexpected fallback UpdateInfo: %+v", info)
+	}
+	if !strings.HasSuffix(info.DownloadURL, "/iTophua/i-dblink/releases/tag/v0.2.0") {
+		t.Fatalf("unexpected fallback DownloadURL: %q", info.DownloadURL)
+	}
+
+	// 仓库尚无 Release 时 302 指向 /releases，按「已是最新」处理
+	redirectLocation = "/iTophua/i-dblink/releases"
+	infoNoRel, err := app.CheckForUpdate()
+	if err != nil {
+		t.Fatalf("expected no-release redirect to succeed, got err: %v", err)
+	}
+	if infoNoRel.HasUpdate || infoNoRel.LatestVersion != "0.1.0" {
+		t.Fatalf("unexpected no-release UpdateInfo: %+v", infoNoRel)
+	}
+}
+
+func TestGetReleaseHistory_RetryOnTransientEOF(t *testing.T) {
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if attempts.Add(1) == 1 {
+			if hj, ok := w.(http.Hijacker); ok {
+				if conn, _, err := hj.Hijack(); err == nil {
+					_ = conn.Close()
+					return
+				}
+			}
+		}
+		_ = json.NewEncoder(w).Encode([]GitHubRelease{
+			{TagName: "v0.1.0", Name: "v0.1.0", Body: "initial"},
+		})
+	}))
+	defer srv.Close()
+
+	withUpdateTestHooks(t, srv)
+
+	app := NewApp()
+	items, err := app.GetReleaseHistory(5)
+	if err != nil {
+		t.Fatalf("GetReleaseHistory should recover after transient EOF, got err: %v", err)
+	}
+	if attempts.Load() != 2 || len(items) != 1 || items[0].TagName != "v0.1.0" {
+		t.Fatalf("unexpected history retry result: attempts=%d items=%+v", attempts.Load(), items)
 	}
 }

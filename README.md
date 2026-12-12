@@ -111,9 +111,9 @@ iDBLink 内置标准 **Model Context Protocol（MCP）Server**，无需部署额
 
 前往 [GitHub Releases](https://github.com/iTophua/i-dblink/releases) 下载对应平台的安装包：
 
-- **macOS（Universal，Apple Silicon + Intel）**：下载 `iDBLink-macos.dmg` 手动安装（`iDBLink-macos.zip` 供应用内自动更新）。
+- **macOS（Apple Silicon / M 系列芯片）**：下载 `iDBLink-macos-arm64.dmg` 手动安装（`iDBLink-macos-arm64.zip` 供应用内自动更新）。
 - **Windows（amd64）**：下载 `iDBLink-amd64-installer.exe` 安装包，或直接运行 `iDBLink.exe`。
-- **Linux（amd64）**：提供 `iDBLink-x86_64.AppImage`、`iDBLink-linux-amd64.deb`（Ubuntu 24.04+ / Debian 13+）、`iDBLink-linux-amd64.rpm`（Fedora 40+）与 `iDBLink-linux-amd64.tar.gz`；`.deb`/`.rpm`/`.tar.gz` 需系统具备 **GTK4 + WebKitGTK 6.0** 运行库。
+- **Linux（amd64）**：提供 `idblink-x86_64.AppImage`、`iDBLink-linux-amd64.deb`（Ubuntu 24.04+ / Debian 13+）、`iDBLink-linux-amd64.rpm`（Fedora 40+）与 `iDBLink-linux-amd64.tar.gz`；`.deb`/`.rpm`/`.tar.gz` 需系统具备 **GTK4 + WebKitGTK 6.0** 运行库。
 - **平台说明**：当前主要在 **macOS** 上持续开发与实机验证，Windows 与 Linux 包由 GitHub Actions 自动构建发布。
 - **macOS 首次打开提示**：由于预构建包暂未进行 Apple 签名公证，若系统提示「已损坏」或「无法验证开发者」，执行以下命令后再打开即可：
 

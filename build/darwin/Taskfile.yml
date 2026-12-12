@@ -122,6 +122,7 @@ tasks:
     deps:
       - task: build
         vars:
+          ARCH: "{{.ARCH}}"
           APP_VERSION: "{{.APP_VERSION}}"
     cmds:
       - task: create:app:bundle

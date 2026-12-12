@@ -37,11 +37,14 @@ rm -f "${BUILD_DIR}"/rw.*."${DMG_NAME}"
 echo "==> Creating DMG installer..."
 create-dmg \
   --volname "${VOLNAME}" \
+  --volicon "build/darwin/icons.icns" \
   --window-pos 200 120 \
   --window-size 600 400 \
   --icon-size 100 \
   --icon "${APP_NAME}.app" 175 120 \
+  --hide-extension "${APP_NAME}.app" \
   --app-drop-link 425 120 \
+  --format ULMO \
   "${BUILD_DIR}/${DMG_NAME}" \
   "${APP_PATH}" \
   || { echo "Error: create-dmg failed"; exit 1; }

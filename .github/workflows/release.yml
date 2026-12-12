@@ -51,23 +51,26 @@ jobs:
       - name: Install create-dmg
         run: brew install create-dmg
 
-      - name: Build (darwin/universal)
-        run: wails3 task darwin:package:universal APP_VERSION="${APP_VERSION}"
+      - name: Build (darwin/arm64 — Apple Silicon)
+        run: wails3 task darwin:package ARCH=arm64 APP_VERSION="${APP_VERSION}"
 
       - name: Create ZIP (for in-app auto update) & DMG (for manual install)
         run: |
           # ZIP 始终生成：供应用内自动更新解压替换 .app 使用
-          ditto -c -k --keepParent "build/bin/iDBLink.app" "build/bin/iDBLink-macos.zip"
+          ditto -c -k --keepParent "build/bin/iDBLink.app" "build/bin/iDBLink-macos-arm64.zip"
 
           # DMG 供首次手动安装；若 create-dmg 因环境原因失败，不阻塞 ZIP 发布
           if create-dmg \
               --volname "iDBLink" \
+              --volicon "build/darwin/icons.icns" \
               --window-pos 200 120 \
               --window-size 600 400 \
               --icon-size 100 \
               --icon "iDBLink.app" 175 120 \
+              --hide-extension "iDBLink.app" \
               --app-drop-link 425 120 \
-              "build/bin/iDBLink-macos.dmg" \
+              --format ULMO \
+              "build/bin/iDBLink-macos-arm64.dmg" \
               "build/bin/iDBLink.app"; then
             echo "DMG created successfully"
           else
@@ -77,10 +80,10 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: iDBLink-macos
+          name: iDBLink-macos-arm64
           path: |
-            build/bin/iDBLink-macos.dmg
-            build/bin/iDBLink-macos.zip
+            build/bin/iDBLink-macos-arm64.dmg
+            build/bin/iDBLink-macos-arm64.zip
           if-no-files-found: error
           retention-days: 1
 

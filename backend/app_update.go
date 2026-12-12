@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -41,9 +42,11 @@ const (
 // 测试可覆盖钩子：默认指向 GitHub 官方 API 与域名白名单。
 var (
 	updateAPIBase         = "https://api.github.com"
+	updateWebBase         = "https://github.com"
 	updateRepo            = defaultUpdateRepo
 	allowLoopbackUpdate   = false
 	updateHTTPClient      *http.Client
+	updateRetryDelays     = []time.Duration{300 * time.Millisecond, 800 * time.Millisecond}
 	updateEmitEvent       = emitUpdateEvent
 	updateCurrentGOOS     = func() string { return runtime.GOOS }
 	updateCurrentGOARCH   = func() string { return runtime.GOARCH }
@@ -154,19 +157,214 @@ type GitHubRelease struct {
 	Assets      []GitHubReleaseAsset `json:"assets"`
 }
 
-func getUpdateHTTPClient(timeout time.Duration) *http.Client {
-	if updateHTTPClient != nil {
-		return updateHTTPClient
+func newUpdateTransport(disableKeepAlives bool, forceHTTP1 bool, headerTimeout time.Duration) *http.Transport {
+	if headerTimeout <= 0 {
+		headerTimeout = 15 * time.Second
 	}
-	return &http.Client{
-		Timeout: timeout,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	tr := &http.Transport{
+		Proxy: updateProxyFunc,
+		DialContext: (&net.Dialer{
+			Timeout:   10 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     !forceHTTP1,
+		MaxIdleConns:          4,
+		IdleConnTimeout:       30 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: headerTimeout,
+		ExpectContinueTimeout: 1 * time.Second,
+		DisableKeepAlives:     disableKeepAlives,
+	}
+	if forceHTTP1 {
+		tr.TLSNextProto = make(map[string]func(authority string, c *tls.Conn) http.RoundTripper)
+	}
+	return tr
+}
+
+func newUpdateHTTPClient(timeout time.Duration, disableKeepAlives bool, forceHTTP1 bool, allowRedirect bool) (*http.Client, func()) {
+	if updateHTTPClient != nil {
+		if allowRedirect {
+			return updateHTTPClient, func() {}
+		}
+		cp := *updateHTTPClient
+		cp.CheckRedirect = func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}
+		return &cp, func() {}
+	}
+
+	headerTimeout := 15 * time.Second
+	if timeout == 0 {
+		headerTimeout = 30 * time.Second
+	}
+	tr := newUpdateTransport(disableKeepAlives, forceHTTP1, headerTimeout)
+
+	var checkRedirect func(*http.Request, []*http.Request) error
+	if !allowRedirect {
+		checkRedirect = func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}
+	} else {
+		checkRedirect = func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
 				return errors.New("重定向次数过多")
 			}
 			return validateUpdateURL(req.URL.String())
-		},
+		}
 	}
+
+	return &http.Client{
+		Timeout:       timeout,
+		Transport:     tr,
+		CheckRedirect: checkRedirect,
+	}, tr.CloseIdleConnections
+}
+
+// isRetryableUpdateNetErr 判断更新请求错误是否为可重试的瞬时网络/TLS 断连错误。
+func isRetryableUpdateNetErr(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return true
+	}
+	lower := strings.ToLower(err.Error())
+	for _, kw := range []string{
+		"eof",
+		"connection reset",
+		"broken pipe",
+		"tls",
+		"handshake",
+		"http2",
+		"stream error",
+		"timeout",
+		"closed by remote",
+	} {
+		if strings.Contains(lower, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+// doUpdateGET 执行带瞬时网络重试与 HTTP/1.1 回退的 GET 请求，避免直连 GitHub 或代理环境下的偶发 TLS EOF。
+func doUpdateGET(ctx context.Context, targetURL string, headers map[string]string, timeout time.Duration, allowRedirect bool) (*http.Response, error) {
+	maxAttempts := 1 + len(updateRetryDelays)
+	var lastErr error
+
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		forceHTTP1 := attempt > 0 && attempt == maxAttempts-1
+		client, closeIdle := newUpdateHTTPClient(timeout, true, forceHTTP1, allowRedirect)
+
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
+		if err != nil {
+			closeIdle()
+			return nil, err
+		}
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+
+		resp, err := client.Do(req)
+		if err == nil {
+			if attempt < maxAttempts-1 && resp.StatusCode >= http.StatusBadGateway && resp.StatusCode <= http.StatusGatewayTimeout {
+				_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10))
+				_ = resp.Body.Close()
+				closeIdle()
+				lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
+			} else {
+				return resp, nil
+			}
+		} else {
+			closeIdle()
+			lastErr = err
+			if !isRetryableUpdateNetErr(err) || attempt == maxAttempts-1 {
+				return nil, lastErr
+			}
+		}
+
+		delay := updateRetryDelays[attempt]
+		if delay > 0 {
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return nil, ctx.Err()
+			case <-timer.C:
+			}
+		}
+	}
+	return nil, lastErr
+}
+
+func extractReleaseTagFromLocation(location string) (string, bool) {
+	parsed, err := url.Parse(strings.TrimSpace(location))
+	if err != nil {
+		return "", false
+	}
+	p := strings.TrimRight(parsed.Path, "/")
+	const marker = "/releases/tag/"
+	if idx := strings.Index(p, marker); idx >= 0 {
+		rawTag := p[idx+len(marker):]
+		if slash := strings.IndexByte(rawTag, '/'); slash >= 0 {
+			rawTag = rawTag[:slash]
+		}
+		if decoded, err := url.PathUnescape(rawTag); err == nil {
+			rawTag = decoded
+		}
+		rawTag = strings.TrimSpace(rawTag)
+		if rawTag != "" {
+			return rawTag, false
+		}
+	}
+	if strings.HasSuffix(p, "/releases") {
+		return "", true
+	}
+	return "", false
+}
+
+// checkLatestViaWebRedirect 在 api.github.com 不可达时，通过 github.com/<repo>/releases/latest 的 302 跳转解析最新版本号。
+func checkLatestViaWebRedirect(ctx context.Context) (UpdateInfo, error) {
+	result := UpdateInfo{
+		CurrentVersion: AppVersion,
+		InstallMode:    installModeManual,
+	}
+	webURL := strings.TrimRight(updateWebBase, "/") + "/" + updateRepo + "/releases/latest"
+	resp, err := doUpdateGET(ctx, webURL, map[string]string{
+		"User-Agent": "iDBLink/" + AppVersion,
+	}, 12*time.Second, false)
+	if err != nil {
+		return result, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotFound {
+		result.LatestVersion = AppVersion
+		result.HasUpdate = false
+		return result, nil
+	}
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		tag, noRelease := extractReleaseTagFromLocation(resp.Header.Get("Location"))
+		if noRelease {
+			result.LatestVersion = AppVersion
+			result.HasUpdate = false
+			return result, nil
+		}
+		if tag != "" {
+			result.LatestVersion = tag
+			result.DownloadURL = strings.TrimRight(updateWebBase, "/") + "/" + updateRepo + "/releases/tag/" + url.PathEscape(tag)
+			result.HasUpdate = compareVersions(normalizeVersion(tag), normalizeVersion(AppVersion)) > 0
+			return result, nil
+		}
+	}
+	return result, fmt.Errorf("无法从 Releases 页面解析最新版本（HTTP %d）", resp.StatusCode)
 }
 
 // validateUpdateURL 仅放行 GitHub 官方 HTTPS 域名，阻止任意外链下载或协议降级。
@@ -203,25 +401,27 @@ func (a *App) CheckForUpdate() (UpdateInfo, error) {
 	}
 
 	endpoint := strings.TrimRight(updateAPIBase, "/") + "/repos/" + updateRepo + "/releases/latest"
-	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
-	if err != nil {
-		return result, fmt.Errorf("构建更新请求失败: %w", err)
+	headers := map[string]string{
+		"Accept":     "application/vnd.github+json",
+		"User-Agent": "iDBLink/" + AppVersion,
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "iDBLink/"+AppVersion)
 
 	a.updater.mu.Lock()
 	etag := a.updater.cachedETag
 	cached := a.updater.cachedInfo
 	a.updater.mu.Unlock()
 	if etag != "" && cached != nil {
-		req.Header.Set("If-None-Match", etag)
+		headers["If-None-Match"] = etag
 	}
 
-	client := getUpdateHTTPClient(15 * time.Second)
-	resp, err := client.Do(req)
+	resp, err := doUpdateGET(context.Background(), endpoint, headers, 15*time.Second, true)
 	if err != nil {
-		return result, fmt.Errorf("检查更新失败: %w", err)
+		if updateWebBase != "" && isRetryableUpdateNetErr(err) {
+			if fallbackInfo, fbErr := checkLatestViaWebRedirect(context.Background()); fbErr == nil {
+				return fallbackInfo, nil
+			}
+		}
+		return result, fmt.Errorf("检查更新失败（无法连接 GitHub，请检查网络或代理设置）: %w", err)
 	}
 	defer resp.Body.Close()
 
@@ -354,7 +554,8 @@ func (a *App) DownloadUpdate(assetURL string, assetName string, checksumURL stri
 	req.Header.Set("User-Agent", "iDBLink/"+AppVersion)
 
 	// 大文件下载不设固定短超时，由 ctx 取消控制
-	client := getUpdateHTTPClient(0)
+	client, closeIdle := newUpdateHTTPClient(0, false, false, true)
+	defer closeIdle()
 	resp, err := client.Do(req)
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
@@ -565,12 +766,10 @@ func (a *App) GetReleaseHistory(limit int) ([]ReleaseNoteItem, error) {
 
 	endpoint := fmt.Sprintf("%s/repos/%s/releases?per_page=%d",
 		strings.TrimRight(updateAPIBase, "/"), updateRepo, limit)
-	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
-	if err != nil {
-		return []ReleaseNoteItem{}, fmt.Errorf("构建版本历史请求失败: %w", err)
+	headers := map[string]string{
+		"Accept":     "application/vnd.github+json",
+		"User-Agent": "iDBLink/" + AppVersion,
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "iDBLink/"+AppVersion)
 
 	a.updater.mu.Lock()
 	etag := a.updater.cachedHistoryETag
@@ -579,13 +778,12 @@ func (a *App) GetReleaseHistory(limit int) ([]ReleaseNoteItem, error) {
 	a.updater.mu.Unlock()
 
 	if etag != "" && cachedLimit == limit && cachedList != nil {
-		req.Header.Set("If-None-Match", etag)
+		headers["If-None-Match"] = etag
 	}
 
-	client := getUpdateHTTPClient(15 * time.Second)
-	resp, err := client.Do(req)
+	resp, err := doUpdateGET(context.Background(), endpoint, headers, 15*time.Second, true)
 	if err != nil {
-		return []ReleaseNoteItem{}, fmt.Errorf("获取版本更新记录失败: %w", err)
+		return []ReleaseNoteItem{}, fmt.Errorf("获取版本更新记录失败（无法连接 GitHub，请检查网络或代理设置）: %w", err)
 	}
 	defer resp.Body.Close()
 
@@ -647,14 +845,9 @@ func (a *App) GetReleaseHistory(limit int) ([]ReleaseNoteItem, error) {
 }
 
 func fetchExpectedSHA256(ctx context.Context, checksumURL string, assetName string) (string, bool, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, checksumURL, nil)
-	if err != nil {
-		return "", false, err
-	}
-	req.Header.Set("User-Agent", "iDBLink/"+AppVersion)
-
-	client := getUpdateHTTPClient(15 * time.Second)
-	resp, err := client.Do(req)
+	resp, err := doUpdateGET(ctx, checksumURL, map[string]string{
+		"User-Agent": "iDBLink/" + AppVersion,
+	}, 15*time.Second, true)
 	if err != nil {
 		return "", false, err
 	}
@@ -754,26 +947,31 @@ func scoreAssetForPlatform(name string, goos string, goarch string) int {
 		return 0
 	}
 
-	archBonus := func() int {
+	archBonus := func() (int, bool) {
 		switch goarch {
 		case "arm64":
 			if strings.Contains(lower, "arm64") || strings.Contains(lower, "aarch64") {
-				return 15
+				return 15, true
 			}
 			if strings.Contains(lower, "amd64") || strings.Contains(lower, "x64") || strings.Contains(lower, "x86_64") {
-				return -30
+				return 0, false
 			}
 		case "amd64":
 			if strings.Contains(lower, "amd64") || strings.Contains(lower, "x64") || strings.Contains(lower, "x86_64") {
-				return 15
+				return 15, true
 			}
 			if strings.Contains(lower, "arm64") || strings.Contains(lower, "aarch64") {
-				return -30
+				return 0, false
 			}
 		}
 		if strings.Contains(lower, "universal") {
-			return 10
+			return 10, true
 		}
+		return 0, true
+	}
+
+	bonus, archOK := archBonus()
+	if !archOK {
 		return 0
 	}
 
@@ -784,23 +982,23 @@ func scoreAssetForPlatform(name string, goos string, goarch string) int {
 		}
 		// 应用内自动覆盖优先 .zip，其次 .dmg
 		if strings.HasSuffix(lower, ".zip") && (strings.Contains(lower, "mac") || strings.Contains(lower, "darwin") || strings.Contains(lower, "osx")) {
-			return 100 + archBonus()
+			return 100 + bonus
 		}
 		if strings.HasSuffix(lower, ".dmg") {
-			return 80 + archBonus()
+			return 80 + bonus
 		}
 	case "windows":
 		if strings.Contains(lower, "mac") || strings.Contains(lower, "darwin") || strings.Contains(lower, "linux") || strings.HasSuffix(lower, ".dmg") {
 			return 0
 		}
 		if strings.HasSuffix(lower, ".exe") && strings.Contains(lower, "installer") {
-			return 100 + archBonus()
+			return 100 + bonus
 		}
 		if strings.HasSuffix(lower, ".msi") {
-			return 90 + archBonus()
+			return 90 + bonus
 		}
 		if strings.HasSuffix(lower, ".exe") {
-			return 70 + archBonus()
+			return 70 + bonus
 		}
 	case "linux":
 		if strings.Contains(lower, "mac") || strings.Contains(lower, "darwin") || strings.Contains(lower, "win") || strings.HasSuffix(lower, ".exe") || strings.HasSuffix(lower, ".dmg") {
@@ -808,13 +1006,13 @@ func scoreAssetForPlatform(name string, goos string, goarch string) int {
 		}
 		switch {
 		case strings.HasSuffix(lower, ".appimage"):
-			return 90 + archBonus()
+			return 90 + bonus
 		case strings.HasSuffix(lower, ".deb"):
-			return 80 + archBonus()
+			return 80 + bonus
 		case strings.HasSuffix(lower, ".rpm"):
-			return 75 + archBonus()
+			return 75 + bonus
 		case strings.HasSuffix(lower, ".tar.gz"):
-			return 70 + archBonus()
+			return 70 + bonus
 		}
 	}
 	return 0
