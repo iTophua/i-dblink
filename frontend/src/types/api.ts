@@ -21,7 +21,8 @@ export type DatabaseType =
   | 'starrocks'
   | 'valkey'
   | 'elasticsearch'
-  | 'influxdb';
+  | 'influxdb'
+  | 'gaussdb';
 
 export type ConnectionStatus = 'connected' | 'disconnected' | 'loading';
 

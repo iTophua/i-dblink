@@ -50,7 +50,8 @@ export function isPostgresFamilyType(dbType?: string | null): boolean {
     dbType === 'highgo' ||
     dbType === 'vastbase' ||
     dbType === 'cockroachdb' ||
-    dbType === 'opengauss'
+    dbType === 'opengauss' ||
+    dbType === 'gaussdb'
   );
 }
 
@@ -97,4 +98,5 @@ export const DB_DEFAULT_PORTS: Record<DatabaseType, number> = {
   valkey: 6379,
   elasticsearch: 9200,
   influxdb: 8086,
+  gaussdb: 8000,
 };

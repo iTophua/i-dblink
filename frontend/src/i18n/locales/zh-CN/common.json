@@ -1175,6 +1175,7 @@
     "dbDescHighgo": "国产瀚高数据库",
     "dbDescVastbase": "国产海量数据库",
     "dbDescOpenGauss": "国产开源企业级关系型数据库（PG 协议）",
+    "dbDescGaussDB": "华为云原生分布式数据库（PG 协议）",
     "dbDescClickhouse": "列式分析数据库（兼容 AIoTHouse）",
     "dbDescTdengine": "国产时序数据库",
     "dbDescDoris": "开源实时分析型数据仓库（MPP OLAP）",

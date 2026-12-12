@@ -125,6 +125,7 @@ export const DB_TYPE_COLORS: Record<string, string> = {
   valkey: '#4A5EE8', // Valkey 品牌钴蓝
   elasticsearch: '#005571', // Elasticsearch 品牌深青
   influxdb: '#22ADF6', // InfluxDB 品牌天蓝
+  gaussdb: '#C8102E', // GaussDB 品牌红
   default: '#4479A1',
 };
 

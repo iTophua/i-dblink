@@ -1159,6 +1159,7 @@
     "dbDescHighgo": "Domestic HighGo database",
     "dbDescVastbase": "Domestic Vastbase database",
     "dbDescOpenGauss": "Open-source enterprise relational database (PG protocol)",
+    "dbDescGaussDB": "Huawei cloud-native distributed database (PG protocol)",
     "dbDescClickhouse": "Columnar analytics DB (AIoTHouse compatible)",
     "dbDescTdengine": "Time-series database",
     "dbDescDoris": "Open-source real-time analytical warehouse (MPP OLAP)",

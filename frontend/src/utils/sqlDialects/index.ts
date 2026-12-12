@@ -35,6 +35,7 @@ const dialectRegistry: Partial<Record<DatabaseType, SqlDialect>> = {
   vastbase: postgresDialect, // VastBase 兼容 PostgreSQL
   cockroachdb: postgresDialect, // CockroachDB 兼容 PostgreSQL
   opengauss: postgresDialect, // openGauss 兼容 PostgreSQL
+  gaussdb: postgresDialect, // GaussDB 兼容 PostgreSQL
   // ClickHouse/TDengine：分页都是 MySQL 风格 LIMIT offset, limit
   // （TDengine 语法大量沿用 MySQL），标识符同为反引号
   clickhouse: mysqlDialect,

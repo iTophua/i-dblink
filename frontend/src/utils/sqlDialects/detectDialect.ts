@@ -430,6 +430,7 @@ export const DB_VERSIONS: Partial<Record<DatabaseType, string[]>> = {
   highgo: ['HG5', 'HG6'],
   vastbase: ['VB3', 'VB5'],
   opengauss: ['3.0', '5.0', '6.0'],
+  gaussdb: ['2.0', '3.0', '505'],
   clickhouse: ['23.3', '23.8', '24.3', '24.8'],
   tdengine: ['3.0', '3.1', '3.3'],
   doris: ['2.0', '2.1', '3.0'],

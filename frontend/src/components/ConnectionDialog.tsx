@@ -100,6 +100,7 @@ const DB_TYPE_OPTIONS = [
   { value: 'highgo', label: i18n.t('common.highgoLabel'), descKey: 'common.dbDescHighgo' },
   { value: 'vastbase', label: i18n.t('common.vastbaseLabel'), descKey: 'common.dbDescVastbase' },
   { value: 'opengauss', label: 'openGauss', descKey: 'common.dbDescOpenGauss' },
+  { value: 'gaussdb', label: 'GaussDB', descKey: 'common.dbDescGaussDB' },
   { value: 'clickhouse', label: 'ClickHouse', descKey: 'common.dbDescClickhouse' },
   { value: 'tdengine', label: 'TDengine', descKey: 'common.dbDescTdengine' },
   { value: 'doris', label: 'Apache Doris', descKey: 'common.dbDescDoris' },
@@ -125,7 +126,7 @@ const DB_CATEGORIES = [
   },
   {
     nameKey: 'common.dbCategoryDomestic',
-    dbs: ['dameng', 'kingbase', 'highgo', 'vastbase', 'opengauss'],
+    dbs: ['dameng', 'kingbase', 'highgo', 'vastbase', 'opengauss', 'gaussdb'],
   },
   {
     nameKey: 'common.dbCategoryAnalytics',

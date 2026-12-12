@@ -102,6 +102,7 @@ const TEXT_ICONS: Record<string, { color: string; text: string }> = {
   valkey: { color: DB_TYPE_COLORS.valkey, text: 'VK' },
   elasticsearch: { color: DB_TYPE_COLORS.elasticsearch, text: 'ES' },
   influxdb: { color: DB_TYPE_COLORS.influxdb, text: 'IF' },
+  gaussdb: { color: DB_TYPE_COLORS.gaussdb, text: 'GS' },
 };
 
 function OfficialSvgIcon({
