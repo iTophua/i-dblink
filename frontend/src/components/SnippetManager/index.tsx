@@ -218,12 +218,12 @@ export function SnippetManager({ open, onClose, onInsert, dbType }: SnippetManag
                     <CodeOutlined />
                     <Text strong>{snippet.name}</Text>
                     {snippet.db_type && (
-                      <Tag style={{ fontSize: 10, background: 'var(--color-primary-alpha-15)', color: 'var(--color-primary)', border: '1px solid var(--color-primary-alpha-30)' }}>
+                      <Tag style={{ fontSize: 11, background: 'var(--color-primary-alpha-15)', color: 'var(--color-primary)', border: '1px solid var(--color-primary-alpha-30)' }}>
                         {snippet.db_type}
                       </Tag>
                     )}
                     {snippet.is_private && (
-                      <Tag color="orange" style={{ fontSize: 10 }}>
+                      <Tag color="orange" style={{ fontSize: 11 }}>
                         {t('common.private')}
                       </Tag>
                     )}
@@ -241,7 +241,7 @@ export function SnippetManager({ open, onClose, onInsert, dbType }: SnippetManag
                           .split(',')
                           .filter((t: string) => t.trim())
                           .map((tag: string, i: number) => (
-                            <Tag key={i} style={{ fontSize: 10 }}>
+                            <Tag key={i} style={{ fontSize: 11 }}>
                               {tag.trim()}
                             </Tag>
                           ))}
@@ -258,6 +258,7 @@ export function SnippetManager({ open, onClose, onInsert, dbType }: SnippetManag
                     e.stopPropagation();
                     handleEdit(snippet);
                   }}
+                aria-label={t('common.edit')}
                 />
                 <Button
                   size="small"
@@ -267,6 +268,7 @@ export function SnippetManager({ open, onClose, onInsert, dbType }: SnippetManag
                     e.stopPropagation();
                     handleDelete(snippet.id);
                   }}
+                aria-label={t('common.delete')}
                 />
               </Space>
             </List.Item>

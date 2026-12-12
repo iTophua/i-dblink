@@ -960,6 +960,7 @@ export function TableDesigner({
                   size="small"
                   icon={<ArrowUpOutlined style={{ fontSize: 11 }} />}
                   onClick={() => insertColumnAbove(record.key)}
+                  aria-label={t('common.insertColumnAbove')}
                 />
               </Tooltip>
               <Tooltip title={t('common.insertColumnBelow')}>
@@ -968,6 +969,7 @@ export function TableDesigner({
                   size="small"
                   icon={<ArrowDownOutlined style={{ fontSize: 11 }} />}
                   onClick={() => insertColumnBelow(record.key)}
+                  aria-label={t('common.insertColumnBelow')}
                 />
               </Tooltip>
             </>
@@ -976,7 +978,13 @@ export function TableDesigner({
             title={t('common.confirmDeleteColumn')}
             onConfirm={() => deleteColumn(record.key)}
           >
-            <Button type="text" danger size="small" icon={<DeleteOutlined />} />
+            <Button
+              type="text"
+              danger
+              size="small"
+              icon={<DeleteOutlined />}
+              aria-label={t('common.deleteColumn')}
+            />
           </Popconfirm>
         </span>
       ),
@@ -1039,7 +1047,13 @@ export function TableDesigner({
           title={t('common.confirmDeleteIndex')}
           onConfirm={() => deleteIndex(record.key)}
         >
-          <Button type="text" danger size="small" icon={<DeleteOutlined />} />
+          <Button
+            type="text"
+            danger
+            size="small"
+            icon={<DeleteOutlined />}
+            aria-label={t('common.deleteIndex')}
+          />
         </Popconfirm>
       ),
     },
@@ -1150,7 +1164,13 @@ export function TableDesigner({
           title={t('common.confirmDeleteForeignKey')}
           onConfirm={() => deleteForeignKey(record.key)}
         >
-          <Button type="text" danger size="small" icon={<DeleteOutlined />} />
+          <Button
+            type="text"
+            danger
+            size="small"
+            icon={<DeleteOutlined />}
+            aria-label={t('common.deleteForeignKey')}
+          />
         </Popconfirm>
       ),
     },

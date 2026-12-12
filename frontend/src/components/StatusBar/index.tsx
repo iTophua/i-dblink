@@ -121,7 +121,7 @@ export function StatusBar({
         {isQuerying && (
           <Tag
             color="processing"
-            style={{ margin: 0, fontSize: 10, height: 18, lineHeight: '16px' }}
+            style={{ margin: 0, fontSize: 11, height: 18, lineHeight: '16px' }}
           >
             {t('common.querying')}
           </Tag>
@@ -130,7 +130,7 @@ export function StatusBar({
           <Tag
             style={{
               margin: 0,
-              fontSize: 10,
+              fontSize: 11,
               height: 18,
               lineHeight: '16px',
               padding: '0 6px',
@@ -155,7 +155,7 @@ export function StatusBar({
             color="orange"
             style={{
               margin: 0,
-              fontSize: 10,
+              fontSize: 11,
               height: 18,
               lineHeight: '16px',
               fontVariantNumeric: 'tabular-nums',

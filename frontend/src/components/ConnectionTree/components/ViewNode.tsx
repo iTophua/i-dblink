@@ -79,7 +79,7 @@ export const ViewNode = React.memo<ViewNodeProps>(
           <EyeOutlined style={{ color: 'var(--color-warning)', fontSize: 12 }} />
           <span
             style={{
-              fontSize: 12.5,
+              fontSize: 13,
               fontFamily: 'var(--font-family-code)',
               overflow: 'hidden',
               textOverflow: 'ellipsis',

@@ -255,7 +255,9 @@ function ThemePresetPicker({
               padding: 10,
               textAlign: 'left',
               cursor: 'pointer',
-              borderRadius: 10,
+              // 显式写文字色，不靠继承：这张卡是裸 <button>，没写色时落到 UA 的按钮色
+              color: 'var(--text-primary)',
+              borderRadius: 8,
               border: active ? `1px solid ${colors.primary}` : '1px solid var(--border)',
               background: 'var(--surface-elevated)',
               boxShadow: active ? `0 0 0 3px ${colors.primary}22` : 'none',
@@ -269,7 +271,7 @@ function ThemePresetPicker({
                 gap: 6,
                 height: 48,
                 padding: 8,
-                borderRadius: 7,
+                borderRadius: 6,
                 background: neutral.background,
                 border: `1px solid ${neutral.border}`,
               }}
@@ -1305,6 +1307,7 @@ function AISettings() {
                 icon={loadingModels0 ? <LoadingOutlined /> : <ReloadOutlined />}
                 onClick={handleLoadModels}
                 loading={loadingModels0}
+              aria-label={t('common.aiSettings.loadModels')}
               />
             </Tooltip>
           </Space.Compact>

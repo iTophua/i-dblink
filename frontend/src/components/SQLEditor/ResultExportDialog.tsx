@@ -390,7 +390,7 @@ export function ResultExportDialog({
               alignItems: 'center',
               gap: 10,
               padding: '8px 12px',
-              borderRadius: 10,
+              borderRadius: 8,
               background: 'var(--color-success-alpha-15)',
               border: '1px solid var(--color-success)',
               fontSize: 12,
@@ -422,7 +422,7 @@ export function ResultExportDialog({
               flexDirection: 'column',
               gap: 6,
               padding: '10px 12px',
-              borderRadius: 10,
+              borderRadius: 8,
               background: 'var(--background-toolbar)',
               fontSize: 12,
             }}
@@ -496,7 +496,7 @@ export function ResultExportDialog({
                     flexDirection: 'column',
                     gap: 5,
                     padding: '10px 12px',
-                    borderRadius: 10,
+                    borderRadius: 8,
                     border: `1px solid ${selected ? 'var(--color-primary)' : 'var(--border-color)'}`,
                     background: selected
                       ? 'var(--color-primary-alpha-15)'
@@ -609,7 +609,7 @@ export function ResultExportDialog({
                     alignItems: 'center',
                     gap: 10,
                     padding: '9px 12px',
-                    borderRadius: 10,
+                    borderRadius: 8,
                     border: `1px solid ${selected ? 'var(--color-primary)' : 'var(--border-color)'}`,
                     background: selected
                       ? 'var(--color-primary-alpha-15)'
@@ -700,7 +700,7 @@ export function ResultExportDialog({
               alignItems: 'center',
               gap: 8,
               padding: '8px 12px',
-              borderRadius: 10,
+              borderRadius: 8,
               border: `1px solid ${pathValid ? 'var(--border-color)' : 'var(--color-warning)'}`,
               background: 'var(--background-toolbar)',
               cursor: 'pointer',

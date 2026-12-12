@@ -170,7 +170,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
                           {key}
                         </Tag>
                         {keyIndex < shortcut.keys.length - 1 && (
-                          <span style={{ color: 'var(--text-tertiary)', fontSize: 10 }}>+</span>
+                          <span style={{ color: 'var(--text-tertiary)', fontSize: 11 }}>+</span>
                         )}
                       </React.Fragment>
                     ))}

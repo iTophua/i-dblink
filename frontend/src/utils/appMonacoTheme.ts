@@ -25,6 +25,9 @@ function buildTokenRules(tc: ThemeColors): Monaco.editor.ITokenThemeRule[] {
     ['number', tc.isDark ? tc.warning : tc.warningActive],
     ['operator', tc.textSecondary],
     ['delimiter', tc.textSecondary],
+    // Monaco 内置的 vs / vs-dark 主题给 SQL 单独注册了更具体的 operator.sql（浅色是 #778899，
+    // 白底只有 3.6:1）。精确匹配优先于通用 token，不带上语言后缀就盖不住它
+    ['operator.sql', tc.textSecondary],
     ['variable', tc.textPrimary],
     // pro 预设：函数用 info 蓝（#2563EB / #60A5FA），与 violet 关键字拉开层次
     ['function', isPro ? tc.info : '#795E26'],
@@ -96,6 +99,7 @@ export function defineAppMonacoThemes(monaco: MonacoModule, tc: ThemeColors): vo
         // 深色下函数色与浅色不同：pro 用 info 蓝，其余沿用 VS 深色的 DCDCAA
         function: isPro ? (byToken.get('function') ?? 'DCDCAA') : 'DCDCAA',
         operator: 'D4D4D4',
+        'operator.sql': 'D4D4D4',
         delimiter: 'D4D4D4',
       };
       return overrides[rule.token] ? { ...rule, foreground: overrides[rule.token] } : rule;

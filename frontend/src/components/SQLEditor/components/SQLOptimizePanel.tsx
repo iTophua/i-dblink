@@ -126,7 +126,7 @@ export function SQLOptimizePanel({
     <Drawer
       open={open}
       onClose={streaming ? stop : onClose}
-      width={520}
+      size={520}
       title={
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <RocketOutlined style={{ color: tc.primary }} />

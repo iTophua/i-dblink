@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useThemeColors } from '../hooks/useThemeColors';
 import { isMacOS } from '../constants/menuShortcuts';
 import { DB_TYPE_COLORS } from '../styles/theme';
+import { badgeColorsFor } from '../utils/colorContrast';
 import {
   DatabaseOutlined,
   TableOutlined,
@@ -62,7 +63,7 @@ export const EnhancedEmptyState: React.FC<EnhancedEmptyStateProps> = ({
         style={{
           width: 48,
           height: 48,
-          borderRadius: 14,
+          borderRadius: 12,
           background: 'var(--color-primary-alpha-15)',
           display: 'flex',
           alignItems: 'center',
@@ -109,8 +110,8 @@ export const EnhancedEmptyState: React.FC<EnhancedEmptyStateProps> = ({
             block
             style={{
               height: 30,
-              fontSize: 12.5,
-              borderRadius: 7,
+              fontSize: 13,
+              borderRadius: 6,
             }}
           >
             {action.label}
@@ -126,8 +127,8 @@ export const EnhancedEmptyState: React.FC<EnhancedEmptyStateProps> = ({
             block
             style={{
               height: 28,
-              fontSize: 12.5,
-              borderRadius: 7,
+              fontSize: 13,
+              borderRadius: 6,
               color: 'var(--text-secondary)',
             }}
           >
@@ -142,7 +143,7 @@ export const EnhancedEmptyState: React.FC<EnhancedEmptyStateProps> = ({
             marginTop: 24,
             padding: '12px 14px',
             background: 'var(--background-hover)',
-            borderRadius: 10,
+            borderRadius: 8,
             maxWidth: 280,
             width: '100%',
             display: 'flex',
@@ -415,7 +416,7 @@ export const QuickStartGuide: React.FC<{
       </div>
       <div
         style={{
-          fontSize: 12.5,
+          fontSize: 13,
           color: 'var(--text-tertiary)',
           marginTop: 6,
           marginBottom: 22,
@@ -452,7 +453,7 @@ export const QuickStartGuide: React.FC<{
               style={{
                 width: 36,
                 height: 36,
-                borderRadius: 10,
+                borderRadius: 8,
                 background: 'var(--color-primary-gradient)',
                 color: '#fff',
                 display: 'flex',
@@ -532,12 +533,12 @@ export const QuickStartGuide: React.FC<{
                   {index + 1}
                 </span>
                 <div>
-                  <div style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-secondary)' }}>
+                  <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-secondary)' }}>
                     {s.title}
                   </div>
                   <div
                     style={{
-                      fontSize: 11.5,
+                      fontSize: 12,
                       lineHeight: 1.6,
                       color: 'var(--text-tertiary)',
                       marginTop: 1,
@@ -621,10 +622,10 @@ export const QuickStartGuide: React.FC<{
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      fontSize: 8,
-                      fontWeight: 600,
-                      color: '#fff',
-                      background: DB_TYPE_COLORS[r.dbType] || DB_TYPE_COLORS.default,
+                      fontSize: 9,
+                      fontWeight: 700,
+                      // 品牌色上叠字：按对比度选字色、必要时把底色推一点（ClickHouse 的黄配白字只有 1.6:1）
+                      ...badgeColorsFor(DB_TYPE_COLORS[r.dbType] || DB_TYPE_COLORS.default),
                       boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.2)',
                     }}
                   >
@@ -641,7 +642,7 @@ export const QuickStartGuide: React.FC<{
                   >
                     <span
                       style={{
-                        fontSize: 12.5,
+                        fontSize: 13,
                         color: 'var(--text-primary)',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
@@ -726,7 +727,7 @@ export const QuickStartGuide: React.FC<{
                     gap: 10,
                     padding: '7px 8px',
                     margin: '0 -8px',
-                    fontSize: 12.5,
+                    fontSize: 13,
                     color: 'var(--text-secondary)',
                   }}
                 >
@@ -737,7 +738,7 @@ export const QuickStartGuide: React.FC<{
                       fontFamily: 'var(--font-family-code)',
                       fontSize: 11,
                       padding: '1px 6px',
-                      borderRadius: 5,
+                      borderRadius: 4,
                       border: '1px solid var(--border)',
                       background: 'var(--background-toolbar)',
                       color: 'var(--text-tertiary)',

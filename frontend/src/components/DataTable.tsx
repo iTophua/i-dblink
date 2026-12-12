@@ -1404,6 +1404,7 @@ export const DataTable = memo(function DataTable({
                     onClick={handleUndo}
                     disabled={!hasEditHistory}
                     className="data-toolbar-btn"
+                    aria-label={t('common.dataGrid.undoStep')}
                   />
                 </Tooltip>
                 <Tooltip title={t('common.dataGrid.undoAllTip')}>
@@ -1413,6 +1414,7 @@ export const DataTable = memo(function DataTable({
                     icon={<CloseOutlined />}
                     onClick={handleUndoAll}
                     className="data-toolbar-btn"
+                    aria-label={t('common.dataGrid.undoAllTip')}
                   />
                 </Tooltip>
               </>
@@ -1424,6 +1426,7 @@ export const DataTable = memo(function DataTable({
                 loading={loading}
                 size="small"
                 className="data-toolbar-btn"
+                aria-label={t('common.refreshLabel')}
               />
             </Tooltip>
             <Popover
@@ -1462,7 +1465,12 @@ export const DataTable = memo(function DataTable({
               onOpenChange={setShowColVisibility}
             >
               <Tooltip title={t('common.columnVisibility')}>
-                <Button icon={<EyeInvisibleOutlined />} size="small" className="data-toolbar-btn" />
+                <Button
+                  icon={<EyeInvisibleOutlined />}
+                  size="small"
+                  className="data-toolbar-btn"
+                  aria-label={t('common.columnVisibility')}
+                />
               </Tooltip>
             </Popover>
             <Dropdown
@@ -1474,7 +1482,12 @@ export const DataTable = memo(function DataTable({
               }}
             >
               <Tooltip title={t('common.export')}>
-                <Button icon={<DownloadOutlined />} size="small" className="data-toolbar-btn" />
+                <Button
+                  icon={<DownloadOutlined />}
+                  size="small"
+                  className="data-toolbar-btn"
+                  aria-label={t('common.export')}
+                />
               </Tooltip>
             </Dropdown>
             <span className="data-toolbar-divider" />
@@ -1485,6 +1498,7 @@ export const DataTable = memo(function DataTable({
                 type={showFilterPanel || whereClause || orderByClause ? 'primary' : 'default'}
                 size="small"
                 className="data-toolbar-btn"
+                aria-label={t('common.dataGrid.filterConditions')}
               />
             </Tooltip>
           </div>
@@ -1735,6 +1749,7 @@ export const DataTable = memo(function DataTable({
                               size="small"
                               icon={<PlusOutlined />}
                               className="data-filter-icon-btn"
+                              aria-label={t('common.dataGrid.addCondition')}
                             />
                           </Tooltip>
                         </Dropdown>
@@ -1747,6 +1762,7 @@ export const DataTable = memo(function DataTable({
                         className="data-filter-icon-btn"
                         icon={<DeleteOutlined />}
                         disabled={filterConditions.length === 1}
+                        aria-label={t('common.delete')}
                       />
                     </div>
                   );
@@ -1809,7 +1825,8 @@ export const DataTable = memo(function DataTable({
                           icon={<ArrowUpOutlined />}
                           disabled={idx === 0}
                           onClick={() => moveSortCondition(sort.id, -1)}
-                          style={{ width: 20, height: 20, padding: 0, fontSize: 10 }}
+                          style={{ width: 20, height: 20, padding: 0, fontSize: 11 }}
+                          aria-label={t('common.dataGrid.sortMoveUp')}
                         />
                       </Tooltip>
                       <Tooltip title={t('common.dataGrid.sortMoveDown')}>
@@ -1819,7 +1836,8 @@ export const DataTable = memo(function DataTable({
                           icon={<ArrowDownOutlined />}
                           disabled={idx === sortConditions.length - 1}
                           onClick={() => moveSortCondition(sort.id, 1)}
-                          style={{ width: 20, height: 20, padding: 0, fontSize: 10 }}
+                          style={{ width: 20, height: 20, padding: 0, fontSize: 11 }}
+                          aria-label={t('common.dataGrid.sortMoveDown')}
                         />
                       </Tooltip>
                       <Button
@@ -1829,6 +1847,7 @@ export const DataTable = memo(function DataTable({
                         icon={<DeleteOutlined />}
                         onClick={() => removeSortCondition(sort.id)}
                         style={{ width: 20, height: 20, padding: 0, fontSize: 11 }}
+                        aria-label={t('common.delete')}
                       />
                     </div>
                   ))
@@ -1855,6 +1874,7 @@ export const DataTable = memo(function DataTable({
                 disabled={!liveFilterSql}
                 onClick={copyFilterSql}
                 className="data-filter-copy"
+                aria-label={t('common.copySql')}
               />
             </Tooltip>
             <span className="data-toolbar-divider" />
@@ -2076,6 +2096,7 @@ export const DataTable = memo(function DataTable({
                     icon={<CloseOutlined />}
                     onClick={() => handleRemovePendingSql(item.id)}
                     style={{ height: 18, width: 18, padding: 0, flexShrink: 0 }}
+                    aria-label={t('common.dataGrid.revertRow')}
                   />
                 </Tooltip>
               </div>
@@ -2176,7 +2197,7 @@ export const DataTable = memo(function DataTable({
               fontFamily: 'var(--font-family-code)',
               padding: '2px 6px',
               background: 'var(--background-card)',
-              borderRadius: 3,
+              borderRadius: 4,
               border: '1px solid var(--border-color)',
               maxWidth: 'none',
             }}
@@ -2190,6 +2211,7 @@ export const DataTable = memo(function DataTable({
               onClick={copySql}
               size="small"
               style={{ height: 20, padding: '0 4px', fontSize: 11 }}
+              aria-label={t('common.copySql')}
             />
           </Tooltip>
         </div>

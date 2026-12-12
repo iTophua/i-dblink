@@ -72,6 +72,8 @@ export function EnhancedConnectionTree(props: ConnectionTreeProps) {
 
   // ── Refs ──
   const connectionDatabasesRef = useRef(connectionDatabases);
+  // useTreeHandlers 在 await 连接之后要读最新的连接状态（连上了没有）
+  const connectionsRef = useRef(connections);
   const expandedKeysRef = useRef(expandedKeys);
   const treeContainerRef = useRef<HTMLDivElement>(null);
   const treeRef = useRef<React.ComponentRef<typeof Tree>>(null);
@@ -145,7 +147,8 @@ export function EnhancedConnectionTree(props: ConnectionTreeProps) {
 
   useEffect(() => {
     connectionDatabasesRef.current = connectionDatabases;
-  }, [connectionDatabases]);
+    connectionsRef.current = connections;
+  }, [connectionDatabases, connections]);
   useEffect(() => {
     expandedKeysRef.current = expandedKeys;
   }, [expandedKeys]);
@@ -324,7 +327,7 @@ export function EnhancedConnectionTree(props: ConnectionTreeProps) {
       onObjectTypeSelect,
       onClearSearch: handleClearSearchWithScroll,
     },
-    { expandedKeysRef, connectionDatabasesRef }
+    { expandedKeysRef, connectionDatabasesRef, connectionsRef }
   );
 
   const handleRenameCommit = (groupId: string) => {
@@ -421,7 +424,7 @@ export function EnhancedConnectionTree(props: ConnectionTreeProps) {
   // 避免同一动作（新建/导入连接）在侧栏和内容区各出现一次、互相抢焦点
   const emptyState = (
     <div style={{ padding: '28px 16px', textAlign: 'center' }}>
-      <div style={{ fontSize: 12.5, color: 'var(--text-tertiary)', lineHeight: 1.6 }}>
+      <div style={{ fontSize: 13, color: 'var(--text-tertiary)', lineHeight: 1.6 }}>
         {t('common.mainLayout.noConnections')}
       </div>
       <div style={{ marginTop: 6 }}>

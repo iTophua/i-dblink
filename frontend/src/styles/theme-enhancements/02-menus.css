@@ -1,0 +1,24 @@
+/* theme-enhancements/02-menus.css — 右键菜单
+ * 第 2 段（共 11 段）。段与段之间有层叠先后：入口 theme-enhancements.css 按
+ * 同样的顺序 @import，不要调换，也不要把这一段单独引到别处。 */
+/* ==================== 统一右键菜单质感 ==================== */
+/* 3 套手写右键菜单（通用 ContextMenu / TabPanel / SQLEditor）统一为一致的浮层质感 */
+.app-context-menu {
+  background: var(--background-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-surface, 8px);
+  box-shadow: var(--shadow-overlay, 0 16px 48px rgba(0, 0, 0, 0.16));
+  padding: 4px 0;
+}
+
+[data-theme='dark'] .app-context-menu {
+  box-shadow:
+    0 16px 48px rgba(0, 0, 0, 0.6),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* 右键菜单内 antd Menu 透明背景融合 */
+.app-context-menu .ant-menu {
+  background: transparent !important;
+  border: none !important;
+}

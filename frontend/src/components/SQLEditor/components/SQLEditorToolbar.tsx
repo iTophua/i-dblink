@@ -146,6 +146,7 @@ export function SQLEditorToolbar({
             type="text"
             danger
             size="small"
+            aria-label={t('common.stopButton')}
           />
         </Tooltip>
 
@@ -217,6 +218,7 @@ export function SQLEditorToolbar({
                 onClick={handleCommitTransaction}
                 type="text"
                 size="small"
+                aria-label={t('common.commitTransaction')}
               />
             </Tooltip>
             <Tooltip title={t('common.rollbackTransaction')}>
@@ -226,6 +228,7 @@ export function SQLEditorToolbar({
                 type="text"
                 danger
                 size="small"
+                aria-label={t('common.rollbackTransaction')}
               />
             </Tooltip>
           </>
@@ -246,6 +249,7 @@ export function SQLEditorToolbar({
             onClick={formatSQL}
             type="text"
             size="small"
+            aria-label={isFormatted ? t('common.unformatButton') : t('common.formatButton')}
           />
         </Tooltip>
 
@@ -255,6 +259,7 @@ export function SQLEditorToolbar({
             onClick={() => useAIChatStore.getState().setPanelVisible(true)}
             type="text"
             size="small"
+            aria-label={t('common.ai')}
           />
         </Tooltip>
         <Tooltip title={t('common.explainPlanButton')}>
@@ -264,6 +269,7 @@ export function SQLEditorToolbar({
             disabled={!connectionId}
             type="text"
             size="small"
+            aria-label={t('common.explainPlanButton')}
           />
         </Tooltip>
         {onOptimizeSQL && (
@@ -275,6 +281,7 @@ export function SQLEditorToolbar({
               type="text"
               size="small"
               data-testid="sql-optimize-btn"
+              aria-label={t('common.sqlOptimize.button')}
             />
           </Tooltip>
         )}
@@ -390,6 +397,7 @@ export function SQLEditorToolbar({
               setTimeout(() => editorRef.current.layout(), 0);
             }
           }}
+          aria-label={t('common.fullscreen')}
         />
       </Space>
     </div>

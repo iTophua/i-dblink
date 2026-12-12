@@ -349,12 +349,19 @@ function RoutineListInner({ connectionId, database, kind }: RoutineListProps) {
                 size="small"
                 disabled={!selectedItem}
                 onClick={() => selectedItem && handleCopy(selectedItem.name)}
+                aria-label={t('common.routineList.copyName')}
               />
             </span>
           </Tooltip>
           <Tooltip title={t('common.refresh')}>
             <span>
-              <Button icon={<ReloadOutlined />} size="small" loading={!result} onClick={reload} />
+              <Button
+                icon={<ReloadOutlined />}
+                size="small"
+                loading={!result}
+                onClick={reload}
+                aria-label={t('common.refresh')}
+              />
             </span>
           </Tooltip>
         </Space>
@@ -388,6 +395,7 @@ function RoutineListInner({ connectionId, database, kind }: RoutineListProps) {
                 size="small"
                 type={showDetail ? 'primary' : 'text'}
                 onClick={toggleDetail}
+                aria-label={showDetail ? t('common.hideDetail') : t('common.showDetail')}
               />
             </span>
           </Tooltip>

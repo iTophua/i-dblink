@@ -238,6 +238,7 @@ export function Toolbar({
             borderRadius: 6,
             color: sidebarCollapsed ? 'var(--text-tertiary)' : 'var(--color-primary)',
           }}
+          aria-label={sidebarCollapsed ? t('common.expand') : t('common.collapse')}
         />
       </Tooltip>
     ) : null;
@@ -309,6 +310,7 @@ export function Toolbar({
             borderRadius: 6,
             color: aiReady ? 'var(--color-primary)' : 'var(--text-tertiary)',
           }}
+          aria-label={aiReady ? t('common.ai') : t('common.aiSettings.notConfigured')}
         />
       </Tooltip>
       <div style={dividerStyle} />
@@ -320,6 +322,7 @@ export function Toolbar({
           onClick={() => setShortcutsModalOpen(true)}
           data-testid="toolbar-shortcuts"
           style={{ borderRadius: 6, color: 'var(--text-secondary)' }}
+          aria-label={t('common.shortcutsTitle')}
         />
       </Tooltip>
       <Tooltip title={isDarkMode ? t('common.lightMode') : t('common.darkMode')}>
@@ -330,6 +333,7 @@ export function Toolbar({
           onClick={handleToggleTheme}
           data-testid="toolbar-theme-toggle"
           style={{ borderRadius: 6, color: 'var(--text-secondary)' }}
+          aria-label={isDarkMode ? t('common.lightMode') : t('common.darkMode')}
         />
       </Tooltip>
       <Tooltip title={t('common.options')}>
@@ -340,6 +344,7 @@ export function Toolbar({
           onClick={() => handleMenuAction('options')}
           data-testid="toolbar-settings"
           style={{ borderRadius: 6, color: 'var(--text-secondary)' }}
+          aria-label={t('common.options')}
         />
       </Tooltip>
     </>
@@ -461,7 +466,7 @@ export function SidebarAppControls(): JSX.Element {
   const itemStyle: React.CSSProperties = {
     height: 30,
     padding: '0 8px',
-    borderRadius: 7,
+    borderRadius: 'var(--radius-control)',
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -497,9 +502,10 @@ export function SidebarAppControls(): JSX.Element {
       key: 'theme',
       icon: isDarkMode ? <SunOutlined /> : <MoonOutlined />,
       // 标签用两字短词（深色/浅色），与「设置」等宽，四字会撑开右侧按钮组
+      // 按钮上是「点下去会变成什么样」（深色时显示 ☀ 浅色）；悬浮提示写全，免得被读成当前状态
       label: isDarkMode ? t('common.themeLightShort') : t('common.themeDarkShort'),
       onClick: () => dispatch('toggle-theme'),
-      title: isDarkMode ? t('common.lightMode') : t('common.darkMode'),
+      title: isDarkMode ? t('common.switchToLightMode') : t('common.switchToDarkMode'),
       testId: 'sidebar-theme-toggle',
     },
     {
@@ -514,18 +520,25 @@ export function SidebarAppControls(): JSX.Element {
 
   const renderItem = (it: (typeof items)[number]) => (
     <Tooltip key={it.key} title={it.title}>
-      <span
+      {/* 用真正的 <button>：此前是不可聚焦的 span，键盘够不到 AI 助手 / 快捷键 / 外观 / 设置 */}
+      <button
+        type="button"
         className="hoverable"
         onClick={it.onClick}
         data-testid={it.testId}
+        aria-label={it.title}
         style={{
           ...itemStyle,
+          background: 'none',
+          border: 'none',
           color: it.active ? 'var(--color-primary)' : 'var(--text-secondary)',
         }}
       >
-        <span style={{ fontSize: 15, display: 'inline-flex' }}>{it.icon}</span>
+        <span style={{ fontSize: 15, display: 'inline-flex' }} aria-hidden="true">
+          {it.icon}
+        </span>
         {it.label}
-      </span>
+      </button>
     </Tooltip>
   );
 

@@ -365,7 +365,7 @@ export const SqlInput: React.FC<SqlInputProps> = ({
       label: (
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
           <span>{col.column_name}</span>
-          <span style={{ color: tc.textTertiary, fontSize: 10 }}>{col.data_type}</span>
+          <span style={{ color: tc.textTertiary, fontSize: 11 }}>{col.data_type}</span>
         </div>
       ),
       dataType: col.data_type,
@@ -405,7 +405,7 @@ export const SqlInput: React.FC<SqlInputProps> = ({
               label: (
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
                   <span>{opt.columnName}</span>
-                  <span style={{ color: tc.textTertiary, fontSize: 10 }}>{opt.dataType}</span>
+                  <span style={{ color: tc.textTertiary, fontSize: 11 }}>{opt.dataType}</span>
                 </div>
               ),
             }))
@@ -446,7 +446,7 @@ export const SqlInput: React.FC<SqlInputProps> = ({
                         style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}
                       >
                         <span>{opt.columnName}</span>
-                        <span style={{ color: tc.textTertiary, fontSize: 10 }}>{opt.dataType}</span>
+                        <span style={{ color: tc.textTertiary, fontSize: 11 }}>{opt.dataType}</span>
                       </div>
                     ),
                   });
@@ -462,7 +462,7 @@ export const SqlInput: React.FC<SqlInputProps> = ({
                         style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}
                       >
                         <span>{opt.columnName}</span>
-                        <span style={{ color: tc.textTertiary, fontSize: 10 }}>{opt.dataType}</span>
+                        <span style={{ color: tc.textTertiary, fontSize: 11 }}>{opt.dataType}</span>
                       </div>
                     ),
                   });
@@ -524,7 +524,7 @@ export const SqlInput: React.FC<SqlInputProps> = ({
               label: (
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
                   <span>{opt.columnName}</span>
-                  <span style={{ color: tc.textTertiary, fontSize: 10 }}>{opt.dataType}</span>
+                  <span style={{ color: tc.textTertiary, fontSize: 11 }}>{opt.dataType}</span>
                 </div>
               ),
             })),
@@ -673,15 +673,18 @@ export const SqlInput: React.FC<SqlInputProps> = ({
       options={smartOptions}
       style={{ width: '100%', ...style }}
       className={className}
-      size={size}
       placeholder={placeholder}
-      dropdownMatchSelectWidth={false}
-      dropdownStyle={{ minWidth: 200, fontSize: 12, maxHeight: 300, overflowY: 'auto' }}
+      popupMatchSelectWidth={false}
+      // 下拉面板的尺寸走语义化 styles；size 要设在内层 Input 上（自定义输入时外层不认 size）
+      styles={{
+        popup: { root: { minWidth: 200, fontSize: 12, maxHeight: 300, overflowY: 'auto' } },
+      }}
       filterOption={filterOption}
       open={autoOpen || undefined}
     >
       <Input
         ref={inputRef}
+        size={size}
         autoCapitalize="none"
         autoComplete="off"
         autoCorrect="off"

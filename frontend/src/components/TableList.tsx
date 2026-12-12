@@ -235,7 +235,8 @@ const TableRow = React.memo(
             title={t.comment}
             style={{
               fontSize: 12,
-              color: t.comment ? 'var(--text-tertiary)' : 'var(--text-disabled)',
+              // 没有注释时的占位符也是要读的文字：用三级色，不用禁用色（浅色模式下只有 2.4:1）
+              color: 'var(--text-tertiary)',
               userSelect: 'none',
               WebkitUserSelect: 'none',
               overflow: 'hidden',
@@ -477,7 +478,7 @@ function ListHeader({
           >
             {labelMap[col.key]}
             {isActive && (
-              <span style={{ fontSize: 10, color: 'var(--color-primary)' }}>
+              <span style={{ fontSize: 11, color: 'var(--color-primary)' }}>
                 {sort.order === 'asc' ? '▲' : '▼'}
               </span>
             )}
@@ -1005,6 +1006,8 @@ function TableListComponent({
           background: 'var(--background-card)',
           display: contextReady ? 'flex' : 'none',
           alignItems: 'center',
+          // 窄窗口（1024 的最小窗）里放不下就换行。此前不换行，搜索框被挤成「搜…」
+          flexWrap: 'wrap',
           gap: 8,
         }}
       >
@@ -1020,6 +1023,7 @@ function TableListComponent({
                 disabled={!selectedRow}
                 title={selectedRow ? '' : t('common.pleaseSelectATable')}
                 onClick={() => selectedRow && onTableOpen?.(selectedRow, database)}
+              aria-label={t('common.globalSearch.openTable')}
               />
             </span>
           </Tooltip>
@@ -1031,12 +1035,15 @@ function TableListComponent({
                 disabled={!selectedRow}
                 title={selectedRow ? '' : t('common.pleaseSelectATable')}
                 onClick={() => selectedRow && onTableDesign?.(selectedRow, database)}
+              aria-label={t('common.designTable')}
               />
             </span>
           </Tooltip>
           <Tooltip title={t('common.createNewTable')}>
             <span>
-              <Button icon={<PlusOutlined />} size="small" onClick={onTableNew} />
+              <Button icon={<PlusOutlined />} size="small" onClick={onTableNew}
+                aria-label={t('common.createNewTable')}
+              />
             </span>
           </Tooltip>
           {onOpenER && (
@@ -1047,6 +1054,7 @@ function TableListComponent({
                   size="small"
                   onClick={onOpenER}
                   data-testid="table-list-open-er"
+                aria-label={t('common.mainLayout.viewERDiagram')}
                 />
               </span>
             </Tooltip>
@@ -1070,6 +1078,7 @@ function TableListComponent({
                     });
                   }
                 }}
+              aria-label={t('common.truncateTable')}
               />
             </span>
           </Tooltip>
@@ -1112,6 +1121,7 @@ function TableListComponent({
                     });
                   }
                 }}
+              aria-label={t('common.copyTable.title')}
               />
             </span>
           </Tooltip>
@@ -1123,6 +1133,7 @@ function TableListComponent({
                 disabled={!selectedRow}
                 title={selectedRow ? '' : t('common.pleaseSelectATable')}
                 onClick={() => selectedRow && onTableDump?.(selectedRow, database)}
+              aria-label={t('common.dumpSql')}
               />
             </span>
           </Tooltip>
@@ -1145,6 +1156,7 @@ function TableListComponent({
                     });
                   }
                 }}
+              aria-label={t('common.dropTable')}
               />
             </span>
           </Tooltip>
@@ -1155,6 +1167,7 @@ function TableListComponent({
                 icon={<ImportOutlined />}
                 size="small"
                 onClick={() => onImport?.(selectedRow || '', database)}
+              aria-label={t('common.importWizard')}
               />
             </span>
           </Tooltip>
@@ -1164,6 +1177,7 @@ function TableListComponent({
                 icon={<ExportOutlined />}
                 size="small"
                 onClick={() => onExport?.(selectedRow || '', database)}
+              aria-label={t('common.exportWizard')}
               />
             </span>
           </Tooltip>
@@ -1174,6 +1188,7 @@ function TableListComponent({
                 size="small"
                 onClick={refreshTablesRef}
                 loading={loading}
+              aria-label={t('common.refresh')}
               />
             </span>
           </Tooltip>
@@ -1190,7 +1205,7 @@ function TableListComponent({
           }}
           allowClear
           size="small"
-          style={{ width: 180, marginLeft: 'auto' }}
+          style={{ width: 200, minWidth: 160, marginLeft: 'auto', flexShrink: 0 }}
         />
 
         <Space size="small">
@@ -1263,6 +1278,7 @@ function TableListComponent({
                 size="small"
                 type="text"
                 onClick={() => setViewMode((prev) => (prev === 'list' ? 'grid' : 'list'))}
+              aria-label={viewMode === 'list' ? t('common.switchToGridView') : t('common.switchToListView')}
               />
             </span>
           </Tooltip>
@@ -1273,6 +1289,7 @@ function TableListComponent({
                 size="small"
                 type={showDetail ? 'primary' : 'text'}
                 onClick={() => setShowDetail((prev) => !prev)}
+              aria-label={showDetail ? t('common.hideDetail') : t('common.showDetail')}
               />
             </span>
           </Tooltip>

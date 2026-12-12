@@ -119,8 +119,20 @@ export function LogPanel({ onCollapse }: LogPanelProps) {
           ]}
         />
         <Space size="small">
-          <Button icon={<ClearOutlined />} size="small" type="text" onClick={handleClear} />
-          <Button icon={<DownloadOutlined />} size="small" type="text" onClick={handleExport} />
+          <Button
+            icon={<ClearOutlined />}
+            size="small"
+            type="text"
+            onClick={handleClear}
+            aria-label={t('common.logPanel.clear')}
+          />
+          <Button
+            icon={<DownloadOutlined />}
+            size="small"
+            type="text"
+            onClick={handleExport}
+            aria-label={t('common.export')}
+          />
           <a onClick={onCollapse} style={{ fontSize: 12, color: tc.primary }}>
             {t('common.hide')}
           </a>

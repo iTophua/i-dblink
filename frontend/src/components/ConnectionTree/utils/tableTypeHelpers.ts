@@ -36,7 +36,7 @@ export const formatRowCount = (count: number): string => {
 export const TABLE_NODE_STYLE = {
   cursor: 'pointer',
   padding: '1px 4px',
-  borderRadius: 3,
+  borderRadius: 4,
   display: 'inline-flex' as const,
   alignItems: 'center' as const,
   gap: 4,

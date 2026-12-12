@@ -39,11 +39,15 @@ function App() {
   useEffect(() => {
     if (settings.language) {
       i18n.changeLanguage(settings.language);
+      // 读屏软件按 <html lang> 决定用什么语音读；应用是中英双语，跟着界面语言走
+      document.documentElement.lang = settings.language === 'en-US' ? 'en' : 'zh-CN';
     }
   }, [settings.language]);
 
   // 主题：CSS 变量在渲染前已经由 main.tsx 写好，这里同步原生窗口，之后跟着设置切换
   const { effectiveMode, themeConfig } = useAppTheme(settings.themeMode, settings.themePreset);
+  // default 预设即 Pro 设计（兼容别名 'pro'）；pro-theme.css 以 data-theme-pro 标记启用同一套增强
+  const isPro = settings.themePreset === 'default' || settings.themePreset === 'pro';
 
   useEffect(() => {
     if (isWails) {
@@ -168,9 +172,15 @@ function App() {
       colorTextQuaternary: themeConfig.neutralColors.textDisabled,
       // 主按钮文字色：旧值取 background（近白），窗口底压深后必须固定为浅色系
       colorTextLightSolid: effectiveMode === 'dark' ? '#F5F7FA' : '#FFFFFF',
-      borderRadius: 8,
-      borderRadiusLG: 10,
-      borderRadiusSM: 6,
+      // 圆角三档 + 微档：控件 6、表面 8、浮层 12（Modal / Dropdown 另行指定），小号控件 4
+      borderRadius: 6,
+      borderRadiusLG: 8,
+      borderRadiusSM: 4,
+      // 链接色跟 info 走（antd 默认如此）。hover 在浅色模式往深走：infoHover 是更浅的蓝，白底只有 3.7:1
+      colorLink: themeConfig.colors.info,
+      colorLinkHover:
+        effectiveMode === 'dark' ? themeConfig.colors.infoHover : themeConfig.colors.infoActive,
+      colorLinkActive: themeConfig.colors.infoActive,
       fontSize: 14,
       fontSizeHeading1: 20,
       fontSizeHeading2: 16,
@@ -238,8 +248,8 @@ function App() {
         contentBg: themeConfig.neutralColors.surfaceElevated,
         headerBg: themeConfig.neutralColors.surfaceElevated,
         footerBg: themeConfig.neutralColors.surfaceElevated,
-        // 弹窗半径与标题字号：与主界面的卡片语汇保持一致
-        borderRadiusLG: 14,
+        // 弹窗用浮层圆角（12）；标题字号与主界面的卡片语汇保持一致
+        borderRadiusLG: 12,
         titleFontSize: 14,
       },
       Drawer: {
@@ -247,22 +257,18 @@ function App() {
       },
       Input: {
         colorBgContainer: themeConfig.neutralColors.backgroundCard,
-        borderRadius: 8,
         controlHeight: 32,
         controlHeightSM: 28,
       },
       Select: {
         colorBgContainer: themeConfig.neutralColors.backgroundCard,
-        borderRadius: 8,
         controlHeight: 32,
         controlHeightSM: 28,
       },
       Button: {
-        // 亮色为白字 / 暗色为深字，跟随浮层色阶，主色按钮始终清晰
-        primaryColor: themeConfig.neutralColors.surfaceElevated,
-        borderRadius: 8,
-        borderRadiusLG: 10,
-        borderRadiusSM: 6,
+        // 主按钮文字色：Pro 的实心主按钮铺的是压深过的渐变（两端白字都 ≥4.5:1），固定白字；
+        // 其余预设浅色底配白字、深色底配深字，跟随浮层色阶
+        primaryColor: isPro ? '#FFFFFF' : themeConfig.neutralColors.surfaceElevated,
         controlHeight: 32,
         controlHeightSM: 28,
         controlHeightLG: 40,
@@ -274,7 +280,7 @@ function App() {
       },
       Dropdown: {
         colorBgElevated: themeConfig.neutralColors.surfaceElevated,
-        borderRadiusLG: 10,
+        borderRadiusLG: 12,
       },
       Tooltip: {
         colorBgSpotlight: themeConfig.neutralColors.backgroundCard,
@@ -302,7 +308,9 @@ function App() {
 
   return (
     <ConfigProvider locale={antdLocale} theme={antdThemeConfig}>
-      <AntdApp>
+      {/* 顶部提示放在标签栏下面：默认的 top: 8 正好压在标签栏（也是窗口拖拽区）上，
+          执行失败的提示会把当前标签盖住；最多叠 3 条，连续报错不刷屏 */}
+      <AntdApp message={{ top: 56, maxCount: 3 }}>
         <ErrorBoundary>
           <AppInner />
         </ErrorBoundary>

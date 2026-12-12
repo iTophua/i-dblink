@@ -11,7 +11,7 @@
 
 .ant-drawer-section.ai-chat-drawer {
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--background-card);
   box-shadow: var(--shadow-panel);
   overflow: hidden;
@@ -43,7 +43,7 @@
   justify-content: center;
   width: 24px;
   height: 24px;
-  border-radius: 7px;
+  border-radius: 6px;
   background: var(--color-primary-alpha-15);
   color: var(--color-primary);
   font-size: 13px;
@@ -79,7 +79,7 @@
   justify-content: center;
   width: 48px;
   height: 48px;
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--color-warning-alpha-15);
   color: var(--color-warning);
   font-size: 22px;
@@ -122,7 +122,7 @@
   min-height: 34px;
   padding: 5px 10px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--background-toolbar);
   color: var(--text-primary);
   font-size: 12px;
@@ -181,7 +181,7 @@
 
 .ai-context-pill-caret {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-tertiary);
 }
 
@@ -262,7 +262,7 @@
 
 .ai-ctx-caret {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-tertiary);
   transition: transform 0.15s ease;
 }
@@ -427,7 +427,7 @@
 .ai-msg-bubble {
   max-width: 86%;
   padding: 8px 12px;
-  border-radius: 12px 12px 3px 12px;
+  border-radius: 12px 12px 4px 12px;
   background: var(--color-primary-alpha-15);
   color: var(--text-primary);
   font-size: 13px;
@@ -662,7 +662,7 @@
   justify-content: center;
   width: 48px;
   height: 48px;
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--color-primary-alpha-15);
   color: var(--color-primary);
   font-size: 22px;
@@ -705,7 +705,7 @@
   height: 100%;
   padding: 10px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--surface-elevated);
   text-align: left;
   cursor: pointer;
@@ -1017,7 +1017,7 @@
   margin: 8px 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--background);
 }
 

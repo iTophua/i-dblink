@@ -1,0 +1,70 @@
+/* theme-enhancements/08-dark-mode.css — 暗色模式全局增强
+ * 第 8 段（共 11 段）。段与段之间有层叠先后：入口 theme-enhancements.css 按
+ * 同样的顺序 @import，不要调换，也不要把这一段单独引到别处。 */
+/* ==================== 暗色模式全局增强 ==================== */
+[data-theme='dark'] body {
+  background: var(--background);
+  background-attachment: fixed;
+}
+
+[data-theme='dark'] body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.015;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  z-index: 9999;
+}
+
+[data-theme='dark'] .ant-layout {
+  background: transparent !important;
+}
+
+/* 主界面底板与右侧卡片的底色由 MainLayout 内联指定（窗口底色 / 卡片色），
+   必须从上面的 transparent 规则里排除，否则深色下底板与卡片都变透明，
+   圆角、投影、留缝全部看不见，卡片包裹感直接消失 */
+[data-theme='dark'] .ant-layout.app-shell {
+  background: var(--app-base) !important;
+}
+
+[data-theme='dark'] .ant-layout.app-panel {
+  background: var(--background-card) !important;
+}
+
+[data-theme='dark'] .ant-layout-content {
+  background: transparent !important;
+}
+
+[data-theme='dark'] .ant-layout-footer {
+  background: transparent !important;
+}
+
+[data-theme='dark'] .ant-pro-layout {
+  background: transparent !important;
+}
+
+[data-theme='dark'] .ant-pro-sider {
+  background: transparent !important;
+}
+
+[data-theme='dark'] .ant-segmented {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+[data-theme='dark'] .ant-segmented-item {
+  color: var(--text-tertiary) !important;
+}
+
+[data-theme='dark'] .ant-segmented-item-selected {
+  background: var(--background-active) !important;
+  color: var(--color-primary) !important;
+}
+
+[data-theme='dark'] .ant-segmented-thumb {
+  background: var(--background-active) !important;
+}

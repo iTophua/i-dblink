@@ -1,0 +1,419 @@
+/* theme-enhancements/04-controls.css — 通用控件：按钮、卡片、弹窗、输入框、下拉、提示、标签页、表格
+ * 第 4 段（共 11 段）。段与段之间有层叠先后：入口 theme-enhancements.css 按
+ * 同样的顺序 @import，不要调换，也不要把这一段单独引到别处。 */
+/* ==================== 按钮增强效果 ==================== */
+/* 主按钮：保留克制的立体反馈（细阴影 + 1px 上浮）。
+   旧规则把所有 box-shadow / transform / 伪元素都用 !important 抹平，
+   导致主按钮在界面里没有存在感；渐变光效仍关闭，避免显廉价。 */
+.ant-btn-primary {
+  position: relative;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.18s ease !important;
+  box-shadow:
+    0 1px 2px rgba(28, 28, 26, 0.12),
+    0 2px 8px var(--color-primary-alpha-15) !important;
+}
+
+.ant-btn-primary::before,
+.ant-btn-primary::after {
+  display: none !important;
+}
+
+.ant-btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 2px 4px rgba(28, 28, 26, 0.12),
+    0 6px 16px var(--color-primary-alpha-30) !important;
+}
+
+.ant-btn-primary:active:not(:disabled) {
+  transform: translateY(0) !important;
+  box-shadow: 0 1px 2px rgba(28, 28, 26, 0.12) !important;
+}
+
+/* 次按钮：扁平，hover 仅换色不浮起 */
+.ant-btn-default {
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease !important;
+}
+
+.ant-btn-default:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.ant-btn-default:active:not(:disabled) {
+  transform: translateY(0) !important;
+  box-shadow: none;
+}
+
+[data-theme='dark'] .ant-btn-primary {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.35),
+    0 2px 10px var(--color-primary-alpha-15) !important;
+}
+
+[data-theme='dark'] .ant-btn-primary:hover {
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.4),
+    0 8px 20px var(--color-primary-alpha-30) !important;
+}
+
+[data-theme='dark'] .ant-btn-default {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  background: rgba(255, 255, 255, 0.03) !important;
+}
+
+[data-theme='dark'] .ant-btn-default:hover {
+  background: var(--background-hover) !important;
+  border-color: var(--color-primary) !important;
+  color: var(--color-primary) !important;
+  box-shadow: none;
+}
+
+/* ==================== 卡片增强效果 ==================== */
+.ant-card {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  border: 1px solid var(--border-color-light, #e2e8f0);
+  position: relative;
+}
+
+.ant-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--color-primary),
+    var(--color-primary-hover),
+    var(--color-primary)
+  );
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  border-radius: 8px 8px 0 0;
+}
+
+/* SQL 预览卡片禁用悬浮动画 */
+.sql-preview-card,
+.sql-preview-card:hover {
+  transform: none !important;
+  box-shadow: none !important;
+  transition: none !important;
+}
+
+/* SQL 预览 Monaco Editor 禁用 focus outline */
+.sql-preview-card .monaco-editor.focused {
+  outline: none !important;
+}
+
+.sql-preview-card .monaco-editor .margin,
+.sql-preview-card .monaco-editor .monaco-editor-background {
+  transition: background-color 0.2s ease;
+}
+
+.ant-card:hover {
+  transform: translateY(-4px);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.08),
+    0 4px 12px rgba(0, 0, 0, 0.04);
+  border-color: var(--color-primary);
+}
+
+.ant-card:hover::before {
+  opacity: 1;
+}
+
+[data-theme='dark'] .ant-card {
+  border-color: rgba(255, 255, 255, 0.06) !important;
+  background: var(--background-card) !important;
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.35),
+    0 1px 3px rgba(0, 0, 0, 0.2) !important;
+}
+
+[data-theme='dark'] .ant-card:hover {
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.45),
+    0 6px 16px rgba(0, 0, 0, 0.3) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+/* ==================== 对话框增强效果 ==================== */
+
+.ant-modal-header {
+  background: linear-gradient(135deg, var(--background-card) 0%, var(--background-toolbar) 100%);
+  border-bottom: 1px solid var(--border-color-light);
+}
+
+.ant-modal-footer {
+  border-top: 1px solid var(--border-color-light);
+  background: var(--background-toolbar);
+}
+
+[data-theme='dark'] .ant-modal-header {
+  background: var(--background-card) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+[data-theme='dark'] .ant-modal-footer {
+  background: var(--background-toolbar) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+[data-theme='dark'] .ant-modal-mask {
+  backdrop-filter: blur(6px);
+  background: rgba(0, 0, 0, 0.65) !important;
+}
+
+/* ==================== 输入框增强效果 ==================== */
+.ant-input,
+.ant-input-affix-wrapper,
+.ant-select-selector,
+.ant-picker {
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  border-radius: 8px !important;
+}
+
+.ant-input:focus,
+.ant-input-focused,
+.ant-input-affix-wrapper-focused,
+.ant-select-focused .ant-select-selector,
+.ant-picker-focused {
+  border-color: var(--color-primary) !important;
+  box-shadow:
+    0 0 0 3px var(--focus-ring-color, rgba(0, 0, 0, 0.06)),
+    0 1px 3px rgba(0, 0, 0, 0.04) !important;
+}
+
+.ant-input:hover,
+.ant-input-affix-wrapper:hover,
+.ant-select-selector:hover,
+.ant-picker:hover {
+  border-color: var(--color-primary-hover) !important;
+}
+
+[data-theme='dark'] .ant-input,
+[data-theme='dark'] .ant-input-affix-wrapper,
+[data-theme='dark'] .ant-select-selector,
+[data-theme='dark'] .ant-picker {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  color: var(--text-primary) !important;
+}
+
+[data-theme='dark'] .ant-input::placeholder,
+[data-theme='dark'] .ant-input-affix-wrapper::placeholder {
+  color: rgba(255, 255, 255, 0.3) !important;
+}
+
+[data-theme='dark'] .ant-input:hover,
+[data-theme='dark'] .ant-input-affix-wrapper:hover,
+[data-theme='dark'] .ant-select-selector:hover,
+[data-theme='dark'] .ant-picker:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border-color: rgba(255, 255, 255, 0.15) !important;
+}
+
+[data-theme='dark'] .ant-input:focus,
+[data-theme='dark'] .ant-input-focused,
+[data-theme='dark'] .ant-input-affix-wrapper-focused,
+[data-theme='dark'] .ant-select-focused .ant-select-selector,
+[data-theme='dark'] .ant-picker-focused {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border-color: var(--color-primary) !important;
+  box-shadow:
+    0 0 0 3px var(--focus-ring-color, rgba(255, 255, 255, 0.06)),
+    0 1px 3px rgba(0, 0, 0, 0.2) !important;
+}
+
+/* 带 prefix / suffix / allowClear 的输入框是两层：外壳 .ant-input-affix-wrapper 里面还有一个
+   input.ant-input，上面的规则两层都命中，半透明底色叠了两遍——文字区域比四周亮一圈（antd 给内层
+   的透明底被 !important 盖掉了）。底色只由外壳出，内层三种状态都保持透明 */
+[data-theme='dark'] .ant-input-affix-wrapper > .ant-input,
+[data-theme='dark'] .ant-input-affix-wrapper > .ant-input:hover,
+[data-theme='dark'] .ant-input-affix-wrapper > .ant-input:focus {
+  background: transparent !important;
+}
+
+/* ==================== 下拉菜单增强效果 ==================== */
+/* 注：不覆盖 .ant-dropdown 的动画，Antd 自带的 slide-up 动画负责显示/隐藏；
+   此前 .ant-dropdown 上自定义的 dropdownFadeIn 动画已移除，避免与默认动画叠加导致闪烁 */
+.ant-dropdown-menu {
+  border-radius: 10px !important;
+  padding: 6px !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) !important;
+  background: var(--background-card);
+  /* 菜单项多（连接/库级右键菜单 20+ 项）时不再被窗口底部截断：
+     限高 + 内部滚动，定位由 antd 按可用空间自动翻转 */
+  max-height: calc(100vh - 80px) !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+}
+
+.ant-dropdown-menu-item {
+  border-radius: 8px !important;
+  padding: 8px 12px !important;
+  margin: 2px 0 !important;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.ant-dropdown-menu-item:hover {
+  background: var(--background-active) !important;
+  transform: translateX(2px);
+}
+
+[data-theme='dark'] .ant-dropdown-menu {
+  background: var(--background-card) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.03) !important;
+}
+
+[data-theme='dark'] .ant-dropdown-menu-item {
+  color: var(--text-secondary) !important;
+}
+
+[data-theme='dark'] .ant-dropdown-menu-item:hover {
+  background: var(--background-active) !important;
+  color: var(--color-primary) !important;
+}
+
+[data-theme='dark'] .ant-dropdown-menu-item-disabled {
+  color: rgba(255, 255, 255, 0.3) !important;
+}
+
+/* ==================== 工具提示增强效果 ==================== */
+.ant-tooltip-inner {
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  padding: 8px 12px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15) !important;
+}
+
+/* ==================== 标签页增强效果 ==================== */
+.ant-tabs-tab {
+  position: relative;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  border-radius: 8px 8px 0 0 !important;
+}
+
+.ant-tabs-tab::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 0;
+  height: 2.5px;
+  background: linear-gradient(90deg, var(--color-primary), var(--color-primary-hover));
+  transition: all 0.3s ease;
+  transform: translateX(-50%);
+  border-radius: 1px;
+}
+
+.ant-tabs-tab-active::after {
+  width: 80%;
+}
+
+.ant-tabs-tab:hover {
+  background: var(--background-hover) !important;
+  color: var(--color-primary) !important;
+}
+
+.ant-tabs-tab-active {
+  background: var(--background-card) !important;
+}
+
+.ant-tabs-nav::before {
+  background: var(--border-color-light) !important;
+}
+
+[data-theme='dark'] .ant-tabs-tab {
+  color: var(--text-tertiary) !important;
+}
+
+[data-theme='dark'] .ant-tabs-tab:hover {
+  color: var(--color-primary) !important;
+  background: rgba(255, 255, 255, 0.03) !important;
+}
+
+[data-theme='dark'] .ant-tabs-tab-active {
+  color: var(--color-primary) !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+
+[data-theme='dark'] .ant-tabs-tab-active::after {
+  background: linear-gradient(90deg, var(--color-primary), var(--color-primary-hover)) !important;
+  box-shadow: 0 0 8px var(--focus-ring-color, rgba(255, 255, 255, 0.04));
+}
+
+[data-theme='dark'] .ant-tabs-nav::before {
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+
+[data-theme='dark'] .ant-tabs-ink-bar {
+  background: linear-gradient(90deg, var(--color-primary), var(--color-primary-hover)) !important;
+}
+
+/* ==================== 表格增强效果 ==================== */
+/* 表头：13px 常规字重 + 次级文本色 + 1px 边框。
+   旧规则 11px / 全大写 / 主色字 + 2px 主色下边框，在中文数据界面里刺眼且难读，
+   还与 App.tsx 的 Table.headerFontSize=13 直接冲突（靠 !important 硬压）。 */
+.ant-table-thead > tr > th {
+  background: var(--background-toolbar) !important;
+  font-weight: 600 !important;
+  font-size: 13px !important;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-secondary) !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+
+.ant-table-tbody > tr {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.ant-table-tbody > tr:hover > td {
+  background: var(--background-hover) !important;
+}
+
+[data-theme='dark'] .ant-table {
+  background: transparent !important;
+  color: var(--text-primary) !important;
+}
+
+[data-theme='dark'] .ant-table-thead > tr > th {
+  background: var(--background-toolbar) !important;
+  color: var(--text-secondary) !important;
+  border-bottom: 1px solid var(--border) !important;
+  box-shadow: none;
+}
+
+[data-theme='dark'] .ant-table-tbody > tr > td {
+  background: transparent !important;
+  border-bottom-color: rgba(255, 255, 255, 0.04) !important;
+  color: var(--text-primary) !important;
+}
+
+[data-theme='dark'] .ant-table-tbody > tr:hover > td {
+  background: var(--background-hover) !important;
+}
+
+[data-theme='dark'] .ant-table-wrapper .ant-table-row-cell-break-word {
+  color: var(--text-primary) !important;
+}
+
+[data-theme='dark'] .ant-empty-description {
+  color: var(--text-tertiary) !important;
+}

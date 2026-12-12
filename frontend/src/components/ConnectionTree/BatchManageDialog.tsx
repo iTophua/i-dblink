@@ -11,6 +11,7 @@ import type { Connection, ConnectionGroup } from '../../stores/appStore';
 import { DatabaseIcon } from '../DatabaseIcon';
 import { api } from '../../api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
+import { GroupIcon } from './components/GroupIcon';
 
 interface BatchManageDialogProps {
   open: boolean;
@@ -69,7 +70,7 @@ export function BatchManageDialog({
         const group = groups.find((g) => g.id === groupId);
         return group ? (
           <span>
-            <span style={{ marginRight: 4 }}>{group.icon}</span>
+            <GroupIcon icon={group.icon} style={{ marginRight: 4 }} />
             {group.name}
           </span>
         ) : (
@@ -177,7 +178,8 @@ export function BatchManageDialog({
         key: g.id,
         label: (
           <span>
-            {g.icon} {g.name}
+            <GroupIcon icon={g.icon} style={{ marginRight: 4 }} />
+            {g.name}
           </span>
         ),
       })),

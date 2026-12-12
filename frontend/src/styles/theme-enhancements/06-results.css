@@ -1,0 +1,435 @@
+/* theme-enhancements/06-results.css — 结果区与反馈：查询结果、状态栏、标签徽标、消息、通知、加载、chip、语句执行按钮
+ * 第 6 段（共 11 段）。段与段之间有层叠先后：入口 theme-enhancements.css 按
+ * 同样的顺序 @import，不要调换，也不要把这一段单独引到别处。 */
+/* ==================== 查询结果区 ==================== */
+/* 顶部只留编辑标记与操作，统计信息收到底部状态条 */
+.result-grid-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--background-toolbar);
+}
+
+.result-grid-tag {
+  margin: 0 !important;
+  font-size: 11px !important;
+  line-height: 18px !important;
+}
+
+.result-grid-tag.is-editable {
+  background: var(--color-primary-alpha-15) !important;
+  color: var(--color-primary) !important;
+  border: 1px solid var(--color-primary-alpha-30) !important;
+}
+
+.result-grid-tag.is-dirty {
+  background: var(--color-warning-alpha-15) !important;
+  color: var(--color-warning) !important;
+  border: 1px solid var(--color-warning-alpha-30) !important;
+}
+
+.result-grid-status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 10px;
+  border-top: 1px solid var(--border-color);
+  background: var(--background-card);
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.result-grid-status strong {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.result-grid-status .is-warning {
+  color: var(--color-warning);
+}
+
+/* 多结果切换条：替代内层 card Tabs，省掉一层 tab 栏 */
+.result-grid-switcher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--background-card);
+  overflow-x: auto;
+}
+
+/* 多结果容器：所有结果保持挂载，仅隐藏非当前项以保留编辑状态 */
+.result-grid-stack {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.result-grid-pane {
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+/* 查询错误：图标 + 可滚动等宽详情，长报错不再当标题溢出 */
+.result-grid-error {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+}
+
+.result-grid-error-icon {
+  font-size: 28px;
+  color: var(--color-error);
+}
+
+.result-grid-error-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.result-grid-error-detail {
+  max-width: min(640px, 90%);
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-family-code);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+  text-align: left;
+}
+
+/* 消息面板 */
+.result-messages {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--background-card);
+}
+
+.result-messages > .ant-empty {
+  margin: auto;
+}
+
+.result-messages-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 2px 12px;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.result-messages-list {
+  flex: 1;
+  overflow: auto;
+  padding: 10px 12px;
+  font-family: var(--font-family-code);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.result-messages-list > div {
+  margin-bottom: 6px;
+  word-break: break-all;
+}
+
+.result-messages-list .is-error {
+  color: var(--color-error);
+}
+
+.result-messages-list .is-warning {
+  color: var(--color-warning);
+}
+
+.result-messages-list .is-success {
+  color: var(--color-success);
+}
+
+/* ==================== 状态栏增强效果 ==================== */
+/* 渐变背景 + 顶部 inset 高光（与顶部工具栏呼应，形成上下光源统一） */
+.status-bar-enhanced {
+  background: var(--background-toolbar) !important;
+  border-top: 1px solid var(--border-color-light) !important;
+}
+
+[data-theme='dark'] .status-bar-enhanced {
+  background: var(--background-toolbar) !important;
+  border-top: 1px solid var(--border-color) !important;
+}
+
+/* ==================== 徽标和标签增强效果 ==================== */
+/* 只定形状，不定颜色：带语义色的标签（表 / 视图筛选、processing、success…）各自带色。
+   旧规则在深色下给所有 .ant-tag 强制灰底灰字，语义色在深色模式下全被抹掉 */
+.ant-tag {
+  border-radius: var(--radius-surface) !important;
+  padding: 2px 8px !important;
+  font-weight: 500 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.ant-tag:hover {
+  transform: scale(1.05);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.ant-badge-count {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2) !important;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.ant-badge-count:hover {
+  transform: scale(1.1);
+}
+
+[data-theme='dark'] .ant-badge-count {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4) !important;
+}
+
+/* ==================== 消息提示增强效果 ==================== */
+.ant-message-notice {
+  animation: messageSlideIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes messageSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+[data-theme='dark'] .ant-message {
+  color: var(--text-primary) !important;
+}
+
+[data-theme='dark'] .ant-message-notice-content {
+  background: var(--background-card) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 10px !important;
+  box-shadow:
+    0 16px 48px rgba(0, 0, 0, 0.5),
+    0 8px 24px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  padding: 12px 20px !important;
+}
+
+[data-theme='dark'] .ant-message-success .ant-message-content {
+  color: var(--color-success) !important;
+}
+
+[data-theme='dark'] .ant-message-error .ant-message-content {
+  color: var(--color-error) !important;
+}
+
+[data-theme='dark'] .ant-message-warning .ant-message-content {
+  color: var(--color-warning) !important;
+}
+
+[data-theme='dark'] .ant-message-info .ant-message-content {
+  color: var(--color-info) !important;
+}
+
+[data-theme='dark'] .ant-message .anticon {
+  color: var(--color-primary) !important;
+}
+
+[data-theme='dark'] .ant-message-success .anticon {
+  color: var(--color-success) !important;
+}
+
+[data-theme='dark'] .ant-message-error .anticon {
+  color: var(--color-error) !important;
+}
+
+[data-theme='dark'] .ant-message-warning .anticon {
+  color: var(--color-warning) !important;
+}
+
+[data-theme='dark'] .ant-message-info .anticon {
+  color: var(--color-info) !important;
+}
+
+/* ==================== 通知提醒增强效果 ==================== */
+[data-theme='dark'] .ant-notification {
+  color: var(--text-primary) !important;
+}
+
+[data-theme='dark'] .ant-notification-notice {
+  background: var(--background-card) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 12px !important;
+  box-shadow:
+    0 16px 64px rgba(0, 0, 0, 0.5),
+    0 8px 24px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+[data-theme='dark'] .ant-notification-notice-message {
+  color: var(--text-primary) !important;
+  font-weight: 600 !important;
+}
+
+[data-theme='dark'] .ant-notification-notice-description {
+  color: var(--text-tertiary) !important;
+}
+
+[data-theme='dark'] .ant-notification-notice-close {
+  color: var(--text-tertiary) !important;
+}
+
+[data-theme='dark'] .ant-notification-notice-close:hover {
+  color: var(--text-secondary) !important;
+}
+
+[data-theme='dark'] .ant-notification .anticon {
+  color: var(--color-primary) !important;
+}
+
+/* ==================== 加载动画增强 ==================== */
+.ant-spin-nested-loading > div > .ant-spin {
+  max-height: none !important;
+}
+
+.ant-spin-blur {
+  opacity: 0.6;
+  filter: blur(2px);
+  user-select: none;
+  pointer-events: none;
+}
+
+@keyframes shimmerLoading {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* ==================== 分页器统一 chip 语言 ==================== */
+.ant-pagination .ant-pagination-item {
+  border-radius: 6px;
+  min-width: 28px;
+  height: 26px;
+  line-height: 24px;
+}
+
+.ant-pagination .ant-pagination-item a {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.ant-pagination .ant-pagination-item-active {
+  border-color: var(--color-primary);
+}
+
+.ant-pagination .ant-pagination-item-active a {
+  color: var(--color-primary);
+}
+
+.ant-pagination .ant-pagination-prev,
+.ant-pagination .ant-pagination-next {
+  min-width: 28px;
+  height: 26px;
+  line-height: 26px;
+}
+
+/* ==================== 标签页 chip 化（demo 同款形态） ==================== */
+/* card / editable-card 类型：未选中透明、hover 浅底、选中浮起小卡片（边框+微阴影） */
+.ant-tabs.ant-tabs-card > .ant-tabs-nav .ant-tabs-tab {
+  border-radius: 8px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  margin-top: 5px;
+  margin-bottom: 5px;
+  padding: 3px 10px;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.ant-tabs.ant-tabs-card > .ant-tabs-nav .ant-tabs-tab:hover {
+  background: var(--background-hover) !important;
+}
+
+.ant-tabs.ant-tabs-card > .ant-tabs-nav .ant-tabs-tab-active {
+  background: var(--background-card) !important;
+  border-color: var(--border-color) !important;
+  box-shadow: 0 1px 3px light-dark(rgba(20, 28, 45, 0.08), rgba(0, 0, 0, 0.35));
+}
+
+.ant-tabs.ant-tabs-card > .ant-tabs-nav .ant-tabs-tab .ant-tabs-tab-btn {
+  color: var(--text-secondary) !important;
+  font-size: 13px;
+}
+
+.ant-tabs.ant-tabs-card.ant-tabs-editable-card
+  > .ant-tabs-nav
+  .ant-tabs-tab-active
+  .ant-tabs-tab-btn {
+  color: var(--text-primary) !important;
+}
+
+.ant-tabs.ant-tabs-card > .ant-tabs-nav .ant-tabs-tab-remove {
+  margin-inline-start: 2px !important;
+  margin-inline-end: -4px !important;
+  color: var(--text-tertiary) !important;
+}
+
+.ant-tabs.ant-tabs-card.ant-tabs-editable-card > .ant-tabs-nav .ant-tabs-tab-remove:hover {
+  color: var(--text-primary) !important;
+}
+
+/* ==================== SQL 编辑器：语句级执行按钮（gutter ▶） ==================== */
+/* 实心圆 + 镂空三角的「播放」按钮：比原先 12px 灰色小三角更醒目。
+   颜色来自 mask + background-color，随主题变量自动适配 */
+.sql-run-stmt-glyph {
+  cursor: pointer;
+  background-color: var(--color-primary);
+  -webkit-mask-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M8 1.4a6.6 6.6 0 1 0 0 13.2A6.6 6.6 0 0 0 8 1.4Zm-1.3 3.5 5.2 3.1-5.2 3.1V4.9Z'/%3E%3C/svg%3E");
+  -webkit-mask-repeat: no-repeat;
+  /* 行号左侧的 glyph 车道宽度固定为一行行高（14px 字号约 21px），
+     mask 居中会贴住编辑器左边缘；右移 3px 让按钮与左边界、行号都有间隔 */
+  -webkit-mask-position: left 3px center;
+  -webkit-mask-size: 18px 18px;
+  mask-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M8 1.4a6.6 6.6 0 1 0 0 13.2A6.6 6.6 0 0 0 8 1.4Zm-1.3 3.5 5.2 3.1-5.2 3.1V4.9Z'/%3E%3C/svg%3E");
+  mask-repeat: no-repeat;
+  mask-position: left 3px center;
+  mask-size: 18px 18px;
+  opacity: 0.8;
+  transform-origin: center;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
+}
+
+.sql-run-stmt-glyph:hover {
+  opacity: 1;
+  transform: scale(1.12);
+}

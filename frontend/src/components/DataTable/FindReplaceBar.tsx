@@ -168,7 +168,8 @@ export function FindReplaceBar({
               icon={<UpOutlined />}
               onClick={() => onNavigate('prev')}
               disabled={matchCount === 0}
-              style={{ height: 22, width: 22, padding: 0, fontSize: 10 }}
+              style={{ height: 22, width: 22, padding: 0, fontSize: 11 }}
+            aria-label={t('common.findReplaceBar.previous', 'Previous (Shift+Enter)')}
             />
           </Tooltip>
           <Tooltip title={t('common.findReplaceBar.next', 'Next (Enter)')} placement="bottom">
@@ -178,7 +179,8 @@ export function FindReplaceBar({
               icon={<DownOutlined />}
               onClick={() => onNavigate('next')}
               disabled={matchCount === 0}
-              style={{ height: 22, width: 22, padding: 0, fontSize: 10 }}
+              style={{ height: 22, width: 22, padding: 0, fontSize: 11 }}
+            aria-label={t('common.findReplaceBar.next', 'Next (Enter)')}
             />
           </Tooltip>
         </Space>
@@ -195,7 +197,8 @@ export function FindReplaceBar({
             type="text"
             icon={<SwapOutlined />}
             onClick={() => setReplaceVisible(!replaceVisible)}
-            style={{ height: 22, width: 22, padding: 0, fontSize: 10 }}
+            style={{ height: 22, width: 22, padding: 0, fontSize: 11 }}
+          aria-label={replaceVisible ? t('common.findReplaceBar.hideReplace', 'Hide Replace') : t('common.findReplaceBar.showReplace', 'Show Replace')}
           />
         </Tooltip>
         <Tooltip title={t('common.findReplaceBar.close', 'Close (Escape)')} placement="bottom">
@@ -204,7 +207,8 @@ export function FindReplaceBar({
             type="text"
             icon={<CloseOutlined />}
             onClick={onClose}
-            style={{ height: 22, width: 22, padding: 0, fontSize: 10 }}
+            style={{ height: 22, width: 22, padding: 0, fontSize: 11 }}
+          aria-label={t('common.findReplaceBar.close', 'Close (Escape)')}
           />
         </Tooltip>
       </div>

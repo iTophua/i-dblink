@@ -743,6 +743,7 @@ export function SQLEditor({
               onClick={handlePopOutResult}
               style={{ padding: '0 4px', height: 18, fontSize: 12 }}
               title={t('common.popOutResult')}
+              aria-label={t('common.popOutResult')}
             />
           )}
           {allResults.length > 1 && (
@@ -760,13 +761,16 @@ export function SQLEditor({
             >
               <Tag
                 style={{
-                  fontSize: 10,
+                  fontSize: 11,
                   lineHeight: '16px',
                   cursor: 'pointer',
                   padding: '0 4px',
                   margin: 0,
+                  // 自己配 info 的淡底 + 文字：antd 的 processing 预设在 Ink 预设下是灰字压中灰底（2.4:1）
+                  background: 'var(--color-info-alpha-15)',
+                  color: 'var(--color-info)',
+                  border: '1px solid var(--color-info-alpha-30)',
                 }}
-                color="processing"
               >
                 {resultViewMode === 'auto'
                   ? t('common.autoDisplay')

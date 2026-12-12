@@ -199,7 +199,7 @@ export function ConnPicker() {
                 outline: 'none',
                 background: 'transparent',
                 color: 'var(--text-primary)',
-                fontSize: 12.5,
+                fontSize: 13,
                 fontFamily: 'inherit',
               }}
             />
@@ -211,7 +211,8 @@ export function ConnPicker() {
                   setActiveIndex(0);
                 }}
                 style={{
-                  color: 'var(--text-disabled)',
+                  // 可点的操作文字，不是禁用态
+                  color: 'var(--text-tertiary)',
                   fontSize: 12,
                   cursor: 'pointer',
                   flexShrink: 0,
@@ -296,7 +297,7 @@ export function ConnPicker() {
             padding: '4px 10px',
             borderTop: '1px solid var(--border)',
             fontSize: 11,
-            color: 'var(--text-disabled)',
+            color: 'var(--text-tertiary)',
             display: 'flex',
             justifyContent: 'space-between',
           }}

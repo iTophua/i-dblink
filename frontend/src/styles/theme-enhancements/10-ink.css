@@ -1,0 +1,268 @@
+/* theme-enhancements/10-ink.css — Ink 预设专属
+ * 第 10 段（共 11 段）。段与段之间有层叠先后：入口 theme-enhancements.css 按
+ * 同样的顺序 @import，不要调换，也不要把这一段单独引到别处。 */
+/* ==================== Ink 墨色主题专属增强 ==================== */
+/* 浓墨淡彩：黑白灰基底 + 朱砂红点缀，东方水墨意境 */
+/* body 背景跟随主题变量（--background），不硬编码白/黑 */
+
+[data-theme-preset='ink'][data-theme='dark'] body::before {
+  opacity: 0;
+}
+
+/* --- 卡片顶部黑白微光 --- */
+[data-theme-preset='ink'] .ant-card::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.04) 20%,
+    rgba(0, 0, 0, 0.06) 50%,
+    rgba(0, 0, 0, 0.04) 80%,
+    transparent 100%
+  );
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-card::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.03) 20%,
+    rgba(255, 255, 255, 0.05) 50%,
+    rgba(255, 255, 255, 0.03) 80%,
+    transparent 100%
+  );
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-card {
+  border-color: rgba(255, 255, 255, 0.06) !important;
+  background: var(--background-card) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6) !important;
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-card:hover {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.7),
+    0 0 0 0.5px rgba(255, 255, 255, 0.06) !important;
+}
+
+/* --- Tab 下划线用纯黑/白 --- */
+[data-theme-preset='ink'] .ant-tabs-tab::after {
+  background: linear-gradient(90deg, #333333, #000000);
+}
+
+[data-theme-preset='ink'] .ant-tabs-tab:hover {
+  color: #000000 !important;
+}
+
+[data-theme-preset='ink'] .ant-tabs-tab-active::after {
+  width: 80%;
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-tabs-tab::after {
+  background: linear-gradient(90deg, #888888, #ffffff);
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-tabs-tab:hover {
+  color: #ffffff !important;
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-tabs-tab-active {
+  color: #ffffff !important;
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-tabs-tab-active::after {
+  background: linear-gradient(90deg, #aaaaaa, #ffffff) !important;
+  box-shadow: none;
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-tabs-ink-bar {
+  background: #ffffff !important;
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-tabs-nav::before {
+  background: rgba(255, 255, 255, 0.04) !important;
+}
+
+/* --- 表格表头黑白风格 --- */
+[data-theme-preset='ink'] .ant-table-thead > tr > th {
+  background: linear-gradient(180deg, #f5f5f5 0%, #ebebeb 100%) !important;
+  color: #000000 !important;
+  border-bottom: 2px solid #000000 !important;
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-table-thead > tr > th {
+  background: linear-gradient(180deg, #111111 0%, #0a0a0a 100%) !important;
+  color: #888888 !important;
+  border-bottom: 1.5px solid rgba(255, 255, 255, 0.15) !important;
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-table-tbody > tr:hover > td {
+  background: rgba(255, 255, 255, 0.04) !important;
+}
+
+/* --- 连接树黑白 --- */
+[data-theme-preset='ink'][data-theme='dark'] .connection-tree .ant-tree-node-content-wrapper:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: #ffffff !important;
+  border-left-color: #ffffff;
+}
+
+[data-theme-preset='ink'][data-theme='dark']
+  .connection-tree
+  .ant-tree-node-selected
+  .ant-tree-node-content-wrapper {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #ffffff !important;
+  border-left-color: #ffffff;
+  box-shadow: none;
+}
+
+[data-theme-preset='ink'][data-theme='dark']
+  .connection-tree
+  .ant-tree-node-content-wrapper:hover
+  .ant-tree-iconEle {
+  color: #ffffff !important;
+}
+
+[data-theme-preset='ink'][data-theme='dark']
+  .connection-tree
+  .ant-tree-node-selected
+  .ant-tree-node-content-wrapper
+  .ant-tree-iconEle {
+  color: #ffffff !important;
+}
+
+[data-theme-preset='ink'] .connection-tree .ant-tree-node-content-wrapper:hover {
+  border-left-color: #000000;
+}
+
+[data-theme-preset='ink'] .connection-tree .ant-tree-node-selected .ant-tree-node-content-wrapper {
+  border-left-color: #000000;
+}
+
+/* --- 侧边栏：跟随主题变量，不硬编码黑白 --- */
+[data-theme-preset='ink'] .sidebar-enhanced::after {
+  background: var(--text-primary);
+}
+
+[data-theme-preset='ink'] .sidebar-enhanced {
+  border-right-color: var(--border-color) !important;
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .sidebar-enhanced {
+  background: var(--app-base) !important;
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .sidebar-enhanced::after {
+  background: rgba(255, 255, 255, 0.15);
+  box-shadow: none;
+}
+
+/* --- 按钮 hover 黑白 --- */
+[data-theme-preset='ink'][data-theme='dark'] .toolbar-btn:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: #ffffff !important;
+  box-shadow: none;
+}
+
+/* --- Modal：跟随主题变量 --- */
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-modal-header {
+  background: var(--background-card) !important;
+  border-bottom: 1px solid var(--border-color) !important;
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-modal-footer {
+  background: var(--background-toolbar) !important;
+  border-top: 1px solid var(--border-color) !important;
+}
+
+/* --- 下拉菜单黑白 --- */
+[data-theme-preset='ink'][data-theme='dark'] .ant-dropdown-menu {
+  background: rgba(10, 10, 10, 0.98) !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-dropdown-menu-item:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: #ffffff !important;
+}
+
+/* --- 选中文本黑白 --- */
+[data-theme-preset='ink'] ::selection {
+  background: rgba(0, 0, 0, 0.15);
+  color: #000000;
+}
+
+[data-theme-preset='ink'][data-theme='dark'] ::selection {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+/* --- 状态栏：跟随主题变量 --- */
+[data-theme-preset='ink'][data-theme='dark'] .status-bar-enhanced {
+  background: var(--background-toolbar) !important;
+  border-top: 1px solid var(--border-color) !important;
+}
+
+/* --- Focus ring 黑白 --- */
+[data-theme-preset='ink'] .ant-input:focus,
+[data-theme-preset='ink'] .ant-input-focused,
+[data-theme-preset='ink'] .ant-input-affix-wrapper-focused,
+[data-theme-preset='ink'] .ant-select-focused .ant-select-selector,
+[data-theme-preset='ink'] .ant-picker-focused {
+  border-color: #000000 !important;
+  box-shadow:
+    0 0 0 3px rgba(0, 0, 0, 0.08),
+    0 1px 3px rgba(0, 0, 0, 0.04) !important;
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-input:focus,
+[data-theme-preset='ink'][data-theme='dark'] .ant-input-focused,
+[data-theme-preset='ink'][data-theme='dark'] .ant-input-affix-wrapper-focused,
+[data-theme-preset='ink'][data-theme='dark'] .ant-select-focused .ant-select-selector,
+[data-theme-preset='ink'][data-theme='dark'] .ant-picker-focused {
+  border-color: #ffffff !important;
+  box-shadow:
+    0 0 0 3px rgba(255, 255, 255, 0.08),
+    0 1px 3px rgba(0, 0, 0, 0.3) !important;
+}
+
+/* --- Message/Notification 黑白 --- */
+[data-theme-preset='ink'][data-theme='dark'] .ant-message-notice-content {
+  background: rgba(10, 10, 10, 0.98) !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-notification-notice {
+  background: rgba(10, 10, 10, 0.98) !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+/* --- Segmented 黑白 --- */
+[data-theme-preset='ink'][data-theme='dark'] .ant-segmented {
+  background: rgba(255, 255, 255, 0.03) !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-segmented-item-selected {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+}
+
+[data-theme-preset='ink'][data-theme='dark'] .ant-segmented-thumb {
+  background: rgba(255, 255, 255, 0.1) !important;
+}
+
+/* --- 滚动条黑白 --- */
+[data-theme-preset='ink'][data-theme='dark'] ::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.01);
+}
+
+[data-theme-preset='ink'][data-theme='dark'] ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+[data-theme-preset='ink'][data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.12);
+}

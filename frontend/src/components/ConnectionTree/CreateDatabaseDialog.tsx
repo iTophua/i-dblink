@@ -42,10 +42,12 @@ export function CreateDatabaseDialog({
   const loadingRef = useRef(false);
   const lastConnectionIdRef = useRef<string>('');
 
-  // 当弹窗关闭时重置表单
+  // 当弹窗关闭时重置本地的选项状态。表单本身不用在这里 resetFields：Modal 是 destroyOnHidden，
+  // 关闭后 <Form> 已经卸载，这时调 form.resetFields() 会在每次启动时（open=false 挂载）报
+  // 「Instance created by useForm is not connected to any Form element」；字段的清理交给
+  // <Form preserve={false}>——卸载的字段下次挂载时回到 initialValues
   useEffect(() => {
     if (!open) {
-      form.resetFields();
       setSelectedCharset('utf8mb4');
       setCharsetOptions([]);
       setCollationOptions([]);
@@ -286,7 +288,7 @@ export function CreateDatabaseDialog({
       transitionName=""
       maskTransitionName=""
     >
-      <Form form={form} layout="vertical" initialValues={{ charset: 'utf8mb4' }}>
+      <Form form={form} layout="vertical" initialValues={{ charset: 'utf8mb4' }} preserve={false}>
         <Form.Item
           name="databaseName"
           label={t('common.databaseName')}

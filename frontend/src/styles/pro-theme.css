@@ -42,16 +42,17 @@
 }
 
 /* ==================== 2. 渐变主按钮与品牌标 ==================== */
-[data-theme-pro] .ant-btn-primary {
+/* 只管实心的普通主按钮：危险操作的按钮不铺品牌渐变。
+   文字色不在这里写——由 App.tsx 的 Button.primaryColor 决定（Pro 固定白字，渐变两端都压到白字 ≥4.5:1） */
+[data-theme-pro] .ant-btn-primary:not(.ant-btn-dangerous) {
   background-image: var(--color-primary-gradient) !important;
-  color: #FFFFFF !important;
   border: none !important;
   box-shadow:
     0 4px 14px rgba(99, 102, 241, 0.30),
     inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
 }
 
-[data-theme-pro] .ant-btn-primary:hover {
+[data-theme-pro] .ant-btn-primary:not(.ant-btn-dangerous):hover {
   background-image: var(--color-primary-gradient) !important;
   filter: brightness(1.07);
   box-shadow:
@@ -59,7 +60,7 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
 }
 
-[data-theme-pro] .ant-btn-primary:active:not(:disabled) {
+[data-theme-pro] .ant-btn-primary:not(.ant-btn-dangerous):active:not(:disabled) {
   filter: brightness(0.96);
   box-shadow: 0 2px 8px rgba(99, 102, 241, 0.28) !important;
 }
@@ -91,7 +92,7 @@
 }
 
 /* ==================== 4. 连接树选中节点：圆角渐变卡（非扁平淡紫块） ==================== */
-/* theme-enhancements.css 里有 border-radius:0 !important / margin:0 !important 的
+/* theme-enhancements/05-shell.css 里有 border-radius:0 !important / margin:0 !important 的
    扁平行规则，Pro 的卡片化必须同权重覆盖，否则选中态永远是一块方形色带 */
 [data-theme-pro] .connection-tree .ant-tree-node-content-wrapper {
   border-radius: 6px !important;
@@ -136,58 +137,20 @@
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.14), 0 0 16px rgba(99, 102, 241, 0.08) !important;
 }
 
-/* ==================== 6. 连接行组件（ProConnectionRow 用） ==================== */
-.pro-conn-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 2px 8px;
-  padding: 7px 9px;
-  border-radius: 9px;
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition: background 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
-}
-
-.pro-conn-row:hover {
-  background: var(--background-hover);
-}
-
-.pro-conn-row.active {
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.13), rgba(139, 92, 246, 0.06));
-  border-color: rgba(99, 102, 241, 0.26);
-  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.10);
-}
-
+/* ==================== 6. 数据库类型徽标 ==================== */
 .pro-db-badge {
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: var(--radius-surface);
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: var(--font-family-code);
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 700;
   color: #fff;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
-}
-
-.pro-status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.pro-status-dot.on {
-  background: #34D399;
-  box-shadow: 0 0 8px rgba(52, 211, 153, 0.5);
-}
-
-.pro-status-dot.off {
-  background: var(--text-disabled);
 }
 
 /* 连接节点双行（名称 + host:port 副行）：让 antd 包装器随内容增高，呈卡片节奏 */
@@ -195,7 +158,7 @@
   line-height: 1.6;
   /* theme-enhancements 的 1px 4px 密度过于拥挤，Pro 下放松行内边距 */
   padding: 4px 8px !important;
-  border-radius: 7px !important;
+  border-radius: var(--radius-control) !important;
 }
 
 /* 行间留白：11 个连接堆叠时不再粘成一片 */
@@ -207,41 +170,56 @@
 .pro-db-badge.sm {
   width: 18px;
   height: 18px;
-  border-radius: 5px;
-  font-size: 8px;
+  border-radius: var(--radius-control);
+  /* 8px 的字母在 Retina 上也认不出来；9px + 700 字重是能读的下限 */
+  font-size: 9px;
+  font-weight: 700;
   letter-spacing: -0.2px;
 }
 
-/* 数据库类型渐变徽标配色（与环境色相区分的品牌色） */
+/* 数据库类型渐变徽标配色：两端都要让白字 ≥4.5:1（最浅的一端不低于 5:1） */
 .pro-db-mysql {
-  background: linear-gradient(135deg, #06B6D4, #0284C7);
+  background: linear-gradient(135deg, #0E7490, #0369A1);
 }
 
 .pro-db-postgresql,
 .pro-db-kingbase,
 .pro-db-highgo,
 .pro-db-vastbase {
-  background: linear-gradient(135deg, #60A5FA, #4F46E5);
+  background: linear-gradient(135deg, #4F46E5, #7C3AED);
+}
+
+/* MariaDB 沿用 MySQL 的青蓝；此前没有这一类，徽标透明、白字在浅色模式下看不见 */
+.pro-db-mariadb {
+  background: linear-gradient(135deg, #0E7490, #0369A1);
+}
+
+.pro-db-clickhouse {
+  background: linear-gradient(135deg, #B45309, #9A3412);
+}
+
+.pro-db-tdengine {
+  background: linear-gradient(135deg, #2563EB, #1D4ED8);
 }
 
 .pro-db-oracle {
-  background: linear-gradient(135deg, #F87171, #DC2626);
+  background: linear-gradient(135deg, #B91C1C, #991B1B);
 }
 
 .pro-db-sqlserver {
-  background: linear-gradient(135deg, #FBBF24, #D97706);
+  background: linear-gradient(135deg, #B45309, #9A3412);
 }
 
 .pro-db-sqlite {
-  background: linear-gradient(135deg, #34D399, #059669);
+  background: linear-gradient(135deg, #047857, #065F46);
 }
 
 .pro-db-dameng {
-  background: linear-gradient(135deg, #F472B6, #DB2777);
+  background: linear-gradient(135deg, #BE185D, #9D174D);
 }
 
 .pro-db-default {
-  background: linear-gradient(135deg, #94A3B8, #64748B);
+  background: linear-gradient(135deg, #475569, #334155);
 }
 
 /* ==================== 7. 深层页面表面规范 ==================== */
@@ -252,7 +230,7 @@
 /* 注意：antd v6 的弹窗容器是 .ant-modal-container（v5 的 .ant-modal-content 已不存在） */
 [data-theme-pro] .ant-modal .ant-modal-container {
   padding: 0 !important;
-  border-radius: 14px !important;
+  border-radius: var(--radius-overlay) !important;
   border: 1px solid var(--border-color);
   box-shadow: 0 24px 64px rgba(20, 24, 45, 0.16), 0 2px 8px rgba(20, 24, 45, 0.08) !important;
   overflow: hidden;
@@ -312,7 +290,7 @@
 /* ---- 弹窗/抽屉内的 Tab：与工作区 Tab 同一语言 ---- */
 [data-theme-pro] .ant-modal .ant-tabs .ant-tabs-tab,
 [data-theme-pro] .ant-drawer .ant-tabs .ant-tabs-tab {
-  font-size: 12.5px;
+  font-size: 13px;
   padding: 8px 2px;
 }
 
@@ -335,7 +313,7 @@
 [data-theme-pro] .ant-input-number,
 [data-theme-pro] .ant-picker,
 [data-theme-pro] .ant-select .ant-select-selector {
-  border-radius: 7px !important;
+  border-radius: var(--radius-control) !important;
 }
 
 /* ---- 表格 / 浮层 / 空状态 ----
@@ -358,8 +336,3 @@
   font-size: 12px !important;
 }
 
-[data-theme-pro] .data-toolbar-input {
-  height: 26px !important;
-  border-radius: 6px !important;
-  font-size: 12px !important;
-}

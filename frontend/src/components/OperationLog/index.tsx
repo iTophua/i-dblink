@@ -123,7 +123,7 @@ export const OperationLog: React.FC<OperationLogProps> = ({ open, onClose }) => 
       }
       open={open}
       onClose={onClose}
-      width={420}
+      size={420}
       placement="right"
       extra={
         <Button
@@ -182,11 +182,11 @@ export const OperationLog: React.FC<OperationLogProps> = ({ open, onClose }) => 
                   <Space size={4}>
                     <span style={{ fontSize: 12 }}>{t(actionLabelMap[item.action] || item.action)}</span>
                     {item.success ? (
-                      <Tag color="success" style={{ fontSize: 10, lineHeight: '16px', padding: '0 4px', margin: 0 }}>
+                      <Tag color="success" style={{ fontSize: 11, lineHeight: '16px', padding: '0 4px', margin: 0 }}>
                         <CheckCircleOutlined /> {t('common.success')}
                       </Tag>
                     ) : (
-                      <Tag color="error" style={{ fontSize: 10, lineHeight: '16px', padding: '0 4px', margin: 0 }}>
+                      <Tag color="error" style={{ fontSize: 11, lineHeight: '16px', padding: '0 4px', margin: 0 }}>
                         <CloseCircleOutlined /> {t('common.error')}
                       </Tag>
                     )}

@@ -10,14 +10,15 @@
      深色下再压暗一档，卡片才有可见的浮起高度 */
   --app-base: var(--background);
 
-  /* Fallback values - will be overridden by dynamic theme variables from App.tsx */
-  --color-primary: #4A5DD6;
-  --color-primary-hover: #5D6EE0;
-  --color-primary-active: #3E4FBF;
-  --color-success: #059669;
-  --color-warning: #F59E0B;
-  --color-error: #EF4444;
-  --color-info: #3B82F6;
+  /* 注入前的回退值：与 theme.ts 的 PRO_LIGHT（默认预设）逐项一致——applyThemeBeforeRender 在
+     渲染前就会用真实令牌覆盖，这里只保证那一帧之前的颜色也是对的。改 theme.ts 时同步这里 */
+  --color-primary: #5457E8;
+  --color-primary-hover: #4F46E5;
+  --color-primary-active: #4338CA;
+  --color-success: #047857;
+  --color-warning: #B45309;
+  --color-error: #DC2626;
+  --color-info: #2563EB;
 
   --color-primary-alpha-15: color-mix(in srgb, var(--color-primary) 15%, transparent);
   --color-primary-alpha-30: color-mix(in srgb, var(--color-primary) 30%, transparent);
@@ -33,34 +34,36 @@
   /* 全屏加载遮罩：跟随主题底色，避免暗色模式下出现白色蒙层 */
   --overlay-scrim: color-mix(in srgb, var(--background) 80%, transparent);
 
-  --text-primary: #1B1B1A;
-  --text-secondary: #4A4A46;
-  --text-tertiary: #77776F;
-  --text-disabled: #8A93A5;
+  --text-primary: #191B23;
+  --text-secondary: #4A4E5C;
+  --text-tertiary: #626878;
+  --text-disabled: #A0A6B4;
 
   /* 边框变量统一引用动态 --border（由 App.tsx 从主题注入），
      确保 --border-color 系列也跟随主题/暗色模式变化。
      旧代码大量引用 --border-color，这里做透明转发，零破坏性。 */
-  --border-color: var(--border, #DDDDD7);
-  --border-color-light: var(--border-light, #E9E9E4);
-  --border-color-dark: var(--border-dark, #C6C6BE);
+  --border-color: var(--border, #E3E5EE);
+  --border-color-light: var(--border-light, #EDEEF4);
+  --border-color-dark: var(--border-dark, #C9CDDC);
 
-  /* 暖中性统一基调：近白侧栏 → 工具栏 → 浅灰工作区 → 纯白卡片/浮层。
-     与 theme.ts 的 DEFAULT_LIGHT_NEUTRAL 保持一致，避免注入前的闪色。 */
-  --background: #FBFBF9;
+  --background: #F2F3F8;
   --background-card: #FFFFFF;
-  --background-toolbar: #F7F7F4;
-  --background-hover: #F0F0EC;
-  --background-active: #E7EAF6;
+  --background-toolbar: #F4F5FA;
+  --background-hover: #ECEDF4;
+  --background-active: #E4E6F6;
 
-  --row-hover-bg: #F4F4F0;
-  --row-selected-bg: #E9ECF8;
-  --row-stripe-bg: rgba(28, 28, 26, 0.02);
-  --header-bg: #F5F5F1;
-  --surface-canvas: #F2F2EF;
+  --row-hover-bg: #F2F3F9;
+  --row-selected-bg: #E9EBFA;
+  --row-stripe-bg: rgba(24, 28, 45, 0.02);
+  --header-bg: #F5F6FA;
+  --surface-canvas: #F6F7FB;
   --surface-elevated: #FFFFFF;
-  --scrollbar-thumb: rgba(28, 28, 26, 0.16);
-  --scrollbar-track: rgba(28, 28, 26, 0.03);
+  --scrollbar-thumb: rgba(24, 28, 45, 0.18);
+  --scrollbar-track: rgba(24, 28, 45, 0.03);
+
+  /* 原生控件（滚动条、number 步进、系统选择器）和 UA 的按钮文字色都跟着这个走。
+     WebKit 的默认按钮色只认 CSS 的 color-scheme，不认原生窗口外观 */
+  color-scheme: light;
 
   --font-family:
     -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'PingFang SC', 'Microsoft YaHei',
@@ -96,11 +99,13 @@
   --spacing-xl: 24px;
   --spacing-xxl: 32px;
 
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
-  /* 语义化圆角令牌：控件 / 表面 / 浮层 */
+  /* 圆角四档。语义名是正式叫法，尺寸名是同一组值的别名（改一处要一起改）：
+     微型元素 4 / 控件 6 / 表面 8 / 浮层 12 */
+  --radius-xs: 4px;
+  --radius-sm: 4px; /* = --radius-xs */
+  --radius-md: 6px; /* = --radius-control */
+  --radius-lg: 8px; /* = --radius-surface */
+  --radius-xl: 12px; /* = --radius-overlay */
   --radius-control: 6px;
   --radius-surface: 8px;
   --radius-overlay: 12px;
@@ -190,6 +195,9 @@ a:hover {
 button {
   font-family: inherit;
   font-size: inherit;
+  /* 继承文字色：不写的话落到 UA 的 ButtonText，深色主题下原生 <button> 会是黑字
+     （设置页的主题预设卡就这样黑字压深底，WKWebView 实测 1.2:1） */
+  color: inherit;
   cursor: pointer;
   border: none;
   background: none;
@@ -291,97 +299,7 @@ pre {
   border: 1px solid var(--border-color-light);
 }
 
-/* ==================== 布局工具类 ==================== */
-.container {
-  width: 100%;
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: var(--spacing-lg);
-}
-
-.flex {
-  display: flex;
-}
-
-.flex-col {
-  display: flex;
-  flex-direction: column;
-}
-
-.items-center {
-  align-items: center;
-}
-
-.justify-center {
-  justify-content: center;
-}
-
-.justify-between {
-  justify-content: space-between;
-}
-
-.gap-sm {
-  gap: var(--spacing-sm);
-}
-
-.gap-md {
-  gap: var(--spacing-md);
-}
-
-.gap-lg {
-  gap: var(--spacing-lg);
-}
-
-.gap-xl {
-  gap: var(--spacing-xl);
-}
-
-/* ==================== 卡片样式 ==================== */
-.card {
-  background-color: var(--background-card);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
-  padding: var(--spacing-lg);
-  border: 1px solid var(--border-color-light);
-  transition: box-shadow var(--transition-normal) ease;
-}
-
-.card:hover {
-  box-shadow: var(--shadow-lg);
-}
-
-/* ==================== 工具栏样式 ==================== */
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-sm) var(--spacing-md);
-  background-color: var(--background-toolbar);
-  border-bottom: 1px solid var(--border-color-light);
-}
-
-/* ==================== 侧边栏样式 ==================== */
-.sidebar {
-  background-color: var(--background-card);
-  border-right: 1px solid var(--border-color-light);
-  width: 280px;
-  min-width: 280px;
-  transition: width var(--transition-normal) var(--transition-ease);
-}
-
-.sidebar.collapsed {
-  width: 80px;
-  min-width: 80px;
-}
-
-/* ==================== 表格样式 ==================== */
-.table-container {
-  background-color: var(--background-card);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  border: 1px solid var(--border-color-light);
-}
-
+/* ==================== 原生表格（Markdown 等处没走 antd Table 的 <table>）==================== */
 table {
   width: 100%;
   border-collapse: collapse;
@@ -408,186 +326,11 @@ tbody tr:hover {
   background-color: var(--background-hover);
 }
 
-/* ==================== 状态标签 ==================== */
-.badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: var(--radius-xl);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-}
-
-.badge-primary {
-  background-color: rgba(24, 144, 255, 0.1);
-  color: var(--color-primary);
-}
-
-.badge-success {
-  background-color: rgba(82, 196, 26, 0.1);
-  color: var(--color-success);
-}
-
-.badge-warning {
-  background-color: rgba(250, 173, 20, 0.1);
-  color: var(--color-warning);
-}
-
-.badge-error {
-  background-color: rgba(255, 77, 79, 0.1);
-  color: var(--color-error);
-}
-
-/* ==================== 空状态 ==================== */
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: var(--spacing-xxl);
-  color: var(--text-tertiary);
-}
-
-.empty-state-icon {
-  font-size: 64px;
-  margin-bottom: var(--spacing-lg);
-  opacity: 0.3;
-}
-
-.empty-state-text {
-  font-size: var(--font-size-lg);
-  margin-bottom: var(--spacing-md);
-}
-
-/* ==================== 加载状态 ==================== */
-.loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--spacing-xxl);
-  color: var(--text-tertiary);
-}
-
-.spinner {
-  width: 24px;
-  height: 24px;
-  border: 2px solid var(--border-color);
-  border-top-color: var(--color-primary);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* Lucide 图标适配层的旋转动画（spin 属性） */
 @keyframes anticon-spin {
   to {
     transform: rotate(360deg);
   }
-}
-
-/* ==================== 分割线 ==================== */
-.divider {
-  height: 1px;
-  background-color: var(--border-color-light);
-  margin: var(--spacing-lg) 0;
-}
-
-.divider.vertical {
-  width: 1px;
-  height: auto;
-  margin: 0 var(--spacing-lg);
-}
-
-/* ==================== 工具类 ==================== */
-.hidden {
-  display: none !important;
-}
-
-.visible {
-  visibility: visible;
-}
-
-.invisible {
-  visibility: hidden;
-}
-
-.mt-sm {
-  margin-top: var(--spacing-sm);
-}
-.mt-md {
-  margin-top: var(--spacing-md);
-}
-.mt-lg {
-  margin-top: var(--spacing-lg);
-}
-.mt-xl {
-  margin-top: var(--spacing-xl);
-}
-
-.mb-sm {
-  margin-bottom: var(--spacing-sm);
-}
-.mb-md {
-  margin-bottom: var(--spacing-md);
-}
-.mb-lg {
-  margin-bottom: var(--spacing-lg);
-}
-.mb-xl {
-  margin-bottom: var(--spacing-xl);
-}
-
-.p-sm {
-  padding: var(--spacing-sm);
-}
-.p-md {
-  padding: var(--spacing-md);
-}
-.p-lg {
-  padding: var(--spacing-lg);
-}
-.p-xl {
-  padding: var(--spacing-xl);
-}
-
-.text-left {
-  text-align: left;
-}
-.text-center {
-  text-align: center;
-}
-.text-right {
-  text-align: right;
-}
-.text-muted {
-  color: var(--text-tertiary);
-}
-.text-primary {
-  color: var(--color-primary);
-}
-.text-success {
-  color: var(--color-success);
-}
-.text-warning {
-  color: var(--color-warning);
-}
-.text-error {
-  color: var(--color-error);
-}
-
-.w-full {
-  width: 100%;
-}
-.h-full {
-  height: 100%;
-}
-.flex-1 {
-  flex: 1;
 }
 
 /* ==================== 打印样式 ==================== */
@@ -616,35 +359,30 @@ tbody tr:hover {
 }
 
 .connection-tree.ant-tree .ant-tree-switcher {
-  width: 18px !important;
-  margin-right: 2px !important;
-  display: inline-flex !important;
+  width: 18px;
+  margin-right: 2px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
 .connection-tree.ant-tree .ant-tree-node-content-wrapper {
   padding-left: 2px !important;
-  display: block !important;
+  display: block;
   align-items: center;
   width: 100%;
 }
 
 .connection-tree.ant-tree .ant-tree-indent-unit {
-  width: 20px !important;
+  width: 20px;
 }
 
 .connection-tree.ant-tree .ant-tree-treenode {
-  align-items: center !important;
+  align-items: center;
   padding-left: 0 !important;
 }
 
-/* ==================== TableList 样式 ==================== */
-.table-list-row {
-  animation: none !important;
-  transition: none !important;
-}
-
+/* ==================== 表格行不做进入动画 ==================== */
 .ant-table-tbody > tr {
   animation: none !important;
 }
@@ -687,9 +425,11 @@ tbody tr:hover {
    v5 时代的 .ant-tabs-content-holder 已改名 .ant-tabs-body-holder，且 6.6 在
    content 外新增 .ant-tabs-body 包裹层；非活动面板的隐藏改为
    .ant-tabs-content-hidden 的 display:none（不可被 !important 打穿，否则
-   多面板纵向堆叠、内容超高被裁剪且无法滚动）。 */
+   多面板纵向堆叠、内容超高被裁剪且无法滚动）。
+   这一段里哪些声明需要 !important 是逐条测出来的：有更高优先级（或更靠后的同权重）
+   规则、内联样式在抢同一个属性时才保留，其余已经去掉。再动这里的样式时别整段加回去。 */
 .ant-tabs {
-  height: 100% !important;
+  height: 100%;
   display: flex !important;
   flex-direction: column !important;
   min-height: 0 !important;
@@ -697,28 +437,28 @@ tbody tr:hover {
 }
 
 .ant-tabs .ant-tabs-body-holder {
-  flex: 1 !important;
-  min-height: 0 !important;
-  overflow: hidden !important;
-  display: flex !important;
-  flex-direction: column !important;
-  width: 100% !important;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
 }
 
 .ant-tabs .ant-tabs-body {
-  flex: 1 1 0% !important;
-  min-height: 0 !important;
-  display: flex !important;
-  flex-direction: column !important;
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .ant-tabs .ant-tabs-content {
-  height: 100% !important;
-  width: 100% !important;
-  flex: 1 1 0% !important;
-  min-height: 0 !important;
+  height: 100%;
+  width: 100%;
+  flex: 1 1 0%;
+  min-height: 0;
   display: flex !important;
-  flex-direction: column !important;
+  flex-direction: column;
 }
 
 /* 6.6 的面板节点无类名，直接子节点撑满 */
@@ -786,6 +526,7 @@ tbody tr:hover {
 
 /* 深色下底板再压暗一档，右侧卡片才会「浮」起来 */
 [data-theme='dark'] {
+  color-scheme: dark;
   --app-base: color-mix(in srgb, var(--background) 70%, #000 30%);
   /* 深色下柔和阴影不可见，改用更大范围的纯黑压暗 + 贴边暗线；
      顶部 1px 内高光是深色卡片的「受光边」，明度差不够时靠它读边界 */

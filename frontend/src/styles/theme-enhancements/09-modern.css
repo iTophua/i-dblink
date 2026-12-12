@@ -1,0 +1,69 @@
+/* theme-enhancements/09-modern.css — Modern 预设专属
+ * 第 9 段（共 11 段）。段与段之间有层叠先后：入口 theme-enhancements.css 按
+ * 同样的顺序 @import，不要调换，也不要把这一段单独引到别处。 */
+/* ==================== Modern 主题专属增强 ==================== */
+
+/* --- 卡片顶部微高光 --- */
+[data-theme-preset='modern'] .ant-card {
+  position: relative;
+}
+
+[data-theme-preset='modern'] .ant-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.6) 20%,
+    rgba(255, 255, 255, 0.8) 50%,
+    rgba(255, 255, 255, 0.6) 80%,
+    transparent 100%
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+[data-theme-preset='modern'][data-theme='dark'] .ant-card::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.03) 20%,
+    rgba(255, 255, 255, 0.05) 50%,
+    rgba(255, 255, 255, 0.03) 80%,
+    transparent 100%
+  );
+}
+
+/* --- 表格选中行增强 --- */
+
+/* --- Modern 暗色：沿用统一四级层次，不再用 preset 专属渐变覆盖侧栏 --- */
+[data-theme-preset='modern'][data-theme='dark'] .sidebar-enhanced {
+  background: var(--app-base) !important;
+}
+
+/* --- 表格表头 Modern 暗色配色（与全局表头规则保持一致） --- */
+[data-theme-preset='modern'][data-theme='dark'] .ant-table-thead > tr > th {
+  background: var(--background-toolbar) !important;
+  color: var(--text-secondary) !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+
+/* --- 状态栏 Modern 暗色适配 --- */
+[data-theme-preset='modern'][data-theme='dark'] .status-bar-enhanced {
+  background: var(--background-toolbar) !important;
+  border-top: 1px solid var(--border-color) !important;
+}
+
+/* --- 选中文本 Modern 配色 --- */
+[data-theme-preset='modern'] ::selection {
+  background: rgba(8, 145, 132, 0.3);
+  color: #ffffff;
+}
+
+[data-theme-preset='modern'][data-theme='dark'] ::selection {
+  background: rgba(45, 212, 191, 0.35);
+}

@@ -177,6 +177,7 @@ export function RoutineDetailSidebar({
                         setReloadCount((n) => n + 1);
                       }}
                       style={{ color: 'var(--text-tertiary)' }}
+                      aria-label={t('common.refresh')}
                     />
                   </Tooltip>
                 )}
@@ -189,6 +190,9 @@ export function RoutineDetailSidebar({
                     icon={<CopyOutlined />}
                     onClick={() => handleCopy(definition || item.name)}
                     style={{ color: 'var(--text-tertiary)' }}
+                    aria-label={
+                      definition ? t('common.routineList.copyDefinition') : t('common.copy')
+                    }
                   />
                 </Tooltip>
               </div>

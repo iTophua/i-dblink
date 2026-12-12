@@ -124,7 +124,7 @@ export function RunSqlFileDialog({
             alignItems: 'center',
             gap: 8,
             padding: '24px 16px',
-            borderRadius: 10,
+            borderRadius: 8,
             border: '1px dashed var(--border)',
             background: 'var(--background-toolbar)',
             textAlign: 'center',

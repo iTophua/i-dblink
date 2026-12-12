@@ -223,6 +223,7 @@ export const TableDetailSidebar: React.FC<TableDetailSidebarProps> = ({
                     loading={loading}
                     onClick={loadDetail}
                     style={{ color: 'var(--text-tertiary)' }}
+                    aria-label={t('common.refresh')}
                   />
                 </Tooltip>
                 <Tooltip title={t('common.copy')}>
@@ -232,6 +233,7 @@ export const TableDetailSidebar: React.FC<TableDetailSidebarProps> = ({
                     icon={<CopyOutlined />}
                     onClick={() => handleCopy(tableName)}
                     style={{ color: 'var(--text-tertiary)' }}
+                    aria-label={t('common.copy')}
                   />
                 </Tooltip>
               </div>

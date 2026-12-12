@@ -129,7 +129,7 @@
 
 .er-flow .react-flow__attribution {
   background: transparent;
-  font-size: 10px;
+  font-size: 11px;
   opacity: 0.6;
 }
 
@@ -175,7 +175,7 @@
 .er-table {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--background-card);
   box-shadow: var(--shadow-sm);
   font-size: 12px;
@@ -252,7 +252,7 @@
 
 .er-badge {
   padding: 0 3px;
-  border-radius: 3px;
+  border-radius: 4px;
   font-family: var(--font-family);
   font-size: 9px;
   font-style: normal;

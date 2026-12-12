@@ -1,0 +1,327 @@
+/* theme-enhancements/05-shell.css — 主框架：侧栏、标签栏、工具栏、连接树
+ * 第 5 段（共 11 段）。段与段之间有层叠先后：入口 theme-enhancements.css 按
+ * 同样的顺序 @import，不要调换，也不要把这一段单独引到别处。 */
+/* ==================== 侧边栏增强效果 ==================== */
+/* 侧栏是主界面「底板」的一部分：与窗口底板同色，不再单独做卡片/描边/投影，
+   右侧内容卡片才是唯一的浮起表面。 */
+.sidebar-enhanced {
+  position: relative !important;
+  background: var(--app-base) !important;
+}
+
+/* 侧栏内的树/搜索容器一律继承侧栏底色，避免出现独立白色区块 */
+.sidebar-enhanced .sidebar-content,
+.sidebar-enhanced .search-container,
+.sidebar-enhanced .connection-tree-container,
+.sidebar-enhanced .ant-tree {
+  background: transparent !important;
+}
+
+/* ==================== 工作区 Tab 条（主/副标签栏）====================
+   实体背景 + 底边线由 TabPanel 的 tabBarStyle 内联提供；
+   这里关闭 antd 默认的 nav::before 下划线，避免与底边线形成双线 */
+.workspace-tabs.ant-tabs > .ant-tabs-nav::before {
+  display: none !important;
+}
+
+[data-theme='dark'] .sidebar-enhanced {
+  background: var(--app-base) !important;
+}
+
+/* 侧边栏内容容器统一背景 */
+[data-theme='dark'] .sidebar-enhanced .ant-layout-sider-children {
+  background: transparent !important;
+}
+
+/* 搜索容器与侧边栏融合 */
+[data-theme='dark'] .sidebar-enhanced .search-container {
+  background: transparent !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04) !important;
+}
+
+[data-theme='dark'] .sidebar-enhanced .ant-input-affix-wrapper {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+[data-theme='dark'] .sidebar-enhanced .ant-input-affix-wrapper:hover,
+[data-theme='dark'] .sidebar-enhanced .ant-input-affix-wrapper:focus,
+[data-theme='dark'] .sidebar-enhanced .ant-input-affix-wrapper-focused {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+[data-theme='dark'] .sidebar-enhanced .ant-input {
+  background: transparent !important;
+  color: var(--text-secondary) !important;
+}
+
+[data-theme='dark'] .sidebar-enhanced .ant-input::placeholder {
+  color: rgba(255, 255, 255, 0.3) !important;
+}
+
+/* 连接树容器统一背景 */
+[data-theme='dark'] .connection-tree-container,
+[data-theme='dark'] .sidebar-enhanced > .ant-layout-sider-children > div {
+  background: transparent !important;
+}
+
+/* 收起按钮与侧边栏融合 */
+
+/* 连接树节点：扁平行式（无卡片感），与侧边栏顶部搜索区统一 */
+.connection-tree .ant-tree-node-content-wrapper {
+  border-radius: 0 !important;
+  margin: 0 !important;
+  padding: 1px 4px !important;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease !important;
+  border-left: 2px solid transparent;
+}
+
+.connection-tree .ant-tree-node-content-wrapper:hover {
+  background: var(--background-hover) !important;
+}
+
+.connection-tree .ant-tree-node-selected .ant-tree-node-content-wrapper {
+  background: var(--background-active) !important;
+  color: var(--color-primary) !important;
+  border-left-color: var(--color-primary);
+  font-weight: 500;
+}
+
+[data-theme='dark'] .connection-tree {
+  background: transparent !important;
+}
+
+[data-theme='dark'] .connection-tree .ant-tree-treenode {
+  background: transparent !important;
+}
+
+[data-theme='dark'] .connection-tree .ant-tree-node-content-wrapper {
+  color: var(--text-secondary) !important;
+}
+
+[data-theme='dark'] .connection-tree .ant-tree-node-content-wrapper:hover {
+  background: var(--background-hover) !important;
+  color: var(--color-primary) !important;
+  border-left-color: var(--color-primary);
+}
+
+[data-theme='dark'] .connection-tree .ant-tree-node-selected .ant-tree-node-content-wrapper {
+  background: var(--color-primary-alpha-15) !important;
+  color: var(--color-primary) !important;
+  border-left-color: var(--color-primary);
+}
+
+[data-theme='dark'] .connection-tree .ant-tree-switcher {
+  color: var(--text-tertiary) !important;
+}
+
+[data-theme='dark'] .connection-tree .ant-tree-iconEle {
+  color: var(--text-tertiary) !important;
+}
+
+[data-theme='dark'] .connection-tree .ant-tree-node-content-wrapper:hover .ant-tree-iconEle {
+  color: var(--color-primary) !important;
+}
+
+[data-theme='dark']
+  .connection-tree
+  .ant-tree-node-selected
+  .ant-tree-node-content-wrapper
+  .ant-tree-iconEle {
+  color: var(--color-primary) !important;
+}
+
+/* 连接树滚动条 */
+[data-theme='dark'] .connection-tree-container::-webkit-scrollbar,
+[data-theme='dark'] .sidebar-enhanced ::-webkit-scrollbar {
+  width: 6px;
+}
+
+[data-theme='dark'] .connection-tree-container::-webkit-scrollbar-track,
+[data-theme='dark'] .sidebar-enhanced ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+[data-theme='dark'] .connection-tree-container::-webkit-scrollbar-thumb,
+[data-theme='dark'] .sidebar-enhanced ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+}
+
+[data-theme='dark'] .connection-tree-container::-webkit-scrollbar-thumb:hover,
+[data-theme='dark'] .sidebar-enhanced ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* antd Tree 由 rc-virtual-list 自绘滚动条，不响应 ::-webkit-scrollbar；
+   这里把它统一成和表格原生滚动条一致的 6px 透明轨道 + 圆角 thumb */
+.ant-tree-list-scrollbar,
+.ant-tree-list-scrollbar-thumb {
+  /* rc-virtual-list 默认只在滚动时显示，和表格常驻的原生滚动条不一致 */
+  visibility: visible !important;
+}
+
+.ant-tree-list-scrollbar {
+  width: 6px !important;
+}
+
+.ant-tree-list-scrollbar-thumb {
+  width: 6px !important;
+  background: var(--scrollbar-thumb, rgba(28, 28, 26, 0.16)) !important;
+  border: 1.5px solid transparent;
+  border-radius: 8px !important;
+  background-clip: padding-box;
+  transition: background 0.2s ease;
+}
+
+.ant-tree-list-scrollbar-thumb:hover {
+  background: var(--border-emphasis, rgba(28, 28, 26, 0.22)) !important;
+  background-clip: padding-box;
+}
+
+/* 连接树：保留拖拽功能但隐藏拖拽图标 */
+.connection-tree .ant-tree-draggable-icon {
+  display: none;
+  visibility: hidden !important;
+  width: 0 !important;
+  height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+}
+
+.connection-tree .ant-tree-node[draggable='true'] .ant-tree-draggable-icon {
+  display: none !important;
+}
+
+/* ==================== 工具栏增强效果 ==================== */
+.toolbar-enhanced {
+  background: var(--background-toolbar) !important;
+  border-bottom: 1px solid var(--border-color) !important;
+  box-shadow: 0 1px 3px rgba(28, 28, 26, 0.04);
+}
+
+[data-theme='dark'] .toolbar-enhanced {
+  background: var(--background-toolbar) !important;
+  border-bottom: 1px solid var(--border-color) !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+
+.toolbar-btn {
+  position: relative;
+  overflow: hidden;
+  transition: all 0.2s ease !important;
+  border-radius: 8px !important;
+  color: var(--text-secondary) !important;
+}
+
+.toolbar-btn:hover {
+  background: var(--background-hover) !important;
+  color: var(--text-primary) !important;
+}
+
+.toolbar-btn:active {
+  background: var(--background-active) !important;
+}
+
+[data-theme='dark'] .toolbar-btn {
+  color: var(--text-secondary) !important;
+  background: transparent !important;
+}
+
+[data-theme='dark'] .toolbar-btn:hover {
+  background: var(--background-hover) !important;
+  color: var(--text-primary) !important;
+}
+
+/* 主按钮（新建连接）：纯色扁平，干净利落 */
+/* 主按钮（新建连接）已改为幽灵文本按钮，随 .toolbar-btn 样式 */
+
+/* ==================== SQL 编辑器工具栏增强 ==================== */
+/* 与数据表格工具栏统一：圆角卡片 + 主题底 + 26px 按钮，不再用全宽平面条 */
+.sql-editor-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 10px;
+  padding: 5px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--background-toolbar);
+  flex-shrink: 0;
+  box-shadow: none !important;
+}
+
+.sql-editor-toolbar .ant-btn {
+  height: 26px;
+  font-size: 12px;
+}
+
+.sql-editor-toolbar .sql-exec-btn {
+  padding-inline: 14px;
+  font-weight: 500;
+}
+
+/* 表设计器顶部工具栏：同卡片语言 */
+.table-designer-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  margin: 8px 10px 0;
+  padding: 5px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--background-toolbar);
+}
+
+.table-designer-toolbar .ant-btn {
+  height: 26px;
+  font-size: 12px;
+}
+
+/* ==================== 用户管理 / 连接树 ==================== */
+/* 用户列表选中行底色（原先在组件里每次渲染注入） */
+.user-row-selected > td {
+  background: var(--row-selected-bg) !important;
+}
+
+/* 连接树：让树在 Spin 容器内撑满并独立滚动 */
+.connection-tree-spin-wrapper,
+.connection-tree-spin-wrapper > .ant-spin-container {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.connection-tree-spin-wrapper > .ant-spin-container > .ant-tree {
+  flex: 1;
+  min-height: 0;
+}
+
+/* 行号分隔线：画在行号列右缘（而不是 gutter 与代码的交界处）。
+   Monaco 的 margin 宽度等于 contentLeft，分隔线若画在 margin 右缘，代码首字符
+   必然紧贴它；画在行号后，右侧的折叠车道（lineDecorationsWidth + 16px）自然
+   成为线与代码之间的间隔。行号是绝对定位 + 固定宽度，用伪元素外移绘制既不改
+   Monaco 的布局计算，也给行号数字留出 9px 间隔。 */
+.monaco-editor .margin-view-overlays .line-numbers::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -9px;
+  width: 1px;
+  background: var(--border-color);
+  pointer-events: none;
+}
+
+/* Linux 上行高为奇数时行号会带 1px margin-top 做基线对齐，逐行分隔线因此出现断点；
+   去掉这 1px 偏移保证线连续（macOS/Windows 不会加 lh-odd，不受影响）。 */
+.monaco-editor .margin-view-overlays .line-numbers.lh-odd {
+  margin-top: 0;
+}

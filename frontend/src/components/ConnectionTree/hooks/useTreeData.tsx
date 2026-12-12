@@ -23,6 +23,9 @@ import { matchesConnection } from '../utils/searchUtils';
 import { TableNode } from '../components/TableNode';
 import { ViewNode } from '../components/ViewNode';
 import { HighlightText } from '../components/HighlightText';
+import { GroupIcon } from '../components/GroupIcon';
+import { useThemeColors } from '../../../hooks/useThemeColors';
+import { badgeColorsFor, iconColorFor } from '../../../utils/colorContrast';
 import type { ChangeEvent, MouseEvent } from 'react';
 
 function getConnIcon(dbType: string, connected = true) {
@@ -128,11 +131,19 @@ export function useTreeData({
   const preset = useSettingsStore((s) => s.settings.themePreset);
   // default 即 Pro 设计；'pro' 为兼容别名
   const isPro = preset === 'default' || preset === 'pro';
+  const theme = useThemeColors();
+  // 侧栏的底色：分组图标的着色要在这个底上看得清（非文本对比度 ≥3:1）
+  const sidebarSurface = theme.background;
 
   const treeData = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     const treeNodes: any[] = [];
     const nextKey = createKeyAllocator();
+    /** 徽标底 = 分组色（对比度不够时往深 / 往浅推一点），字色按对比度在白 / 深之间选 */
+    const badgeStyle = (color: string): React.CSSProperties => {
+      const { bg, fg } = badgeColorsFor(color);
+      return { backgroundColor: bg, color: fg };
+    };
 
     const matchTables = (tables: TableInfo[]) =>
       !q || tables.some((t) => t.table_name.toLowerCase().includes(q));
@@ -314,7 +325,7 @@ export function useTreeData({
                           onClick={() => handlers.onOpenRoutine?.(connId, db.database, proc, 'procedure')}
                         >
                           <CodeOutlined style={{ color: 'var(--color-success)', fontSize: 12 }} />
-                          <span style={{ fontSize: 12.5, fontFamily: 'var(--font-family-code)' }}>
+                          <span style={{ fontSize: 13, fontFamily: 'var(--font-family-code)' }}>
                             <HighlightText text={proc} query={searchText} />
                           </span>
                         </span>
@@ -384,7 +395,7 @@ export function useTreeData({
                           onClick={() => handlers.onOpenRoutine?.(connId, db.database, func, 'function')}
                         >
                           <FunctionOutlined style={{ color: 'var(--color-info)', fontSize: 14 }} />
-                          <span style={{ fontSize: 12.5, fontFamily: 'var(--font-family-code)' }}>
+                          <span style={{ fontSize: 13, fontFamily: 'var(--font-family-code)' }}>
                             <HighlightText text={func} query={searchText} />
                           </span>
                         </span>
@@ -454,7 +465,7 @@ export function useTreeData({
                           onClick={() => handlers.onOpenTrigger?.(connId, db.database, trigger.name)}
                         >
                           <ThunderboltOutlined style={{ color: 'var(--color-error)', fontSize: 12 }} />
-                          <span style={{ fontSize: 12.5, fontFamily: 'var(--font-family-code)' }}>
+                          <span style={{ fontSize: 13, fontFamily: 'var(--font-family-code)' }}>
                             <HighlightText text={trigger.name} query={searchText} />
                           </span>
                         </span>
@@ -520,7 +531,7 @@ export function useTreeData({
                     title: (
                       <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                         <SortAscendingOutlined style={{ color: 'var(--color-warning)', fontSize: 12 }} />
-                        <span style={{ fontSize: 12.5, fontFamily: 'var(--font-family-code)' }}>
+                        <span style={{ fontSize: 13, fontFamily: 'var(--font-family-code)' }}>
                           <HighlightText text={seq.sequence_name} query={searchText} />
                         </span>
                       </span>
@@ -565,17 +576,15 @@ export function useTreeData({
                   <>
                     <DatabaseOutlined
                       style={{
-                        color: isSystemDb ? 'var(--text-disabled)' : 'var(--color-primary)',
+                        color: isSystemDb ? 'var(--text-tertiary)' : 'var(--color-primary)',
                         fontSize: 12,
                       }}
                     />
+                    {/* 「已加载」只靠字重区分，不染色：此前用 success 绿，浅色模式下在侧栏底上
+                        只有 2.2–3.2:1，而且绿字看起来像一种状态告警 */}
                     <span
                       style={{
-                        color: isSystemDb
-                          ? 'var(--text-disabled)'
-                          : db.loaded
-                            ? 'var(--color-success)'
-                            : undefined,
+                        color: isSystemDb ? 'var(--text-tertiary)' : undefined,
                         fontWeight: db.loaded ? 500 : undefined,
                         fontSize: 13,
                         fontFamily: 'var(--font-family)',
@@ -1087,7 +1096,7 @@ export function useTreeData({
                 marginLeft: 26,
                 marginTop: -1,
                 fontFamily: 'var(--font-family-code)',
-                fontSize: 10.5,
+                fontSize: 11,
                 lineHeight: 1.5,
                 color: 'var(--text-tertiary)',
                 userSelect: 'none',
@@ -1102,7 +1111,9 @@ export function useTreeData({
       return {
         key: conn.id,
         title: connTitle,
-        isLeaf: conn.status !== 'connected',
+        // 未连接的连接也带展开箭头：点箭头 = 连接（useTreeHandlers.handleExpand）。以前是叶子节点，
+        // 只能双击或右键连接，树上没有任何提示
+        isLeaf: false,
         children:
           conn.status === 'connected'
             ? dbNodes.length > 0
@@ -1171,13 +1182,34 @@ export function useTreeData({
                   userSelect: 'none',
                 }}
               >
-                <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ fontSize: 14 }}>{group.icon}</span>
-                  <span style={{ fontWeight: 500, color: group.color }}>{group.name}</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+                  {/* 分组色只上图标和徽标底，不上名字：分组名用文字色才读得清，也不和
+                      语义色（红 = 危险、绿 = 成功）混淆 */}
+                  <GroupIcon
+                    icon={group.icon}
+                    style={{
+                      color: iconColorFor(group.color, sidebarSurface).color,
+                      fontSize: 13,
+                    }}
+                  />
+                  <span
+                    style={{
+                      fontWeight: 500,
+                      color: 'var(--text-primary)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {group.name}
+                  </span>
                 </span>
                 <Badge
                   count={groupConnNodes.length}
-                  style={{ backgroundColor: group.color, boxShadow: 'none' }}
+                  style={{
+                    ...badgeStyle(group.color),
+                    boxShadow: 'none',
+                  }}
                 />
               </div>
             </Dropdown>
@@ -1218,6 +1250,7 @@ export function useTreeData({
     menus,
     setRenameValue,
     isPro,
+    sidebarSurface,
   ]);
 
   return { treeData };

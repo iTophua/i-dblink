@@ -479,6 +479,7 @@ function ERDiagramCanvas({ connectionId, database, onOpenTable }: ERDiagramProps
             onClick={() => fitAll(instanceRef.current)}
             disabled={busy}
             data-testid="er-fit"
+            aria-label={t('common.erDiagram.showAll')}
           />
         </Tooltip>
         <Tooltip title={t('common.erDiagram.reload')}>
@@ -488,6 +489,7 @@ function ERDiagramCanvas({ connectionId, database, onOpenTable }: ERDiagramProps
             onClick={reload}
             disabled={loading}
             data-testid="er-reload"
+            aria-label={t('common.erDiagram.reload')}
           />
         </Tooltip>
         <Tooltip title={t('common.erDiagram.exportPNG')}>
@@ -498,6 +500,7 @@ function ERDiagramCanvas({ connectionId, database, onOpenTable }: ERDiagramProps
             onClick={() => void exportPng()}
             disabled={busy || tableCount === 0}
             data-testid="er-export"
+            aria-label={t('common.erDiagram.exportPNG')}
           />
         </Tooltip>
       </div>

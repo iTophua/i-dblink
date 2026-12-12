@@ -82,7 +82,7 @@
 .ant-tabs.ant-tabs-editable-card .ant-tabs-tab {
   border-radius: var(--radius-md) var(--radius-md) 0 0 !important;
   border-bottom-color: transparent !important;
-  margin-right: 2px !important;
+  margin-right: 2px;
   transition:
     background-color 0.16s ease,
     color 0.16s ease,
@@ -158,21 +158,12 @@
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 
-.ant-modal .ant-modal-content {
-  border-radius: var(--radius-overlay, 12px);
-  border: 1px solid var(--border-color-light, #E9E9E4);
-  box-shadow:
-    0 24px 64px rgba(28, 28, 26, 0.16),
-    0 4px 12px rgba(28, 28, 26, 0.08);
-}
-
 /* 弹窗遮罩：极轻的模糊，让浮层「浮」出来 */
 .ant-modal-mask {
   backdrop-filter: blur(2px) saturate(1.1);
 }
 
-[data-theme='dark'] .ant-dropdown .ant-dropdown-menu,
-[data-theme='dark'] .ant-modal .ant-modal-content {
+[data-theme='dark'] .ant-dropdown .ant-dropdown-menu {
   border-color: rgba(255, 255, 255, 0.08);
 }
 
@@ -222,20 +213,4 @@
 /* 图标按钮按压回弹 */
 .ant-btn:active:not(:disabled) {
   transition: transform 0.08s ease;
-}
-
-/* ==================== 9. 选中态/空状态图标：统一圆角容器 ==================== */
-.quick-start-card,
-[class*='quickStart'] {
-  transition:
-    box-shadow 0.2s ease,
-    border-color 0.2s ease,
-    transform 0.2s ease;
-}
-
-.quick-start-card:hover,
-[class*='quickStart']:hover {
-  transform: translateY(-1px);
-  border-color: var(--border-dark, #C6C6BE);
-  box-shadow: var(--shadow-md);
 }

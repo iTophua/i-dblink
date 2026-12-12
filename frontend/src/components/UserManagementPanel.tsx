@@ -278,7 +278,13 @@ export const UserManagementPanel: React.FC<UserManagementPanelProps> = ({
           cancelText={t('common.cancel')}
           onConfirm={() => handleDropUser(record)}
         >
-          <Button type="text" danger size="small" icon={<DeleteOutlined />} />
+          <Button
+            type="text"
+            danger
+            size="small"
+            icon={<DeleteOutlined />}
+            aria-label={t('common.delete')}
+          />
         </Popconfirm>
       ),
     },

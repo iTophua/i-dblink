@@ -44,6 +44,8 @@ interface TreeHandlerCallbacks {
 interface TreeHandlerRefs {
   expandedKeysRef: React.MutableRefObject<string[]>;
   connectionDatabasesRef: React.MutableRefObject<Record<string, any[]>>;
+  /** 最新的连接列表。await 连接之后闭包里的 connections 还是旧的，要看连接结果得读它 */
+  connectionsRef?: React.MutableRefObject<Connection[]>;
 }
 
 export function useTreeHandlers(
@@ -88,6 +90,16 @@ export function useTreeHandlers(
       }
     },
     [callbacks, refs]
+  );
+
+  /** 连接此刻是否已建立：优先看最新的连接列表，没有 ref 时退回闭包里的。
+   *  await 连接之后闭包里的 connections 还是旧的，判断连没连上要读 ref */
+  const isConnectedNow = useCallback(
+    (connectionId: string): boolean => {
+      const latest = refs.connectionsRef?.current ?? connections;
+      return latest.find((c) => c.id === connectionId)?.status === 'connected';
+    },
+    [connections, refs]
   );
 
   const handleTableClick = useCallback(
@@ -148,9 +160,12 @@ export function useTreeHandlers(
         if (!conn) return;
 
         if (conn.status !== 'connected') {
+          if (conn.status === 'loading') return;
           // 连接成功后才清除搜索：失败时保留搜索上下文，用户能立即重试
           await callbacks.onConnect(parsed.connectionId);
           callbacks.onClearSearch?.(parsed.connectionId);
+          // 没连上就不展开：下面没有子项
+          if (!isConnectedNow(parsed.connectionId)) return;
           callbacks.onExpandKeys([
             ...refs.expandedKeysRef.current.filter((k) => !k.startsWith(`${parsed.connectionId}::`)),
             parsed.connectionId,
@@ -167,18 +182,25 @@ export function useTreeHandlers(
         }
       }
     },
-    [connections, callbacks, refs, objectName, toggleKey, loadRoutinesIfNeeded]
+    [connections, callbacks, refs, objectName, toggleKey, loadRoutinesIfNeeded, isConnectedNow]
   );
 
   const handleExpand = useCallback(
     async (keys: React.Key[], info: { node: any; expanded: boolean }) => {
-      const strKeys = keys as string[];
-      callbacks.onExpandKeys(strKeys);
-
       const key = info.node?.key as string;
-      if (!key) return;
+      const parsed = key ? parseTreeKey(key) : null;
+      // 正在连接的连接再点箭头：不重复发起连接，展开状态也不动——要在写回展开状态之前拦下
+      if (
+        parsed?.type === 'connection' &&
+        parsed.connectionId &&
+        info.expanded &&
+        connections.find((c) => c.id === parsed.connectionId)?.status === 'loading'
+      ) {
+        return;
+      }
 
-      const parsed = parseTreeKey(key);
+      callbacks.onExpandKeys(keys as string[]);
+      if (!key || !parsed) return;
 
       // Handle connection expand
       if (
@@ -187,9 +209,16 @@ export function useTreeHandlers(
       ) {
         const conn = connections.find((c) => c.id === parsed.connectionId);
         if (info.expanded && conn && conn.status !== 'connected') {
-          // 连接成功后才清除搜索：失败时保留搜索上下文，用户能立即重试
+          // 点未连接的连接的箭头 = 连接。连接成功后才清除搜索：失败时保留搜索上下文，用户能立即重试
           await callbacks.onConnect(parsed.connectionId);
           callbacks.onClearSearch?.(parsed.connectionId);
+          // 没连上（失败 / 被取消）：节点下面没有子项，把刚展开的箭头收回去，免得留一个空心的展开态
+          if (!isConnectedNow(parsed.connectionId)) {
+            const current = refs.expandedKeysRef.current.includes(parsed.connectionId)
+              ? refs.expandedKeysRef.current
+              : (keys as string[]);
+            callbacks.onExpandKeys(current.filter((k) => k !== parsed.connectionId));
+          }
         } else if (info.expanded && conn && conn.status === 'connected') {
           // 已连接的连接展开 = 无需连接过程，视为成功
           callbacks.onClearSearch?.(parsed.connectionId);
@@ -236,7 +265,7 @@ export function useTreeHandlers(
         callbacks.onTableExpand(parsed.connectionId, parsed.database, parsed.name!);
       }
     },
-    [connections, callbacks, refs, loadRoutinesIfNeeded]
+    [connections, callbacks, refs, loadRoutinesIfNeeded, isConnectedNow]
   );
 
   const handleSelect = useCallback(

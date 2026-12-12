@@ -223,6 +223,45 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
   `SetBackgroundColour` 在窗口还没创建时只改选项。这两个前提变了，深色用户又会闪浅色。
   各窗口把主题底色写给原生窗口的逻辑在 `utils/windowBackground.ts`（每个窗口是独立的原生窗口，
   主窗口 / 托盘面板 / 结果弹窗各调各的）；结果弹窗创建时的底色也取存下来的主题（`app_popup.go`）
+- **主题令牌只有两处来源**（2026-12 UI 审计后）：颜色在 `styles/theme.ts`——`ThemeConfig` 只剩
+  `colors` / `neutralColors` / 玻璃 / 焦点，旧的 `TYPOGRAPHY` / `SPACING` / `Z_INDEX` / `DEFAULT_*`
+  是零引用的死代码，已删；字号、间距、圆角、阴影只在 `style.css` 的 CSS 变量里。组件里写内联值时
+  守阶梯：**字号 11 / 12 / 13 / 14**（11 只给计数和元信息；字母缩写徽标例外，9–10px + 700 字重）、
+  **圆角 4 / 6 / 8 / 12**（微型 / 控件 / 表面 / 浮层，antd 的 `borderRadius*` 也是这组）。语义色
+  一值两用（既当填充也当文字）：浅色取 600 / 700 档、hover / active 往深走，深色取亮一档——改色值
+  要同时复核「当文字」和「当底色」的对比度（WCAG AA 4.5:1）
+- **`color-scheme` 与裸 `<button>` 的文字色**：`style.css` 在 `:root` / `[data-theme='dark']` 上声明了
+  `color-scheme`，全局 `button` 重置带 `color: inherit`。WebKit 的 UA 按钮色**只跟 CSS 的
+  `color-scheme`**，不跟原生窗口外观（WKWebView 实测：深色外观 + 无声明 → 仍是黑字）；此前设置页
+  的主题预设卡在深色下是黑字压深底（1.2:1）。新增裸 `<button>` 时显式写 `color`，别靠 UA 默认值
+- **分组图标是线性图标，存库的值仍是 emoji**（`ConnectionTree/components/groupIconItems.tsx` +
+  `GroupIcon.tsx`）：`📁 🌐 🖥️ …` 当作稳定的枚举键，不迁移数据；渲染一律用
+  `<GroupIcon icon={group.icon} />`（认不出的值原样显示），加图标在 `GROUP_ICON_ITEMS` 里加。分组名
+  用文字色，分组色只上图标和徽标底——「用户自选颜色上叠字」经 `utils/colorContrast.ts` 按对比度选
+  字色、必要时把底色推一点（色板里的橙、青配白字不到 3:1）
+- **图标按钮必须带 `aria-label`，侧栏 / 状态栏的入口必须是真 `<button>`**：antd Tooltip 的悬浮文字
+  不是可访问名称；纯图标 `<Button>` 的 `aria-label` 直接复用 Tooltip 的 `title`（2026-12 补了 72 个，
+  新增时照做）。侧栏底部四个入口、侧栏顶部的收起 / 刷新 / 批量 / 新建连接以前是不可聚焦的 `span`，
+  键盘够不到。顶部提示走 `<AntdApp message={{ top: 56, maxCount: 3 }}>`——默认 `top: 8` 正好压在
+  标签栏（也是窗口拖拽区）上
+- **未连接的连接带展开箭头**（`useTreeData.tsx` 连接节点 `isLeaf: false` + `useTreeHandlers.handleExpand`）：
+  点箭头 = 连接；正在连接时再点不重复发起、展开状态也不动（要在写回展开状态之前拦）；没连上就把
+  刚展开的箭头收回去（`connectionsRef` 读最新状态——`await` 之后闭包里的 `connections` 还是旧的）。
+  双击连接同样有「没连上不展开」
+- **`theme-enhancements` 已按域拆开**（`styles/theme-enhancements/01-base…11-dialogs.css`，入口
+  `styles/theme-enhancements.css` 只按顺序 `@import`）：段与段之间有层叠先后，顺序不能动，也不能把
+  某一段单独引到别处。`!important` 在这里是有用的：antd 的 CSS-in-JS（运行时插在后面的 `<style>`）
+  和大量内联样式会抢同一属性，直接去掉就丢（2026-12 只去掉了浏览器里逐条验证过多余的 35 处）。
+  要再减，先在浏览器里确认同一元素上没有更高优先级 / 更靠后的竞争规则、也没有内联样式。深色下
+  不要再给所有 `.ant-tag` 强制灰底灰字（会把语义色标签全抹掉）
+- **Monaco 的 token 规则要带语言后缀才盖得住内置主题**（`utils/appMonacoTheme.ts`）：内置 `vs` 给 SQL
+  注册的是 `operator.sql`（#778899，白底 3.6:1），只写通用 `operator` 不生效。Glide 网格的行号用
+  `textLight`，直接取 `textTertiary`（别再乘透明度，深色下只有 1.9:1）
+- **antd 6 的弃用项已清**（控制台不再报）：`Drawer` 用 `size` 不用 `width`；`AutoComplete` / `Select`
+  的下拉宽度用 `popupMatchSelectWidth`、面板样式用 `styles.popup.root`，自定义输入时 `size` 设在内层
+  `Input` 上。弹窗里 `Form.useForm()` 的实例在 `Modal` 没打开过时没挂载，别在 `!open` 的 effect 里调
+  `form.resetFields()`（报 "not connected to any Form element"）；`destroyOnHidden` +
+  `<Form preserve={false}>` 就够了
 - **会话事务绑定在库上，按空闲回收**（`backend/db/manager.go`，2026-11）：
   `BeginTransaction(connectionID, sessionID, database)` 把事务开在该会话语句要落的库的连接池上
   （空 = 连接默认库），之后同会话的语句**必须带同一个库**：`GetExecutorForSession` 对换库的语句
@@ -357,7 +396,7 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
 - **antd 6 的几处改名/改结构**：Alert 的 `message` → `title`；Select 的 `data-testid` 落在
   `.ant-select` 根节点，没有 `.ant-select-selector`，展开要点 `input[role="combobox"]`，
   测试里同一选项会渲染两份（可见列表 + 无障碍列表）
-- **给 `.ant-input` 写主题样式时注意它有两层**（`theme-enhancements.css`）：带 prefix / suffix /
+- **给 `.ant-input` 写主题样式时注意它有两层**（`styles/theme-enhancements/04-controls.css`）：带 prefix / suffix /
   allowClear 的输入框、密码框、搜索框是 `.ant-input-affix-wrapper` 外壳套一个 `input.ant-input`，
   两层都带 `.ant-input`。暗黑的底色是半透明的，外壳和内层各刷一遍就叠出两种深浅——文字区域比
   四周亮一圈（2026-11 用户在对象页的搜索框上发现）。antd 给内层的透明底不带 `!important`，挡不住
@@ -390,7 +429,7 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
   **套件已腐烂（2026-10 核实）**：testid 与实际 UI 不符（如 `conn-name` vs 实际
   `conn-name-input`）、断言早已不存在的交互（toast 已改内联提示）、未 mock Wails
   桥接——从未跑绿过，全量跑约 55 分钟且 ~100% 失败。**不要试图跑它**，验证以
-  `pnpm test`（827）+ `go test ./...` + `wails3 task dev` 人工冒烟为准；修复需按当前
+  `pnpm test`（880）+ `go test ./...` + `wails3 task dev` 人工冒烟为准；修复需按当前
   UI 重写整套用例。另外 e2e 脚本须从仓库根用
   `cd frontend && PATH="$HOME/go/bin:$PATH" pnpm exec playwright test --config ../playwright.config.ts`
   运行（`wails` 不在 PATH；直接 `pnpm test:e2e` 找不到测试）

@@ -24,6 +24,7 @@ import React from 'react';
 import type { Connection, ConnectionGroup } from '../../../stores/appStore';
 import { api } from '../../../api';
 import { getErrorMessage } from '../../../utils/getErrorMessage';
+import { GroupIcon } from '../components/GroupIcon';
 
 interface DialogSetters {
   setGroupDialogOpen: (open: boolean) => void;
@@ -139,7 +140,8 @@ export function useContextMenuMenus(
                           </>
                         ) : (
                           <>
-                            {g.icon} {g.name}
+                            <GroupIcon icon={g.icon} style={{ marginRight: 4 }} />
+                            {g.name}
                           </>
                         ),
                       disabled: conn.group_id === g.id,
@@ -184,7 +186,8 @@ export function useContextMenuMenus(
                           </>
                         ) : (
                           <>
-                            {g.icon} {g.name}
+                            <GroupIcon icon={g.icon} style={{ marginRight: 4 }} />
+                            {g.name}
                           </>
                         ),
                       disabled: conn.group_id === g.id,

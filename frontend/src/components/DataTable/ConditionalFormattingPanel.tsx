@@ -319,7 +319,9 @@ function RuleRow({
           okText={t('common.confirm')}
           cancelText={t('common.cancel')}
         >
-          <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+          <Button size="small" type="text" danger icon={<DeleteOutlined />}
+            aria-label={t('common.delete')}
+          />
         </Popconfirm>
       </div>
 

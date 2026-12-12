@@ -156,10 +156,23 @@ describe('appMonacoTheme', () => {
     expect(foregroundOf(APP_MONACO_THEME_DARK, 'type')).toBe('4EC9B0');
     expect(foregroundOf(APP_MONACO_THEME_DARK, 'predefined')).toBe('4EC9B0');
     expect(foregroundOf(APP_MONACO_THEME_DARK, 'operator')).toBe('D4D4D4');
+    expect(foregroundOf(APP_MONACO_THEME_DARK, 'operator.sql')).toBe('D4D4D4');
     expect(foregroundOf(APP_MONACO_THEME_DARK, 'delimiter')).toBe('D4D4D4');
     expect(foregroundOf(APP_MONACO_THEME_DARK, 'function')).toBe('DCDCAA');
     expect(foregroundOf(APP_MONACO_THEME_LIGHT, 'type')).toBe('267F99');
     expect(foregroundOf(APP_MONACO_THEME_LIGHT, 'function')).toBe('795E26');
+  });
+
+  // 内置 vs 主题给 SQL 注册的 operator.sql 是 #778899（白底 3.6:1），通用 operator 规则盖不住它
+  it('浅色主题的 SQL 运算符用主题的次级文本色，而不是内置的 #778899', () => {
+    const { monaco, defined } = createFakeMonaco();
+    defineAppMonacoThemes(monaco, themeColorsFor('light', 'default'));
+    const light = defined.get(APP_MONACO_THEME_LIGHT)!;
+    const sqlOperator = light.rules.find((rule) => rule.token === 'operator.sql');
+    expect(sqlOperator?.foreground).toBe(
+      getThemeConfig('light', 'default').neutralColors.textSecondary.replace('#', '').toUpperCase()
+    );
+    expect(sqlOperator?.foreground).not.toBe('778899');
   });
 
   it('default / pro 预设深色下函数用 info 蓝', () => {

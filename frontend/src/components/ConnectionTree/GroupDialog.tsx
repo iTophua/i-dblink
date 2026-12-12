@@ -1,19 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Modal, Form, Select, App } from 'antd';
-import {
-  FolderOutlined,
-  GlobalOutlined,
-  CloudServerOutlined,
-  LaptopOutlined,
-  DatabaseOutlined,
-  ProjectOutlined,
-  HomeOutlined,
-  StarOutlined,
-} from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import type { ConnectionGroup } from '../../stores/appStore';
 import { GlobalInput } from '../GlobalInput';
 import { getErrorMessage } from '../../utils/getErrorMessage';
+import { DEFAULT_GROUP_ICON, GROUP_ICON_ITEMS } from './components/groupIconItems';
 
 interface GroupDialogProps {
   open: boolean;
@@ -38,17 +29,6 @@ export function GroupDialog({
 }: GroupDialogProps) {
   const { t } = useTranslation();
   const { message } = App.useApp();
-
-  const GROUP_ICONS = [
-    { label: t('common.folder'), value: '📁', icon: <FolderOutlined /> },
-    { label: t('common.globe'), value: '🌐', icon: <GlobalOutlined /> },
-    { label: t('common.server'), value: '🖥️', icon: <CloudServerOutlined /> },
-    { label: t('common.computer'), value: '💻', icon: <LaptopOutlined /> },
-    { label: t('common.databaseLabel'), value: '🗄️', icon: <DatabaseOutlined /> },
-    { label: t('common.project'), value: '📂', icon: <ProjectOutlined /> },
-    { label: t('common.homeLabel'), value: '🏠', icon: <HomeOutlined /> },
-    { label: t('common.favorite'), value: '⭐', icon: <StarOutlined /> },
-  ];
 
   // 与主题语义色体系协调的分组色板（旧分组存的 antd 色值仍可显示，见 colorOptions）
   const GROUP_COLORS = [
@@ -83,7 +63,7 @@ export function GroupDialog({
       } else {
         form.setFieldsValue({
           name: '',
-          icon: '📁',
+          icon: DEFAULT_GROUP_ICON,
           color: '#3B82F6',
         });
       }
@@ -139,11 +119,11 @@ export function GroupDialog({
           rules={[{ required: true, message: t('common.selectGroupIcon') }]}
         >
           <Select>
-            {GROUP_ICONS.map((item) => (
+            {GROUP_ICON_ITEMS.map((item) => (
               <Select.Option key={item.value} value={item.value}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   {item.icon}
-                  {item.label}
+                  {t(item.labelKey)}
                 </span>
               </Select.Option>
             ))}

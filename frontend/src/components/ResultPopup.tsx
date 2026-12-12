@@ -189,7 +189,7 @@ export function ResultPopup() {
         >
           {payload.title || t('common.resultPopup.title')}
         </Typography.Text>
-        <Tag bordered={false} style={{ marginInlineEnd: 0, fontSize: 10 }}>
+        <Tag bordered={false} style={{ marginInlineEnd: 0, fontSize: 11 }}>
           {payload.results.length}
         </Tag>
         <span style={{ flex: 1 }} />

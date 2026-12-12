@@ -354,7 +354,7 @@ export const SchemaCompareDialog: React.FC<SchemaCompareDialogProps> = ({
         <div
           style={{
             padding: 12,
-            borderRadius: 10,
+            borderRadius: 8,
             border: '1px solid var(--border)',
             background: 'var(--background-toolbar)',
           }}

@@ -135,6 +135,7 @@ export function SqlDialectBanner({
                 icon={<CloseOutlined />}
                 onClick={onDismiss}
                 style={{ fontSize: 12, height: 24, color: 'var(--text-tertiary)' }}
+              aria-label="本次编辑会话不再提示"
               />
             </Tooltip>
           </Space>

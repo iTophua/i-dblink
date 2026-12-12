@@ -34,7 +34,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
         style={{
           background: 'var(--color-primary-alpha-15)',
           color: 'inherit',
-          borderRadius: 3,
+          borderRadius: 4,
           padding: '0 1px',
         }}
       >
@@ -48,7 +48,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
 /** 键帽样式（底部提示与行内快捷键共用） */
 const kbdStyle: React.CSSProperties = {
   fontFamily: 'var(--font-family-code)',
-  fontSize: 10.5,
+  fontSize: 11,
   lineHeight: '16px',
   padding: '0 5px',
   borderRadius: 4,
@@ -180,7 +180,7 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
           maxHeight: '62vh',
           background: 'var(--surface-elevated)',
           border: '1px solid var(--border-color)',
-          borderRadius: 14,
+          borderRadius: 12,
           boxShadow: 'var(--shadow-overlay)',
           overflow: 'hidden',
           display: 'flex',
@@ -239,7 +239,7 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
                 padding: '40px 16px',
                 textAlign: 'center',
                 color: 'var(--text-tertiary)',
-                fontSize: 12.5,
+                fontSize: 13,
               }}
             >
               <div style={{ fontSize: 22, marginBottom: 8, opacity: 0.5 }}>
@@ -253,7 +253,7 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
                 <div
                   style={{
                     padding: '8px 10px 4px',
-                    fontSize: 10.5,
+                    fontSize: 11,
                     letterSpacing: '0.4px',
                     color: 'var(--text-tertiary)',
                     userSelect: 'none',
@@ -291,7 +291,7 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
                         style={{
                           width: 26,
                           height: 26,
-                          borderRadius: 7,
+                          borderRadius: 6,
                           flexShrink: 0,
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -321,7 +321,7 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
                         {cmd.description && (
                           <div
                             style={{
-                              fontSize: 11.5,
+                              fontSize: 12,
                               color: 'var(--text-tertiary)',
                               marginTop: 1,
                               whiteSpace: 'nowrap',

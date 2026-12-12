@@ -27,8 +27,9 @@ export function buildGlideTheme(tc: GlideThemeInput): Partial<Theme> {
       accentLight: hexToRgba(ph, 0.15),
       accentFg: '#FFFFFF',
       textDark: tc.textPrimary,
+      // 行号、受保护单元格等次要文字。此前取三级色再压 50% 透明，深色下只有 1.9:1
       textMedium: tc.textTertiary,
-      textLight: hexToRgba(tc.textTertiary, 0.5),
+      textLight: tc.textTertiary,
       textBubble: tc.background,
       textHeader: tc.textPrimary,
       textHeaderSelected: ph,
@@ -83,39 +84,3 @@ export function buildGlideTheme(tc: GlideThemeInput): Partial<Theme> {
     lineHeight: 22,
   };
 }
-
-export const lightGlideTheme: Partial<Theme> = buildGlideTheme({
-  isDark: false,
-  primary: '#2563EB',
-  primaryHover: '#3B82F6',
-  primaryActive: '#1D4ED8',
-  textPrimary: '#0F172A',
-  textSecondary: '#475569',
-  textTertiary: '#94A3B8',
-  textDisabled: '#CBD5E1',
-  background: '#F4F5F7',
-  backgroundCard: '#FAFBFC',
-  backgroundToolbar: '#F0F1F4',
-  backgroundHover: '#EFF6FF',
-  backgroundActive: '#DBEAFE',
-  border: '#E2E8F0',
-  borderLight: '#E2E8F0',
-});
-
-export const darkGlideTheme: Partial<Theme> = buildGlideTheme({
-  isDark: true,
-  primary: '#3B82F6',
-  primaryHover: '#60A5FA',
-  primaryActive: '#2563EB',
-  textPrimary: '#F1F5F9',
-  textSecondary: '#94A3B8',
-  textTertiary: '#64748B',
-  textDisabled: '#475569',
-  background: '#0B1426',
-  backgroundCard: '#0D1B2E',
-  backgroundToolbar: '#0D1B2E',
-  backgroundHover: '#112840',
-  backgroundActive: '#112840',
-  border: '#1E3A5F',
-  borderLight: '#1E3A5F',
-});

@@ -351,6 +351,7 @@ export const ProcessListContent: React.FC<ProcessListContentProps> = ({
               icon={<CopyOutlined />}
               disabled={!record.info}
               onClick={() => record.info && copyText(record.info)}
+            aria-label={t('common.processList.copySql')}
             />
           </Tooltip>
           <Button

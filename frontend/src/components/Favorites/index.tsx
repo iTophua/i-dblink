@@ -161,6 +161,7 @@ export function Favorites({ open, onClose, onSelectTable, onSelectQuery }: Favor
                     e.stopPropagation();
                     handleDelete(item.id);
                   }}
+                aria-label={t('common.delete')}
                 />,
               ]}
             >
@@ -182,13 +183,13 @@ export function Favorites({ open, onClose, onSelectTable, onSelectQuery }: Favor
                     {item.database && (
                       <Tag
                         color="blue"
-                        style={{ fontSize: 10, lineHeight: '16px', margin: 0 }}
+                        style={{ fontSize: 11, lineHeight: '16px', margin: 0 }}
                       >
                         {item.database}
                       </Tag>
                     )}
                     {item.table_name && (
-                      <Tag style={{ fontSize: 10, lineHeight: '16px', margin: 0 }}>
+                      <Tag style={{ fontSize: 11, lineHeight: '16px', margin: 0 }}>
                         {item.table_name}
                       </Tag>
                     )}

@@ -1,0 +1,167 @@
+/* theme-enhancements/07-misc.css — 杂项：滚动条、选区、若干暗色修正、响应式、减少动画
+ * 第 7 段（共 11 段）。段与段之间有层叠先后：入口 theme-enhancements.css 按
+ * 同样的顺序 @import，不要调换，也不要把这一段单独引到别处。 */
+/* ==================== 平滑滚动条 — 精致版 ==================== */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+  transition:
+    width 0.2s ease,
+    height 0.2s ease;
+}
+
+/* Monaco Editor 滚动条圆角（自渲染 DOM，不响应 ::-webkit-scrollbar） */
+.monaco-editor .monaco-scrollable-element > .scrollbar > .slider {
+  border-radius: 3px !important;
+}
+
+::-webkit-scrollbar:hover {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+  border-radius: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb, rgba(0, 0, 0, 0.1));
+  border-radius: 8px;
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+  transition: background 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-emphasis, rgba(0, 0, 0, 0.18));
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+[data-theme='dark'] ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+[data-theme='dark'] ::-webkit-scrollbar:hover {
+  width: 8px;
+  height: 8px;
+}
+
+[data-theme='dark'] ::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.015);
+  border-radius: 8px;
+}
+
+[data-theme='dark'] ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+}
+
+[data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.16);
+  background-clip: padding-box;
+}
+
+/* ==================== 选择文本样式增强 ==================== */
+::selection {
+  background: var(--color-primary);
+  color: #ffffff;
+  text-shadow: none;
+}
+
+[data-theme='dark'] ::selection {
+  background: var(--color-primary);
+  opacity: 0.7;
+}
+
+/* ==================== 分割线暗色模式 ==================== */
+[data-theme='dark'] .ant-divider {
+  border-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+[data-theme='dark'] .ant-divider-vertical {
+  border-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+/* ==================== 警告提示暗色模式 ==================== */
+[data-theme='dark'] .ant-alert {
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+[data-theme='dark'] .ant-alert-message {
+  color: var(--text-primary) !important;
+}
+
+[data-theme='dark'] .ant-alert-description {
+  color: var(--text-tertiary) !important;
+}
+
+[data-theme='dark'] .ant-alert-info {
+  background: var(--background-active) !important;
+  border-color: var(--color-primary) !important;
+}
+
+[data-theme='dark'] .ant-alert-success {
+  background: rgba(16, 185, 129, 0.1) !important;
+  border-color: rgba(16, 185, 129, 0.2) !important;
+}
+
+[data-theme='dark'] .ant-alert-warning {
+  background: rgba(249, 115, 22, 0.1) !important;
+  border-color: rgba(249, 115, 22, 0.2) !important;
+}
+
+[data-theme='dark'] .ant-alert-error {
+  background: rgba(239, 68, 68, 0.1) !important;
+  border-color: rgba(239, 68, 68, 0.2) !important;
+}
+
+/* ==================== 空状态暗色模式 ==================== */
+[data-theme='dark'] .ant-empty-normal {
+  color: var(--text-tertiary) !important;
+}
+
+[data-theme='dark'] .ant-empty-img-simple-path,
+[data-theme='dark'] .ant-empty-img-simple-g,
+[data-theme='dark'] .ant-empty-img-simple-ellipse {
+  fill: rgba(255, 255, 255, 0.04) !important;
+}
+
+/* ==================== 响应式优化 ==================== */
+@media (max-width: 1200px) {
+  .ant-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+@media (max-width: 768px) {
+  .ant-dropdown-menu {
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  }
+}
+
+/* ==================== 减少动画（无障碍）==================== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .ant-btn-primary::before {
+    display: none;
+  }
+}

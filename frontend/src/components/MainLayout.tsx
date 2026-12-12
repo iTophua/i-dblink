@@ -504,24 +504,27 @@ function MainLayoutComponent() {
                 }}
               >
                 <ToolbarBrand />
-                <span
+                <button
+                  type="button"
                   className="toolbar-no-drag hoverable"
                   onClick={() => layout.setCollapsed(true)}
                   title={t('common.collapse')}
+                  aria-label={t('common.collapse')}
                   style={{
                     marginLeft: 'auto',
                     width: 26,
                     height: 26,
-                    borderRadius: 6,
+                    borderRadius: 'var(--radius-control)',
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     color: 'var(--text-tertiary)',
                     cursor: 'pointer',
+                    flexShrink: 0,
                   }}
                 >
                   <PanelLeft size="1em" strokeWidth={1.8} />
-                </span>
+                </button>
               </div>
               <div
                 style={{
@@ -542,8 +545,10 @@ function MainLayoutComponent() {
                 />
                 {connMgr.connections.length > 0 && (
                   <Tooltip title={t('common.mainLayout.refreshConnections')}>
-                    <span
+                    <button
+                      type="button"
                       className="hoverable hoverable-primary"
+                      aria-label={t('common.mainLayout.refreshConnections')}
                       onClick={() => {
                         const currentConns = useAppStore.getState().connections;
                         const statusMap = new Map(currentConns.map((c) => [c.id, c.status]));
@@ -564,19 +569,21 @@ function MainLayoutComponent() {
                         color: 'var(--text-tertiary)',
                         width: 24,
                         height: 24,
-                        borderRadius: 4,
+                        borderRadius: 'var(--radius-control)',
                         cursor: 'pointer',
                         flexShrink: 0,
                       }}
                     >
                       <ReloadOutlined />
-                    </span>
+                    </button>
                   </Tooltip>
                 )}
                 {connMgr.connections.length > 1 && (
                   <Tooltip title={t('common.batchManage.title')}>
-                    <span
+                    <button
+                      type="button"
                       className="hoverable hoverable-primary"
+                      aria-label={t('common.batchManage.title')}
                       onClick={() => connMgr.setBatchManageOpen(true)}
                       style={{
                         display: 'inline-flex',
@@ -586,13 +593,13 @@ function MainLayoutComponent() {
                         color: 'var(--text-tertiary)',
                         width: 24,
                         height: 24,
-                        borderRadius: 4,
+                        borderRadius: 'var(--radius-control)',
                         cursor: 'pointer',
                         flexShrink: 0,
                       }}
                     >
                       <AppstoreOutlined />
-                    </span>
+                    </button>
                   </Tooltip>
                 )}
               </div>
@@ -615,17 +622,19 @@ function MainLayoutComponent() {
               }}
             >
               {t('common.connections')}
+              {/* 连接数是要读的信息，不是禁用态：用三级色（各主题都 ≥4.5:1），字号进字号阶梯 */}
               <span
                 style={{
                   fontFamily: 'var(--font-family-code)',
-                  fontSize: 10,
-                  color: 'var(--text-disabled)',
+                  fontSize: 11,
+                  color: 'var(--text-tertiary)',
                 }}
               >
                 {connMgr.connections.length}
               </span>
-              <span
-                className="toolbar-no-drag"
+              <button
+                type="button"
+                className="toolbar-no-drag hoverable"
                 onClick={() =>
                   window.dispatchEvent(
                     new CustomEvent('menu-action', { detail: { action: 'new-connection' } })
@@ -637,18 +646,20 @@ function MainLayoutComponent() {
                   alignItems: 'center',
                   gap: 4,
                   padding: '1px 7px',
-                  borderRadius: 5,
+                  borderRadius: 'var(--radius-control)',
                   border: '1px solid var(--border-color)',
                   cursor: 'pointer',
+                  background: 'none',
                   color: 'var(--text-secondary)',
-                  fontSize: 10.5,
+                  // 与分区标题同一档字号；10.5px 不在字号阶梯上
+                  fontSize: 11,
                   lineHeight: '16px',
                 }}
                 title={t('common.newConnection')}
               >
-                <PlusOutlined style={{ fontSize: 10 }} />
+                <PlusOutlined style={{ fontSize: 10 }} aria-hidden="true" />
                 {t('common.newConnection')}
-              </span>
+              </button>
             </div>
           )}
 
@@ -773,7 +784,7 @@ function MainLayoutComponent() {
           flexDirection: 'column',
           overflow: 'hidden',
           background: 'var(--background-card)',
-          borderRadius: 14,
+          borderRadius: 12,
           border: '1px solid var(--border-color)',
           boxShadow: 'var(--shadow-panel)',
         }}

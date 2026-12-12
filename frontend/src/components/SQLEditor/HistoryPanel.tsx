@@ -228,7 +228,7 @@ export function HistoryPanel({
                         </Text>
                         <Tag
                           color={item.success ? 'success' : 'error'}
-                          style={{ fontSize: 10, margin: 0, flexShrink: 0 }}
+                          style={{ fontSize: 11, margin: 0, flexShrink: 0 }}
                         >
                           {item.success ? t('common.success') : t('common.failed')}
                         </Tag>
@@ -241,6 +241,7 @@ export function HistoryPanel({
                               icon={<CopyOutlined />}
                               onClick={(e) => handleCopy(item.sql, e)}
                               style={{ padding: '0 4px', height: 20 }}
+                              aria-label={t('common.copySqlContent')}
                             />
                           </Tooltip>
                           {onRerun && (
@@ -258,6 +259,7 @@ export function HistoryPanel({
                                   height: 20,
                                   color: 'var(--color-primary)',
                                 }}
+                                aria-label={t('common.rerun')}
                               />
                             </Tooltip>
                           )}
