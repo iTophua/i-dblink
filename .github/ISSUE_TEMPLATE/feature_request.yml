@@ -1,0 +1,50 @@
+name: 功能建议 / Feature Request
+description: 提出新功能建议、体验改进或新数据库适配需求
+title: '[Feat]: '
+labels: ['enhancement']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎提出想法和改进建议！
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: 所属模块
+      options:
+        - SQL 编辑器 / 查询执行
+        - 数据网格 / 导入导出
+        - 连接管理 / SSH / SSL
+        - 表设计器 / ER 图 / 对比迁移
+        - AI 助手 / MCP Server
+        - 新数据库驱动支持
+        - 外观主题 / 交互与快捷键
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景或痛点
+      description: 你在什么场景下需要这个能力？目前遇到什么不便？
+      placeholder: 例如：目前在多库排查时希望能够...
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: 期望的实现方式
+      description: 描述你期望的交互、界面或行为方式。
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: 补充信息（可选）
+      description: 参考截图、同类工具做法或其他补充说明。
+    validations:
+      required: false

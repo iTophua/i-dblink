@@ -1,0 +1,83 @@
+name: Bug 反馈 / Bug Report
+description: 反馈异常行为、崩溃、连接失败或界面问题
+title: '[Bug]: '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈问题！请尽量填写以下信息，便于快速定位和复现。
+        提交前请先搜索 [已有 Issues](https://github.com/iTophua/i-dblink/issues) 避免重复。
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 清晰描述你遇到了什么问题，以及预期表现是什么。
+      placeholder: 例如：在 PostgreSQL 16 中双击某张表后，数据网格未加载并提示...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 按顺序列出复现该问题的操作步骤。
+      placeholder: |
+        1. 打开连接 '...'
+        2. 展开数据库 '...'
+        3. 点击 '...'
+        4. 出现错误 '...'
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: iDBLink 版本
+      description: 可在「设置 → 关于」或窗口右下角状态栏查看。
+      placeholder: 例如：v0.1.1
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: 操作系统
+      options:
+        - macOS (Apple Silicon)
+        - Windows (amd64)
+        - Linux (Ubuntu / Debian)
+        - Linux (Fedora / RHEL)
+        - Linux (Arch / AppImage / 其他)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: db_type
+    attributes:
+      label: 相关数据库类型（如适用）
+      options:
+        - 无关 / 界面与通用功能
+        - MySQL / MariaDB
+        - PostgreSQL
+        - SQLite
+        - SQL Server
+        - Oracle
+        - 达梦 (DM)
+        - 人大金仓 (KingbaseES)
+        - 瀚高 (HighGo) / VastBase
+        - ClickHouse
+        - TDengine
+        - AI 助手 / MCP Server
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 报错信息、日志或截图
+      description: 可在「设置 → 通用 → 打开日志目录」找到本地诊断日志（请先脱敏移除密码、主机地址等敏感信息），截图可直接粘贴到下方。
+      placeholder: 粘贴报错文本或直接拖入截图...
+    validations:
+      required: false

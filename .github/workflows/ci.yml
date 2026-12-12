@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend Check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install Wails CLI & generate TS bindings
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          mkdir -p frontend/dist && touch frontend/dist/.keep
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          "$(go env GOPATH)/bin/wails3" generate bindings -f '-tags purego' -ts -i
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript type check
+        working-directory: frontend
+        run: pnpm exec tsc --noEmit
+
+      - name: Verify i18n key parity
+        run: |
+          node -e '
+            const fs = require("fs");
+            const keys = (obj, p = "") =>
+              Object.entries(obj).flatMap(([k, v]) =>
+                v && typeof v === "object" && !Array.isArray(v)
+                  ? keys(v, p ? `${p}.${k}` : k)
+                  : [p ? `${p}.${k}` : k]
+              );
+            const zh = new Set(keys(JSON.parse(fs.readFileSync("frontend/src/i18n/locales/zh-CN/common.json", "utf8"))));
+            const en = new Set(keys(JSON.parse(fs.readFileSync("frontend/src/i18n/locales/en-US/common.json", "utf8"))));
+            const onlyZh = [...zh].filter((k) => !en.has(k));
+            const onlyEn = [...en].filter((k) => !zh.has(k));
+            if (onlyZh.length || onlyEn.length) {
+              console.error("i18n mismatch:", { onlyZh, onlyEn });
+              process.exit(1);
+            }
+            console.log(`i18n parity OK (${zh.size} keys)`);
+          '
+
+      - name: Run frontend tests (Vitest)
+        working-directory: frontend
+        run: pnpm exec vitest run
+
+      - name: Production build check (Vite)
+        working-directory: frontend
+        env:
+          PRODUCTION: 'true'
+        run: pnpm exec vite build
+
+  backend:
+    name: Backend Check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+
+      - name: Install Linux Wails system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgtk-4-dev \
+            libwebkitgtk-6.0-dev \
+            libx11-dev \
+            pkg-config
+
+      - name: Prepare embed directory
+        run: mkdir -p frontend/dist && touch frontend/dist/.keep
+
+      - name: Go vet
+        run: go vet ./...
+
+      - name: Go test
+        run: go test ./... -count=1
