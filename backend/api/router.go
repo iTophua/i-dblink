@@ -164,6 +164,12 @@ func RegisterRoutes(mux *http.ServeMux, manager *db.Manager) {
 	mux.HandleFunc("POST /es/index/create", recoverMiddleware(h.ESCreateIndex))
 	mux.HandleFunc("POST /es/index/delete", recoverMiddleware(h.ESDeleteIndex))
 	mux.HandleFunc("POST /es/request", recoverMiddleware(h.ESRequest))
+
+	// InfluxDB v2 原生接口
+	mux.HandleFunc("POST /influx/buckets", recoverMiddleware(h.InfluxListBuckets))
+	mux.HandleFunc("POST /influx/measurements", recoverMiddleware(h.InfluxListMeasurements))
+	mux.HandleFunc("POST /influx/query", recoverMiddleware(h.InfluxQuery))
+	mux.HandleFunc("POST /influx/write", recoverMiddleware(h.InfluxWrite))
 }
 
 // Handler HTTP 处理器

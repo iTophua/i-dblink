@@ -129,6 +129,40 @@ func (s *Server) registerNoSQLTools() {
 		),
 		s.handleESRequest,
 	)
+
+	// influx_query — 只读 InfluxDB Flux 查询（禁止 |> to() 写回）
+	s.addTool(
+		mcp.NewTool("influx_query",
+			mcp.WithDescription("Run a read-only Flux query on InfluxDB v2 and return structured columns/rows. "+
+				"Write sinks (|> to(), |> sql.to(), |> http.post()) are rejected; use influx_write to write points."),
+			mcp.WithString("connection_id", mcp.Required(),
+				mcp.Description("InfluxDB connection ID, or a unique host/name fragment")),
+			mcp.WithString("query", mcp.Required(),
+				mcp.Description("Flux query script, e.g. 'from(bucket:\"metrics\") |> range(start:-1h) |> limit(n:50)'")),
+			timeoutParam(),
+			mcp.WithReadOnlyHintAnnotation(true),
+		),
+		s.handleInfluxQuery,
+	)
+
+	// influx_write — 写入 InfluxDB Line Protocol 数据点
+	s.addTool(
+		mcp.NewTool("influx_write",
+			mcp.WithDescription("Write time-series data points to an InfluxDB v2 bucket using Line Protocol."),
+			mcp.WithString("connection_id", mcp.Required(),
+				mcp.Description("InfluxDB connection ID, or a unique host/name fragment")),
+			mcp.WithString("bucket", mcp.Required(),
+				mcp.Description("Target bucket name")),
+			mcp.WithString("line_protocol", mcp.Required(),
+				mcp.Description("InfluxDB Line Protocol payload, one point per line")),
+			mcp.WithString("precision",
+				mcp.Description("Optional timestamp precision (ns, us, ms, s; default ns)"),
+				mcp.Enum("ns", "us", "ms", "s")),
+			timeoutParam(),
+			mcp.WithDestructiveHintAnnotation(true),
+		),
+		s.handleInfluxWrite,
+	)
 }
 
 func (s *Server) handleRedisRead(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -310,4 +344,42 @@ func (s *Server) handleESRequest(ctx context.Context, req mcp.CallToolRequest) (
 		return mcp.NewToolResultError("Elasticsearch error: " + res.Error), nil
 	}
 	return jsonResult(res, nil, "Elasticsearch request failed")
+}
+
+func (s *Server) handleInfluxQuery(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := req.GetArguments()
+	connID := argStr(args, "connection_id")
+	flux := strings.TrimSpace(argStr(args, "query"))
+	if connID == "" || flux == "" {
+		return mcp.NewToolResultError("connection_id and query are required"), nil
+	}
+	if dbType := s.dbTypeOf(connID); !db.IsInfluxDB(dbType) {
+		return mcp.NewToolResultError(fmt.Sprintf("connection %s has db_type=%q, not InfluxDB", connID, dbType)), nil
+	}
+	if !api.IsReadOnlyFluxQuery(flux) {
+		return mcp.NewToolResultError("influx_query rejects write sinks (|> to(), |> sql.to(), |> http.post()); use influx_write instead"), nil
+	}
+	callCtx, cancel := callContext(ctx, args)
+	defer cancel()
+	res, err := s.app.InfluxQueryCtx(callCtx, connID, flux)
+	return jsonResult(res, err, "InfluxDB Flux query failed")
+}
+
+func (s *Server) handleInfluxWrite(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := req.GetArguments()
+	connID := argStr(args, "connection_id")
+	bucket := argStr(args, "bucket")
+	lp := strings.TrimSpace(argStr(args, "line_protocol"))
+	if connID == "" || bucket == "" || lp == "" {
+		return mcp.NewToolResultError("connection_id, bucket, and line_protocol are required"), nil
+	}
+	if dbType := s.dbTypeOf(connID); !db.IsInfluxDB(dbType) {
+		return mcp.NewToolResultError(fmt.Sprintf("connection %s has db_type=%q, not InfluxDB", connID, dbType)), nil
+	}
+	callCtx, cancel := callContext(ctx, args)
+	defer cancel()
+	if err := s.app.InfluxWriteCtx(callCtx, connID, bucket, lp, argStr(args, "precision")); err != nil {
+		return mcp.NewToolResultErrorFromErr("InfluxDB write failed", err), nil
+	}
+	return jsonResult(map[string]any{"status": "ok", "bucket": bucket}, nil, "InfluxDB write failed")
 }

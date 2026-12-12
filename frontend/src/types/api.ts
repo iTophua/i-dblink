@@ -20,7 +20,8 @@ export type DatabaseType =
   | 'doris'
   | 'starrocks'
   | 'valkey'
-  | 'elasticsearch';
+  | 'elasticsearch'
+  | 'influxdb';
 
 export type ConnectionStatus = 'connected' | 'disconnected' | 'loading';
 
@@ -516,6 +517,24 @@ export interface ESMappingResponse {
 export interface ESRequestResponse {
   status_code: number;
   body: string;
+  execution_time_ms: number;
+  error?: string;
+}
+
+// ── InfluxDB（backend/api/influxdb.go） ──
+
+export interface InfluxBucketInfo {
+  id: string;
+  name: string;
+  org_id?: string;
+  type?: string;
+  retention_seconds: number;
+}
+
+export interface InfluxQueryResponse {
+  columns: string[];
+  rows: string[][];
+  raw_csv?: string;
   execution_time_ms: number;
   error?: string;
 }

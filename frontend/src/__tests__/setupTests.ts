@@ -179,6 +179,15 @@ export const mockESRequest = vi.fn().mockResolvedValue({
   body: '{ "status": "green" }',
   execution_time_ms: 1,
 });
+export const mockInfluxListBuckets = vi.fn().mockResolvedValue([]);
+export const mockInfluxListMeasurements = vi.fn().mockResolvedValue([]);
+export const mockInfluxQuery = vi.fn().mockResolvedValue({
+  columns: [],
+  rows: [],
+  raw_csv: '',
+  execution_time_ms: 1,
+});
+export const mockInfluxWrite = vi.fn().mockResolvedValue(undefined);
 export const mockSetShortcutRecording = vi.fn().mockResolvedValue(undefined);
 export const mockSetMenuLanguage = vi.fn().mockResolvedValue(undefined);
 export const mockGetConnectionSSHCredentials = vi.fn().mockResolvedValue({ password: '', passphrase: '' });
@@ -346,6 +355,10 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   ESCreateIndex: mockESCreateIndex,
   ESDeleteIndex: mockESDeleteIndex,
   ESRequest: mockESRequest,
+  InfluxListBuckets: mockInfluxListBuckets,
+  InfluxListMeasurements: mockInfluxListMeasurements,
+  InfluxQuery: mockInfluxQuery,
+  InfluxWrite: mockInfluxWrite,
 }));
 
 vi.mock('@wailsio/runtime', () => ({

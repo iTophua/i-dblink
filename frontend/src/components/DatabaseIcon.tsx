@@ -101,6 +101,7 @@ const TEXT_ICONS: Record<string, { color: string; text: string }> = {
   starrocks: { color: DB_TYPE_COLORS.starrocks, text: 'SR' },
   valkey: { color: DB_TYPE_COLORS.valkey, text: 'VK' },
   elasticsearch: { color: DB_TYPE_COLORS.elasticsearch, text: 'ES' },
+  influxdb: { color: DB_TYPE_COLORS.influxdb, text: 'IF' },
 };
 
 function OfficialSvgIcon({

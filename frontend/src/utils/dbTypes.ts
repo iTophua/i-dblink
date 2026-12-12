@@ -15,9 +15,19 @@ export function isElasticsearchType(dbType?: string | null): boolean {
   return dbType === 'elasticsearch';
 }
 
+/** 是否为 InfluxDB 时序数据库 */
+export function isInfluxDBType(dbType?: string | null): boolean {
+  return dbType === 'influxdb';
+}
+
 /** 是否为 NoSQL（非 SQL 工作台）数据库 */
 export function isNoSQLType(dbType?: string | null): boolean {
-  return isRedisType(dbType) || isMongoDBType(dbType) || isElasticsearchType(dbType);
+  return (
+    isRedisType(dbType) ||
+    isMongoDBType(dbType) ||
+    isElasticsearchType(dbType) ||
+    isInfluxDBType(dbType)
+  );
 }
 
 /** 是否为 MySQL 协议家族 */
@@ -86,4 +96,5 @@ export const DB_DEFAULT_PORTS: Record<DatabaseType, number> = {
   starrocks: 9030,
   valkey: 6379,
   elasticsearch: 9200,
+  influxdb: 8086,
 };

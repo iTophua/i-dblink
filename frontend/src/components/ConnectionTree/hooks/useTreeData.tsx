@@ -27,7 +27,12 @@ import { CONTEXT_MENU_ALIGN } from '../types';
 import { GroupIcon } from '../components/GroupIcon';
 import { useThemeColors } from '../../../hooks/useThemeColors';
 import { badgeColorsFor, iconColorFor } from '../../../utils/colorContrast';
-import { isElasticsearchType, isMongoDBType, isRedisType } from '../../../utils/dbTypes';
+import {
+  isElasticsearchType,
+  isInfluxDBType,
+  isMongoDBType,
+  isRedisType,
+} from '../../../utils/dbTypes';
 import type { ChangeEvent, MouseEvent } from 'react';
 
 function getConnIcon(dbType: string, connected = true) {
@@ -603,9 +608,9 @@ export function useTreeData({
         </div>
       );
 
-      // ── Redis 逻辑库 / Elasticsearch 索引：直接作为叶子节点，单击右侧即展示原生浏览器 ──
+      // ── Redis 逻辑库 / Elasticsearch 索引 / InfluxDB Bucket：直接作为叶子节点 ──
       const connDbType = connections.find((c) => c.id === connId)?.db_type;
-      if (isRedisType(connDbType) || isElasticsearchType(connDbType)) {
+      if (isRedisType(connDbType) || isElasticsearchType(connDbType) || isInfluxDBType(connDbType)) {
         return {
           key: `db::${connId}::${db.database}`,
           title: dbNodeTitle,

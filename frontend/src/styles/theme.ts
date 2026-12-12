@@ -124,6 +124,7 @@ export const DB_TYPE_COLORS: Record<string, string> = {
   starrocks: '#16B5A8', // StarRocks 品牌青绿
   valkey: '#4A5EE8', // Valkey 品牌钴蓝
   elasticsearch: '#005571', // Elasticsearch 品牌深青
+  influxdb: '#22ADF6', // InfluxDB 品牌天蓝
   default: '#4479A1',
 };
 

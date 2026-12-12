@@ -128,6 +128,10 @@ import {
   ESCreateIndex,
   ESDeleteIndex,
   ESRequest,
+  InfluxListBuckets,
+  InfluxListMeasurements,
+  InfluxQuery,
+  InfluxWrite,
 } from '../../bindings/idblink/backend/app';
 import type {
   ConnectionOutput,
@@ -161,6 +165,8 @@ import type {
   ESSearchResponse,
   ESMappingResponse,
   ESRequestResponse,
+  InfluxBucketInfo,
+  InfluxQueryResponse,
 } from '../types/api';
 
 /**
@@ -1523,6 +1529,35 @@ export const api = {
   ): Promise<ESRequestResponse> {
     const result = await ESRequest(connectionId, method, path, body);
     return result as unknown as ESRequestResponse;
+  },
+
+  // ── InfluxDB 原生操作 ──
+
+  async influxListBuckets(connectionId: string): Promise<InfluxBucketInfo[]> {
+    const result = await InfluxListBuckets(connectionId);
+    return (result ?? []) as unknown as InfluxBucketInfo[];
+  },
+
+  async influxListMeasurements(connectionId: string, bucket: string): Promise<string[]> {
+    return (await InfluxListMeasurements(connectionId, bucket)) ?? [];
+  },
+
+  async influxQuery(connectionId: string, fluxQuery: string): Promise<InfluxQueryResponse> {
+    const result = await InfluxQuery(connectionId, fluxQuery);
+    return (result ?? {
+      columns: [],
+      rows: [],
+      execution_time_ms: 0,
+    }) as unknown as InfluxQueryResponse;
+  },
+
+  async influxWrite(
+    connectionId: string,
+    bucket: string,
+    lineProtocol: string,
+    precision = 'ns'
+  ): Promise<void> {
+    await InfluxWrite(connectionId, bucket, lineProtocol, precision);
   },
 
   // ── 数据迁移 ──

@@ -33,9 +33,14 @@ func IsElasticsearch(dbType string) bool {
 	return dbType == "elasticsearch"
 }
 
+// IsInfluxDB 判定是否为 InfluxDB 时序 NoSQL 连接。
+func IsInfluxDB(dbType string) bool {
+	return dbType == "influxdb"
+}
+
 // IsNoSQL 判定是否为非关系型（非 database/sql）数据库。
 func IsNoSQL(dbType string) bool {
-	return IsRedisFamily(dbType) || IsMongoDB(dbType) || IsElasticsearch(dbType)
+	return IsRedisFamily(dbType) || IsMongoDB(dbType) || IsElasticsearch(dbType) || IsInfluxDB(dbType)
 }
 
 // SQLFamily 将各类数据库归并到其协议与 SQL 方言家族，供 switch 统一分派：
@@ -85,6 +90,8 @@ func DefaultPort(dbType string) int {
 		return 27017
 	case "elasticsearch":
 		return 9200
+	case "influxdb":
+		return 8086
 	default:
 		return 0
 	}

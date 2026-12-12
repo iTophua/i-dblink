@@ -64,7 +64,13 @@ import { MongoBrowser } from '../MongoBrowser';
 import { MongoConsole } from '../MongoBrowser/MongoConsole';
 import { ElasticsearchBrowser } from '../ElasticsearchBrowser';
 import { ElasticsearchConsole } from '../ElasticsearchBrowser/ElasticsearchConsole';
-import { isElasticsearchType, isMongoDBType, isRedisType } from '../../utils/dbTypes';
+import { InfluxBrowser } from '../InfluxBrowser';
+import {
+  isElasticsearchType,
+  isInfluxDBType,
+  isMongoDBType,
+  isRedisType,
+} from '../../utils/dbTypes';
 
 interface TabPanelProps {
   selectedConnectionId: string | null;
@@ -1848,6 +1854,11 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
                 connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
                 defaultIndex={sqlTab.database}
               />
+            ) : isInfluxDBType(getDbType(sqlTab.connectionId || selectedConnectionId)) ? (
+              <InfluxBrowser
+                connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
+                initialBucket={sqlTab.database}
+              />
             ) : (
               <SQLEditor
                 tabKey={sqlTab.key}
@@ -2203,6 +2214,12 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
                 key={`${selectedConnectionId}::${selectedDatabase ?? ''}`}
                 connectionId={selectedConnectionId as string}
                 initialIndex={selectedDatabase}
+              />
+            ) : isInfluxDBType(getDbType(selectedConnectionId)) ? (
+              <InfluxBrowser
+                key={`${selectedConnectionId}::${selectedDatabase ?? ''}`}
+                connectionId={selectedConnectionId as string}
+                initialBucket={selectedDatabase}
               />
             ) : selectedTable && isMongoDBType(getDbType(selectedConnectionId)) ? (
               <MongoBrowser

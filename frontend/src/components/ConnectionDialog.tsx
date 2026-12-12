@@ -35,6 +35,7 @@ import type { DatabaseType } from '../types/api';
 import {
   DB_DEFAULT_PORTS,
   isElasticsearchType,
+  isInfluxDBType,
   isMongoDBType,
   isPasswordOptionalType,
   isRedisType,
@@ -88,6 +89,7 @@ const DB_TYPE_OPTIONS = [
   { value: 'valkey', label: 'Valkey', descKey: 'common.dbDescValkey' },
   { value: 'mongodb', label: 'MongoDB', descKey: 'common.dbDescMongoDB' },
   { value: 'elasticsearch', label: 'Elasticsearch', descKey: 'common.dbDescElasticsearch' },
+  { value: 'influxdb', label: 'InfluxDB', descKey: 'common.dbDescInfluxDB' },
   { value: 'tidb', label: 'TiDB', descKey: 'common.dbDescTiDB' },
   { value: 'cockroachdb', label: 'CockroachDB', descKey: 'common.dbDescCockroachDB' },
   { value: 'oceanbase', label: 'OceanBase', descKey: 'common.dbDescOceanBase' },
@@ -111,7 +113,7 @@ const DB_CATEGORIES = [
   },
   {
     nameKey: 'common.dbCategoryNoSQL',
-    dbs: ['redis', 'valkey', 'mongodb', 'elasticsearch'],
+    dbs: ['redis', 'valkey', 'mongodb', 'elasticsearch', 'influxdb'],
   },
   {
     nameKey: 'common.dbCategoryDistributed',
@@ -816,7 +818,11 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
                     <Col span={12}>
                       <Form.Item
                         name="username"
-                        label={t('common.username')}
+                        label={
+                          isInfluxDBType(dbType)
+                            ? t('common.influxOrgLabel')
+                            : t('common.username')
+                        }
                         rules={[
                           {
                             required: !isUsernameOptionalType(dbType),
@@ -829,9 +835,11 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
                           placeholder={
                             isRedisType(dbType)
                               ? t('common.redisUsernamePlaceholder')
-                              : dbType === 'oceanbase'
-                                ? t('common.oceanbaseUsernamePlaceholder')
-                                : t('common.exampleRoot')
+                              : isInfluxDBType(dbType)
+                                ? t('common.influxOrgPlaceholder')
+                                : dbType === 'oceanbase'
+                                  ? t('common.oceanbaseUsernamePlaceholder')
+                                  : t('common.exampleRoot')
                           }
                           data-testid="conn-username-input"
                         />
@@ -840,7 +848,11 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
                     <Col span={12}>
                       <Form.Item
                         name="password"
-                        label={t('common.mainLayout.password')}
+                        label={
+                          isInfluxDBType(dbType)
+                            ? t('common.influxTokenLabel')
+                            : t('common.mainLayout.password')
+                        }
                         rules={[
                           {
                             required: !editingData && !isPasswordOptionalType(dbType),
@@ -853,9 +865,11 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
                           placeholder={
                             editingData
                               ? t('common.leaveBlankKeepPassword')
-                              : isPasswordOptionalType(dbType)
-                                ? t('common.passwordOptionalPlaceholder')
-                                : t('common.pleaseEnterPassword')
+                              : isInfluxDBType(dbType)
+                                ? t('common.influxTokenPlaceholder')
+                                : isPasswordOptionalType(dbType)
+                                  ? t('common.passwordOptionalPlaceholder')
+                                  : t('common.pleaseEnterPassword')
                           }
                           autoComplete="new-password"
                           data-testid="conn-password-input"
@@ -866,14 +880,22 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
 
                   <Form.Item
                     name="database"
-                    label={isRedisType(dbType) ? t('common.redisDbIndexLabel') : t('common.databaseName')}
+                    label={
+                      isRedisType(dbType)
+                        ? t('common.redisDbIndexLabel')
+                        : isInfluxDBType(dbType)
+                          ? t('common.influxBucketLabel')
+                          : t('common.databaseName')
+                    }
                     style={{ marginBottom: 16 }}
                   >
                     <GlobalInput
                       placeholder={
                         isRedisType(dbType)
                           ? t('common.redisDbIndexPlaceholder')
-                          : t('common.exampleMydbOptional')
+                          : isInfluxDBType(dbType)
+                            ? t('common.influxBucketPlaceholder')
+                            : t('common.exampleMydbOptional')
                       }
                       data-testid="conn-database-input"
                     />
