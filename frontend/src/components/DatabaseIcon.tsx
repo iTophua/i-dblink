@@ -96,6 +96,7 @@ const TEXT_ICONS: Record<string, { color: string; text: string }> = {
   tidb: { color: DB_TYPE_COLORS.tidb, text: 'Ti' },
   cockroachdb: { color: DB_TYPE_COLORS.cockroachdb, text: 'CR' },
   oceanbase: { color: DB_TYPE_COLORS.oceanbase, text: 'OB' },
+  opengauss: { color: DB_TYPE_COLORS.opengauss, text: 'OG' },
 };
 
 function OfficialSvgIcon({

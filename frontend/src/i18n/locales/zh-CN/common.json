@@ -1174,6 +1174,7 @@
     "dbDescKingbase": "国产人大金仓数据库",
     "dbDescHighgo": "国产瀚高数据库",
     "dbDescVastbase": "国产海量数据库",
+    "dbDescOpenGauss": "国产开源企业级关系型数据库（PG 协议）",
     "dbDescClickhouse": "列式分析数据库（兼容 AIoTHouse）",
     "dbDescTdengine": "国产时序数据库",
     "dbDescRedis": "高性能内存键值数据库",

@@ -1158,6 +1158,7 @@
     "dbDescKingbase": "Domestic Kingbase database",
     "dbDescHighgo": "Domestic HighGo database",
     "dbDescVastbase": "Domestic Vastbase database",
+    "dbDescOpenGauss": "Open-source enterprise relational database (PG protocol)",
     "dbDescClickhouse": "Columnar analytics DB (AIoTHouse compatible)",
     "dbDescTdengine": "Time-series database",
     "dbDescRedis": "In-memory key-value data store",

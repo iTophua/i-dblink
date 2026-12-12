@@ -32,7 +32,8 @@ export function isPostgresFamilyType(dbType?: string | null): boolean {
     dbType === 'kingbase' ||
     dbType === 'highgo' ||
     dbType === 'vastbase' ||
-    dbType === 'cockroachdb'
+    dbType === 'cockroachdb' ||
+    dbType === 'opengauss'
   );
 }
 
@@ -73,4 +74,5 @@ export const DB_DEFAULT_PORTS: Record<DatabaseType, number> = {
   tidb: 4000,
   cockroachdb: 26257,
   oceanbase: 2881,
+  opengauss: 5432,
 };
