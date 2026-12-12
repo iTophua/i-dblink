@@ -18,9 +18,14 @@ func IsPostgresFamily(dbType string) bool {
 	return false
 }
 
+// IsRedisFamily 判定是否为 Redis 协议家族（Redis / 后续 Valkey 等）。
+func IsRedisFamily(dbType string) bool {
+	return dbType == "redis"
+}
+
 // IsNoSQL 判定是否为非关系型（非 database/sql）数据库。
 func IsNoSQL(dbType string) bool {
-	return false
+	return IsRedisFamily(dbType)
 }
 
 // SQLFamily 将各类数据库归并到其协议与 SQL 方言家族，供 switch 统一分派：
@@ -56,6 +61,8 @@ func DefaultPort(dbType string) int {
 		return 8123
 	case "tdengine":
 		return 6041
+	case "redis":
+		return 6379
 	default:
 		return 0
 	}

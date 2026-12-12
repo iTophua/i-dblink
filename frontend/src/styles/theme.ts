@@ -114,6 +114,7 @@ export const DB_TYPE_COLORS: Record<string, string> = {
   vastbase: '#FE9500',
   clickhouse: '#F9C33C', // ClickHouse 品牌黄（AIoTHouse 同类型沿用）
   tdengine: '#00AAE7', // TDengine 品牌蓝
+  redis: '#DC382D', // Redis 品牌红
   default: '#4479A1',
 };
 

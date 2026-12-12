@@ -18,8 +18,8 @@ import { sqliteDialect } from './sqlite';
 import { sqlserverDialect } from './sqlserver';
 import { oracleDialect } from './oracle';
 
-// 方言注册表
-const dialectRegistry: Record<DatabaseType, SqlDialect> = {
+// 方言注册表（仅 SQL 方言；NoSQL 如 Redis 不在此列）
+const dialectRegistry: Partial<Record<DatabaseType, SqlDialect>> = {
   mysql: mysqlDialect,
   postgresql: postgresDialect,
   sqlite: sqliteDialect,

@@ -415,7 +415,7 @@ export function mergeCompatibleDialect(dialect: DatabaseType): DatabaseType {
 /**
  * 数据库版本映射
  */
-export const DB_VERSIONS: Record<DatabaseType, string[]> = {
+export const DB_VERSIONS: Partial<Record<DatabaseType, string[]>> = {
   mysql: ['5.7', '8.0', '8.4', '9.0'],
   mariadb: ['10.5', '10.6', '10.11', '11.0', '11.4'],
   postgresql: ['12', '13', '14', '15', '16', '17'],
@@ -428,4 +428,5 @@ export const DB_VERSIONS: Record<DatabaseType, string[]> = {
   vastbase: ['VB3', 'VB5'],
   clickhouse: ['23.3', '23.8', '24.3', '24.8'],
   tdengine: ['3.0', '3.1', '3.3'],
+  redis: ['6.2', '7.0', '7.2', '7.4'],
 };

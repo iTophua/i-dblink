@@ -103,6 +103,16 @@ import {
   CreateSchema,
   DropSchema,
   GetCheckConstraints,
+  RedisListDatabases,
+  RedisScanKeys,
+  RedisGetKey,
+  RedisSetKey,
+  RedisMutateKey,
+  RedisSetTTL,
+  RedisRenameKey,
+  RedisDeleteKeys,
+  RedisFlushDB,
+  RedisExecuteCommand,
 } from '../../bindings/idblink/backend/app';
 import type {
   ConnectionOutput,
@@ -120,6 +130,13 @@ import type {
   ERDiagram,
   DataCompareRequest,
   DataCompareResult,
+  RedisDatabaseInfo,
+  RedisScanRequest,
+  RedisScanResponse,
+  RedisKeyValue,
+  RedisSetKeyRequest,
+  RedisMutateKeyRequest,
+  RedisCommandResponse,
 } from '../types/api';
 
 /**
@@ -1286,6 +1303,70 @@ export const api = {
   async getReleaseHistory(limit = 10): Promise<ReleaseNoteItem[]> {
     const result = await GetReleaseHistory(limit);
     return (result ?? []) as unknown as ReleaseNoteItem[];
+  },
+
+  // ── Redis 原生操作 ──
+
+  async redisListDatabases(connectionId: string): Promise<RedisDatabaseInfo[]> {
+    const result = await RedisListDatabases(connectionId);
+    return (result ?? []) as unknown as RedisDatabaseInfo[];
+  },
+
+  async redisScanKeys(req: RedisScanRequest): Promise<RedisScanResponse> {
+    const result = await RedisScanKeys(req as any);
+    return (result ?? { keys: [], cursor: 0, has_more: false, db_size: 0 }) as unknown as RedisScanResponse;
+  },
+
+  async redisGetKey(connectionId: string, dbIndex: number, key: string): Promise<RedisKeyValue> {
+    const result = await RedisGetKey(connectionId, dbIndex, key);
+    return result as unknown as RedisKeyValue;
+  },
+
+  async redisSetKey(req: RedisSetKeyRequest): Promise<void> {
+    await RedisSetKey(req as any);
+  },
+
+  async redisMutateKey(req: RedisMutateKeyRequest): Promise<void> {
+    await RedisMutateKey(req as any);
+  },
+
+  async redisSetTTL(
+    connectionId: string,
+    dbIndex: number,
+    key: string,
+    ttlSeconds: number
+  ): Promise<void> {
+    await RedisSetTTL(connectionId, dbIndex, key, ttlSeconds);
+  },
+
+  async redisRenameKey(
+    connectionId: string,
+    dbIndex: number,
+    oldKey: string,
+    newKey: string
+  ): Promise<void> {
+    await RedisRenameKey(connectionId, dbIndex, oldKey, newKey);
+  },
+
+  async redisDeleteKeys(
+    connectionId: string,
+    dbIndex: number,
+    keys: string[]
+  ): Promise<number> {
+    return (await RedisDeleteKeys(connectionId, dbIndex, keys)) ?? 0;
+  },
+
+  async redisFlushDB(connectionId: string, dbIndex: number): Promise<void> {
+    await RedisFlushDB(connectionId, dbIndex);
+  },
+
+  async redisExecuteCommand(
+    connectionId: string,
+    dbIndex: number,
+    command: string
+  ): Promise<RedisCommandResponse> {
+    const result = await RedisExecuteCommand(connectionId, dbIndex, command);
+    return result as unknown as RedisCommandResponse;
   },
 
   // ── 数据迁移 ──

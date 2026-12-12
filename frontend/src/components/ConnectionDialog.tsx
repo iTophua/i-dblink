@@ -31,24 +31,19 @@ import { DatabaseIcon } from './DatabaseIcon';
 import { DB_TYPE_COLORS } from '../styles/theme';
 import { api } from '../api';
 import i18n from '../i18n';
+import type { DatabaseType } from '../types/api';
+import {
+  DB_DEFAULT_PORTS,
+  isPasswordOptionalType,
+  isRedisType,
+  isUsernameOptionalType,
+} from '../utils/dbTypes';
 import { getErrorMessage } from '../utils/getErrorMessage';
 
 export interface ConnectionFormData {
   id?: string;
   name: string;
-  dbType:
-    | 'mysql'
-    | 'postgresql'
-    | 'sqlite'
-    | 'sqlserver'
-    | 'oracle'
-    | 'mariadb'
-    | 'dameng'
-    | 'kingbase'
-    | 'highgo'
-    | 'vastbase'
-    | 'clickhouse'
-    | 'tdengine';
+  dbType: DatabaseType;
   host: string;
   port: number;
   username: string;
@@ -80,26 +75,14 @@ interface ConnectionDialogProps {
   onSave: (data: ConnectionFormData) => Promise<void>;
 }
 
-const DB_TYPE_PORTS: Record<string, number> = {
-  mysql: 3306,
-  postgresql: 5432,
-  sqlite: 0,
-  sqlserver: 1433,
-  oracle: 1521,
-  mariadb: 3306,
-  dameng: 5236,
-  kingbase: 5432,
-  highgo: 5866,
-  vastbase: 5432,
-  clickhouse: 8123,
-  tdengine: 6041,
-};
+const DB_TYPE_PORTS: Record<string, number> = DB_DEFAULT_PORTS;
 
 const DB_TYPE_OPTIONS = [
   { value: 'mysql', label: 'MySQL', descKey: 'common.dbDescMySQL' },
   { value: 'postgresql', label: 'PostgreSQL', descKey: 'common.dbDescPostgreSQL' },
   { value: 'sqlite', label: 'SQLite', descKey: 'common.dbDescSQLite' },
   { value: 'mariadb', label: 'MariaDB', descKey: 'common.dbDescMariaDB' },
+  { value: 'redis', label: 'Redis', descKey: 'common.dbDescRedis' },
   { value: 'sqlserver', label: 'SQL Server', descKey: 'common.dbDescSQLServer' },
   { value: 'oracle', label: 'Oracle', descKey: 'common.dbDescOracle' },
   { value: 'dameng', label: i18n.t('common.damengLabel'), descKey: 'common.dbDescDameng' },
@@ -114,6 +97,10 @@ const DB_CATEGORIES = [
   {
     nameKey: 'common.dbCategoryCommon',
     dbs: ['mysql', 'postgresql', 'sqlite', 'mariadb'],
+  },
+  {
+    nameKey: 'common.dbCategoryNoSQL',
+    dbs: ['redis'],
   },
   {
     nameKey: 'common.dbCategoryEnterprise',
@@ -244,20 +231,7 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
   // 私钥认证但没选私钥文件时，私钥文件下面那行红字。不从处理函数里去触发表单校验：字段在刚切过来
   // 的页签上，校验不保证作用得到它（实测紧接着调、隔一个宏任务调都静默通过），这里直接把文字显示出来
   const [keyFileError, setKeyFileError] = useState(false);
-  const [dbType, setDbType] = useState<
-    | 'mysql'
-    | 'postgresql'
-    | 'sqlite'
-    | 'sqlserver'
-    | 'oracle'
-    | 'mariadb'
-    | 'dameng'
-    | 'kingbase'
-    | 'highgo'
-    | 'vastbase'
-    | 'clickhouse'
-    | 'tdengine'
-  >(editingData?.dbType || 'mysql');
+  const [dbType, setDbType] = useState<DatabaseType>(editingData?.dbType || 'mysql');
   const testCancelledRef = useRef(false);
 
   useEffect(() => {
@@ -337,7 +311,7 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
         values.db_type,
         isSqlite ? '' : values.host,
         isSqlite ? 0 : values.port,
-        isSqlite ? '' : values.username,
+        isSqlite ? '' : values.username || '',
         values.password || '',
         isSqlite ? values.host : all.database,
         all.use_ssh
@@ -824,14 +798,18 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
                         label={t('common.username')}
                         rules={[
                           {
-                            required: dbType !== 'sqlite',
+                            required: !isUsernameOptionalType(dbType),
                             message: t('common.pleaseEnterUsername'),
                           },
                         ]}
                         style={{ marginBottom: 16 }}
                       >
                         <GlobalInput
-                          placeholder={t('common.exampleRoot')}
+                          placeholder={
+                            isRedisType(dbType)
+                              ? t('common.redisUsernamePlaceholder')
+                              : t('common.exampleRoot')
+                          }
                           data-testid="conn-username-input"
                         />
                       </Form.Item>
@@ -842,7 +820,7 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
                         label={t('common.mainLayout.password')}
                         rules={[
                           {
-                            required: !editingData && dbType !== 'sqlite',
+                            required: !editingData && !isPasswordOptionalType(dbType),
                             message: t('common.pleaseEnterPassword'),
                           },
                         ]}
@@ -852,7 +830,9 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
                           placeholder={
                             editingData
                               ? t('common.leaveBlankKeepPassword')
-                              : t('common.pleaseEnterPassword')
+                              : isPasswordOptionalType(dbType)
+                                ? t('common.passwordOptionalPlaceholder')
+                                : t('common.pleaseEnterPassword')
                           }
                           autoComplete="new-password"
                           data-testid="conn-password-input"
@@ -863,11 +843,15 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
 
                   <Form.Item
                     name="database"
-                    label={t('common.databaseName')}
+                    label={isRedisType(dbType) ? t('common.redisDbIndexLabel') : t('common.databaseName')}
                     style={{ marginBottom: 16 }}
                   >
                     <GlobalInput
-                      placeholder={t('common.exampleMydbOptional')}
+                      placeholder={
+                        isRedisType(dbType)
+                          ? t('common.redisDbIndexPlaceholder')
+                          : t('common.exampleMydbOptional')
+                      }
                       data-testid="conn-database-input"
                     />
                   </Form.Item>

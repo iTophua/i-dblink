@@ -1,0 +1,61 @@
+import type { DatabaseType } from '../types/api';
+
+/** 是否为 Redis 协议家族 */
+export function isRedisType(dbType?: string | null): boolean {
+  return dbType === 'redis';
+}
+
+/** 是否为 NoSQL（非 SQL 工作台）数据库 */
+export function isNoSQLType(dbType?: string | null): boolean {
+  return isRedisType(dbType);
+}
+
+/** 是否为 MySQL 协议家族 */
+export function isMySQLFamilyType(dbType?: string | null): boolean {
+  return dbType === 'mysql' || dbType === 'mariadb';
+}
+
+/** 是否为 PostgreSQL 协议家族 */
+export function isPostgresFamilyType(dbType?: string | null): boolean {
+  return (
+    dbType === 'postgresql' ||
+    dbType === 'kingbase' ||
+    dbType === 'highgo' ||
+    dbType === 'vastbase'
+  );
+}
+
+/** 用户名可留空的数据库类型（本地文件、Redis 传统无 ACL 模式等） */
+export function isUsernameOptionalType(dbType?: string | null): boolean {
+  return dbType === 'sqlite' || isRedisType(dbType);
+}
+
+/** 新建连接时密码可留空的数据库类型 */
+export function isPasswordOptionalType(dbType?: string | null): boolean {
+  return dbType === 'sqlite' || isRedisType(dbType);
+}
+
+/** 解析 Redis 逻辑库编号："" -> 0，"db3" -> 3，"3" -> 3 */
+export function parseRedisDbIndex(database?: string | null): number {
+  if (!database) return 0;
+  const cleaned = database.trim().toLowerCase().replace(/^db/, '');
+  const n = Number.parseInt(cleaned, 10);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+/** 返回数据库类型的标准默认端口 */
+export const DB_DEFAULT_PORTS: Record<DatabaseType, number> = {
+  mysql: 3306,
+  postgresql: 5432,
+  sqlite: 0,
+  sqlserver: 1433,
+  oracle: 1521,
+  mariadb: 3306,
+  dameng: 5236,
+  kingbase: 5432,
+  highgo: 5866,
+  vastbase: 5432,
+  clickhouse: 8123,
+  tdengine: 6041,
+  redis: 6379,
+};

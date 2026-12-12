@@ -2,7 +2,7 @@ import type { DatabaseType } from '../types/api';
 
 type DbGroup = 'mysql-like' | 'pg-like' | 'mssql-like' | 'oracle-like' | 'sqlite-like';
 
-export const DB_GROUP_MAP: Record<DatabaseType, DbGroup> = {
+export const DB_GROUP_MAP: Partial<Record<DatabaseType, DbGroup>> = {
   mysql: 'mysql-like',
   mariadb: 'mysql-like',
   postgresql: 'pg-like',
@@ -92,5 +92,6 @@ export function filterKeywordsByDbType(
 ): SqlKeyword[] {
   if (!dbType) return items;
   const group = DB_GROUP_MAP[dbType];
+  if (!group) return items;
   return items.filter((item) => !item.groups || item.groups.includes(group));
 }

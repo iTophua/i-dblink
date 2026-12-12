@@ -886,6 +886,10 @@ func (s *Server) handleExecuteQuery(ctx context.Context, req mcp.CallToolRequest
 		return mcp.NewToolResultError("connection_id and sql are required"), nil
 	}
 
+	if db.IsRedisFamily(s.dbTypeOf(connID)) {
+		return mcp.NewToolResultError("this is a Redis connection; use redis_read (read-only) or redis_execute instead of execute_query"), nil
+	}
+
 	// 安全检查：强制只读。按连接的方言判（字符串怎么转义、认不认 $tag$ 各库不同）
 	if !IsReadOnlyQuery(s.dbTypeOf(connID), sqlText) {
 		return mcp.NewToolResultError(

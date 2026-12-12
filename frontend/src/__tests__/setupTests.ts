@@ -109,6 +109,30 @@ export const mockInstallPendingUpdate = vi.fn().mockResolvedValue({
   message: '',
 });
 export const mockGetReleaseHistory = vi.fn().mockResolvedValue([]);
+export const mockRedisListDatabases = vi.fn().mockResolvedValue([]);
+export const mockRedisScanKeys = vi.fn().mockResolvedValue({
+  keys: [],
+  cursor: 0,
+  has_more: false,
+  db_size: 0,
+});
+export const mockRedisGetKey = vi.fn().mockResolvedValue({
+  key: '',
+  type: 'string',
+  ttl: -1,
+  length: 0,
+  string_value: '',
+});
+export const mockRedisSetKey = vi.fn().mockResolvedValue(undefined);
+export const mockRedisMutateKey = vi.fn().mockResolvedValue(undefined);
+export const mockRedisSetTTL = vi.fn().mockResolvedValue(undefined);
+export const mockRedisRenameKey = vi.fn().mockResolvedValue(undefined);
+export const mockRedisDeleteKeys = vi.fn().mockResolvedValue(0);
+export const mockRedisFlushDB = vi.fn().mockResolvedValue(undefined);
+export const mockRedisExecuteCommand = vi.fn().mockResolvedValue({
+  output: 'PONG',
+  execution_time_ms: 1,
+});
 export const mockSetShortcutRecording = vi.fn().mockResolvedValue(undefined);
 export const mockSetMenuLanguage = vi.fn().mockResolvedValue(undefined);
 export const mockGetConnectionSSHCredentials = vi.fn().mockResolvedValue({ password: '', passphrase: '' });
@@ -251,6 +275,16 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   SaveStartupTheme: vi.fn().mockResolvedValue(undefined),
   WriteSqlFile: vi.fn().mockResolvedValue(undefined),
   ReadImportFile: vi.fn().mockResolvedValue({ name: '', data: '' }),
+  RedisListDatabases: mockRedisListDatabases,
+  RedisScanKeys: mockRedisScanKeys,
+  RedisGetKey: mockRedisGetKey,
+  RedisSetKey: mockRedisSetKey,
+  RedisMutateKey: mockRedisMutateKey,
+  RedisSetTTL: mockRedisSetTTL,
+  RedisRenameKey: mockRedisRenameKey,
+  RedisDeleteKeys: mockRedisDeleteKeys,
+  RedisFlushDB: mockRedisFlushDB,
+  RedisExecuteCommand: mockRedisExecuteCommand,
 }));
 
 vi.mock('@wailsio/runtime', () => ({

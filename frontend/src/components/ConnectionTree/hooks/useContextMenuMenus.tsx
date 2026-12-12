@@ -25,6 +25,7 @@ import React from 'react';
 import type { Connection, ConnectionGroup } from '../../../stores/appStore';
 import { api } from '../../../api';
 import { getErrorMessage } from '../../../utils/getErrorMessage';
+import { isRedisType, parseRedisDbIndex } from '../../../utils/dbTypes';
 import { GroupIcon } from '../components/GroupIcon';
 
 interface DialogSetters {
@@ -352,7 +353,45 @@ export function useContextMenuMenus(
   );
 
   const getDatabaseMenu = useCallback(
-    (connId: string, dbName: string): MenuProps => ({
+    (connId: string, dbName: string): MenuProps => {
+      const conn = connections.find((c) => c.id === connId);
+      if (isRedisType(conn?.db_type)) {
+        return {
+          items: [
+            { key: 'new-query', label: t('common.redis.openConsole'), icon: <PlayCircleOutlined /> },
+            { key: 'refresh-db', label: t('common.refresh'), icon: <ReloadOutlined /> },
+            { type: 'divider' },
+            { key: 'flush-redis-db', label: t('common.redis.flushDb'), icon: <DeleteOutlined />, danger: true },
+          ],
+          onClick: ({ key }) => {
+            if (key === 'new-query') {
+              callbacks.onNewQuery(connId);
+            } else if (key === 'refresh-db') {
+              callbacks.onDatabaseRefresh?.(connId, dbName);
+            } else if (key === 'flush-redis-db') {
+              appModal.confirm({
+                title: t('common.redis.confirmFlushTitle'),
+                content: t('common.redis.confirmFlushContent', { name: dbName }),
+                okText: t('common.confirm'),
+                okType: 'danger',
+                cancelText: t('common.cancel'),
+                transitionName: '',
+                maskTransitionName: '',
+                onOk: async () => {
+                  try {
+                    await api.redisFlushDB(connId, parseRedisDbIndex(dbName));
+                    message.success(t('common.redis.flushed', { name: dbName }));
+                    callbacks.onDatabaseRefresh?.(connId, dbName);
+                  } catch (err: unknown) {
+                    message.error(getErrorMessage(err));
+                  }
+                },
+              });
+            }
+          },
+        };
+      }
+      return {
       items: [
         { key: 'new-query', label: t('common.sqlEditor.newQuery'), icon: <PlayCircleOutlined /> },
         { type: 'divider' },
@@ -476,8 +515,9 @@ export function useContextMenuMenus(
           callbacks.onDatabaseProperties?.(connId, dbName);
         }
       },
-    }),
-    [callbacks, dialogSetters]
+      };
+    },
+    [callbacks, connections, dialogSetters, message, t]
   );
 
   const getSchemaMenu = useCallback(

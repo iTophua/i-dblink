@@ -58,6 +58,9 @@ import { SplitView } from './SplitView';
 import { KeyboardShortcutsModal } from '../../utils/uxEnhancements';
 import { RoutineList } from '../RoutineList';
 import { isRoutineKind } from '../routineMeta';
+import { RedisBrowser } from '../RedisBrowser';
+import { RedisConsole } from '../RedisBrowser/RedisConsole';
+import { isRedisType } from '../../utils/dbTypes';
 
 interface TabPanelProps {
   selectedConnectionId: string | null;
@@ -1815,48 +1818,55 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
         ),
         children: (
           <div style={{ height: '100%' }} data-testid={`sql-tab-${sqlTab.key}`}>
-            <SQLEditor
-              tabKey={sqlTab.key}
-              // 菜单 / 快捷键的执行、保存只由当前显示的标签页响应（分屏时看当前操作的窗格）
-              isActive={
-                (activePane === 'secondary' ? secondaryActiveKey : activeKey) === sqlTab.key
-              }
-              connectionId={sqlTab.connectionId || selectedConnectionId}
-              database={sqlTab.database}
-              defaultQuery={sqlTab.defaultQuery}
-              dbType={getDbType(sqlTab.connectionId || selectedConnectionId)}
-              availableDatabasesByConnection={availableDatabasesByConnection}
-              onConnectionDatabaseChange={(newConnId, newDb) => {
-                const prevConnId = sqlTab.connectionId || selectedConnectionId;
-                if (newConnId === prevConnId && newDb === sqlTab.database) return;
-                const conn = connections.find((c) => c.id === newConnId);
-                // 切换连接或库：SQL 文本保留；换连接时未选库则 database 置空
-                setOpenedSqlTabs((prev) =>
-                  prev.map((t) =>
-                    t.key === sqlTab.key
-                      ? {
-                          ...t,
-                          connectionId: newConnId,
-                          connectionName: conn?.name,
-                          database: newDb,
-                        }
-                      : t
-                  )
-                );
-                if (newConnId !== prevConnId) {
-                  // 目标连接未连接时自动连接并加载数据库列表
-                  onEnsureConnectionReady?.(newConnId);
+            {isRedisType(getDbType(sqlTab.connectionId || selectedConnectionId)) ? (
+              <RedisConsole
+                connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
+                database={sqlTab.database}
+              />
+            ) : (
+              <SQLEditor
+                tabKey={sqlTab.key}
+                // 菜单 / 快捷键的执行、保存只由当前显示的标签页响应（分屏时看当前操作的窗格）
+                isActive={
+                  (activePane === 'secondary' ? secondaryActiveKey : activeKey) === sqlTab.key
                 }
-                if (newDb && conn) {
-                  useWorkspaceStore.getState().addRecentDatabase({
-                    connectionId: newConnId,
-                    connectionName: conn.name,
-                    database: newDb,
-                  });
-                }
-              }}
-              onQueryStatusChange={onQueryStatusChange}
-            />
+                connectionId={sqlTab.connectionId || selectedConnectionId}
+                database={sqlTab.database}
+                defaultQuery={sqlTab.defaultQuery}
+                dbType={getDbType(sqlTab.connectionId || selectedConnectionId)}
+                availableDatabasesByConnection={availableDatabasesByConnection}
+                onConnectionDatabaseChange={(newConnId, newDb) => {
+                  const prevConnId = sqlTab.connectionId || selectedConnectionId;
+                  if (newConnId === prevConnId && newDb === sqlTab.database) return;
+                  const conn = connections.find((c) => c.id === newConnId);
+                  // 切换连接或库：SQL 文本保留；换连接时未选库则 database 置空
+                  setOpenedSqlTabs((prev) =>
+                    prev.map((t) =>
+                      t.key === sqlTab.key
+                        ? {
+                            ...t,
+                            connectionId: newConnId,
+                            connectionName: conn?.name,
+                            database: newDb,
+                          }
+                        : t
+                    )
+                  );
+                  if (newConnId !== prevConnId) {
+                    // 目标连接未连接时自动连接并加载数据库列表
+                    onEnsureConnectionReady?.(newConnId);
+                  }
+                  if (newDb && conn) {
+                    useWorkspaceStore.getState().addRecentDatabase({
+                      connectionId: newConnId,
+                      connectionName: conn.name,
+                      database: newDb,
+                    });
+                  }
+                }}
+                onQueryStatusChange={onQueryStatusChange}
+              />
+            )}
           </div>
         ),
         closable: !sqlTab.pinned,
@@ -2157,7 +2167,13 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
           {/* 内容区域：未选连接或已选未连接 → 开始使用（对齐 TablePlus：
               连接前不渲染空表列表，给工作台引导）；连上后才进表结构/表列表 */}
           {objectsReady ? (
-            selectedTable ? (
+            isRedisType(getDbType(selectedConnectionId)) ? (
+              <RedisBrowser
+                key={`${selectedConnectionId}::${selectedDatabase ?? ''}`}
+                connectionId={selectedConnectionId as string}
+                database={selectedDatabase}
+              />
+            ) : selectedTable ? (
               // 单击表 → 展示表结构
               <TableStructure
                 connectionId={selectedConnectionId}

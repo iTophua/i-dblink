@@ -279,5 +279,6 @@ export function filterFunctionsByDbType(
 ): SqlFunction[] {
   if (!dbType) return items;
   const group = DB_GROUP_MAP[dbType];
+  if (!group) return items;
   return items.filter((item) => !item.groups || item.groups.includes(group));
 }

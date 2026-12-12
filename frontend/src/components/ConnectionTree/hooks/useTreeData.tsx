@@ -27,6 +27,7 @@ import { CONTEXT_MENU_ALIGN } from '../types';
 import { GroupIcon } from '../components/GroupIcon';
 import { useThemeColors } from '../../../hooks/useThemeColors';
 import { badgeColorsFor, iconColorFor } from '../../../utils/colorContrast';
+import { isRedisType } from '../../../utils/dbTypes';
 import type { ChangeEvent, MouseEvent } from 'react';
 
 function getConnIcon(dbType: string, connected = true) {
@@ -601,6 +602,16 @@ export function useTreeData({
           </Dropdown>
         </div>
       );
+
+      // ── Redis 逻辑库：直接作为叶子节点，单击右侧即展示原生 Redis Key 浏览器 ──
+      const connDbType = connections.find((c) => c.id === connId)?.db_type;
+      if (isRedisType(connDbType)) {
+        return {
+          key: `db::${connId}::${db.database}`,
+          title: dbNodeTitle,
+          isLeaf: true,
+        };
+      }
 
       // ── Schema mode ──
       if (hasSchema) {

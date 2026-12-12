@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 )
 
 // isSQLite 判断是否为 SQLite 类型（单文件、写入需串行化）
@@ -23,11 +25,35 @@ type Executor interface {
 	QueryRowContext(ctx context.Context, query string, args ...interface{}) *sql.Row
 }
 
-// connInfo 保存连接池及其类型和参数
+// connInfo 保存连接池及其类型和参数（兼容 SQL 连接池与 Redis 等 NoSQL 客户端）
 type connInfo struct {
-	db     *sql.DB
-	dbType string
-	args   ConnectArgs // 保存连接参数以便创建带数据库的连接
+	db       *sql.DB
+	dbType   string
+	args     ConnectArgs // 保存连接参数以便创建带数据库的连接
+	redis    *redis.Client
+	redisDBs map[int]*redis.Client
+}
+
+func (c *connInfo) close() error {
+	var firstErr error
+	if c.db != nil {
+		if err := c.db.Close(); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	if c.redis != nil {
+		if err := c.redis.Close(); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	for _, rc := range c.redisDBs {
+		if rc != nil {
+			if err := rc.Close(); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
+	}
+	return firstErr
 }
 
 // txInfo 保存活跃事务
@@ -157,6 +183,10 @@ func (m *Manager) Connect(connectionID string, req ConnectArgs) error {
 	}
 	m.mu.Unlock()
 
+	if IsRedisFamily(req.DbType) {
+		return m.connectRedis(connectionID, req)
+	}
+
 	db, err := openDB(req)
 	if err != nil {
 		return err
@@ -226,6 +256,63 @@ func (m *Manager) Connect(connectionID string, req ConnectArgs) error {
 	return nil
 }
 
+func (m *Manager) connectRedis(connectionID string, req ConnectArgs) error {
+	defaultDB := ParseRedisDBIndex(req.Database)
+	client, err := openRedis(req, defaultDB)
+	if err != nil {
+		return err
+	}
+
+	pingCtx, cancelPing := context.WithCancel(context.Background())
+	cancelEntry := &connectCancelEntry{cancel: cancelPing}
+	m.mu.Lock()
+	m.connectCancels[connectionID] = cancelEntry
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		if cur, ok := m.connectCancels[connectionID]; ok && cur == cancelEntry {
+			delete(m.connectCancels, connectionID)
+		}
+		m.mu.Unlock()
+		cancelPing()
+	}()
+
+	retryDelays := []time.Duration{500 * time.Millisecond, time.Second, 2 * time.Second}
+	var pingErr error
+	for attempt := 0; ; attempt++ {
+		pingTimeoutCtx, cancel := context.WithTimeout(pingCtx, 15*time.Second)
+		pingErr = client.Ping(pingTimeoutCtx).Err()
+		cancel()
+		if pingErr == nil || pingCtx.Err() != nil {
+			break
+		}
+		if attempt >= len(retryDelays) || !isTransientNetworkError(pingErr) {
+			break
+		}
+		select {
+		case <-time.After(retryDelays[attempt]):
+		case <-pingCtx.Done():
+		}
+	}
+	if pingErr != nil {
+		_ = client.Close()
+		if pingCtx.Err() != nil {
+			return fmt.Errorf("connection cancelled")
+		}
+		return fmt.Errorf("ping failed: %w", pingErr)
+	}
+
+	m.mu.Lock()
+	m.pools[connectionID] = &connInfo{
+		dbType:   req.DbType,
+		args:     req,
+		redis:    client,
+		redisDBs: make(map[int]*redis.Client),
+	}
+	m.mu.Unlock()
+	return nil
+}
+
 // CancelConnect 取消进行中的连接（或断开刚建立完成的连接）。
 // 网络不通时拨号可能长时间等待，用户可主动取消而不必等超时。
 func (m *Manager) CancelConnect(connectionID string) error {
@@ -247,7 +334,7 @@ func (m *Manager) CancelConnect(connectionID string) error {
 		cancelEntry.cancel()
 	}
 	if connected {
-		_ = info.db.Close()
+		_ = info.close()
 	}
 	closePools(databaseDbs)
 	return nil
@@ -308,7 +395,7 @@ func (m *Manager) Disconnect(connectionID string) error {
 		return fmt.Errorf("connection %s not found", connectionID)
 	}
 
-	return info.db.Close()
+	return info.close()
 }
 
 // Ping 检测数据库连接是否存活
@@ -321,6 +408,12 @@ func (m *Manager) Ping(connID string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	if info.redis != nil {
+		return info.redis.Ping(ctx).Err()
+	}
+	if info.db == nil {
+		return fmt.Errorf("connection %s has no active handle", connID)
+	}
 	return info.db.PingContext(ctx)
 }
 
@@ -332,6 +425,9 @@ func (m *Manager) Get(connectionID string) (*sql.DB, error) {
 
 	if !ok {
 		return nil, fmt.Errorf("connection %s not found", connectionID)
+	}
+	if info.db == nil {
+		return nil, fmt.Errorf("connection %s (%s) does not support SQL queries", connectionID, info.dbType)
 	}
 
 	return info.db, nil
@@ -820,6 +916,9 @@ func openDB(args ConnectArgs) (*sql.DB, error) {
 // SupportsTx 该类型是否支持交互式事务（BeginTransaction 的前置判断；
 // api 层导入流程也用它决定是否包事务）
 func SupportsTx(dbType string) bool {
+	if IsNoSQL(dbType) {
+		return false
+	}
 	switch dbType {
 	case "clickhouse", "tdengine":
 		return false

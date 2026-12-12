@@ -28,6 +28,19 @@ func (h *Handler) GetDatabases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if dbType, err := h.mgr.GetDBType(req.ConnectionID); err == nil && db.IsRedisFamily(dbType) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		databases, err := h.redisListDatabaseNames(ctx, req.ConnectionID)
+		w.Header().Set("Content-Type", "application/json")
+		if err != nil {
+			writeJSONError(w, err.Error())
+			return
+		}
+		json.NewEncoder(w).Encode(databases)
+		return
+	}
+
 	exec, dbType, err := h.getConnAndType(req.ConnectionID)
 	if err != nil {
 		writeJSONError(w, err.Error())
@@ -72,6 +85,19 @@ func (h *Handler) GetTables(w http.ResponseWriter, r *http.Request) {
 	var req MetadataRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSONError(w, "invalid request body")
+		return
+	}
+
+	if dbType, err := h.mgr.GetDBType(req.ConnectionID); err == nil && db.IsRedisFamily(dbType) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		tables, err := h.redisGetTables(ctx, req.ConnectionID, req.Database, nil)
+		w.Header().Set("Content-Type", "application/json")
+		if err != nil {
+			writeJSONError(w, err.Error())
+			return
+		}
+		json.NewEncoder(w).Encode(tables)
 		return
 	}
 
@@ -128,6 +154,19 @@ func (h *Handler) GetTablesCategorized(w http.ResponseWriter, r *http.Request) {
 	var req MetadataRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSONError(w, "invalid request body")
+		return
+	}
+
+	if dbType, err := h.mgr.GetDBType(req.ConnectionID); err == nil && db.IsRedisFamily(dbType) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		tables, err := h.redisGetTables(ctx, req.ConnectionID, req.Database, req.Search)
+		w.Header().Set("Content-Type", "application/json")
+		if err != nil {
+			writeJSONError(w, err.Error())
+			return
+		}
+		json.NewEncoder(w).Encode(models.TablesResult{Tables: tables, Views: []models.TableInfo{}})
 		return
 	}
 

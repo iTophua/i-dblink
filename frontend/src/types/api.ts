@@ -10,7 +10,8 @@ export type DatabaseType =
   | 'highgo'
   | 'vastbase'
   | 'clickhouse'
-  | 'tdengine';
+  | 'tdengine'
+  | 'redis';
 
 export type ConnectionStatus = 'connected' | 'disconnected' | 'loading';
 
@@ -300,4 +301,113 @@ export interface DataCompareResult {
   sql: string;
   sql_counts: { update: number; insert: number; delete: number };
   sql_truncated: boolean;
+}
+
+// ── Redis（backend/api/redis.go） ──
+
+export interface RedisDatabaseInfo {
+  index: number;
+  name: string;
+  keys: number;
+  expires: number;
+}
+
+export interface RedisKeySummary {
+  key: string;
+  type: string;
+  ttl: number; // 秒；-1 永不过期，-2 不存在
+}
+
+export interface RedisScanRequest {
+  connection_id: string;
+  db: number;
+  pattern?: string;
+  key_type?: string;
+  cursor: number;
+  count?: number;
+}
+
+export interface RedisScanResponse {
+  keys: RedisKeySummary[];
+  cursor: number;
+  has_more: boolean;
+  db_size: number;
+  error?: string;
+}
+
+export interface RedisHashEntry {
+  field: string;
+  value: string;
+}
+
+export interface RedisZSetMember {
+  member: string;
+  score: number;
+}
+
+export interface RedisStreamEntry {
+  id: string;
+  fields: Record<string, string>;
+}
+
+export interface RedisKeyValue {
+  key: string;
+  type: string;
+  ttl: number;
+  encoding?: string;
+  memory_bytes?: number;
+  length: number;
+  string_value?: string;
+  hash_entries?: RedisHashEntry[];
+  list_items?: string[];
+  set_members?: string[];
+  zset_members?: RedisZSetMember[];
+  stream_entries?: RedisStreamEntry[];
+  error?: string;
+}
+
+export interface RedisSetKeyRequest {
+  connection_id: string;
+  db: number;
+  key: string;
+  type: string;
+  ttl: number;
+  string_value?: string;
+  hash_entries?: RedisHashEntry[];
+  list_items?: string[];
+  set_members?: string[];
+  zset_members?: RedisZSetMember[];
+  stream_fields?: Record<string, string>;
+}
+
+export interface RedisMutateKeyRequest {
+  connection_id: string;
+  db: number;
+  key: string;
+  action:
+    | 'hset'
+    | 'hdel'
+    | 'lpush'
+    | 'rpush'
+    | 'lset'
+    | 'lrem'
+    | 'sadd'
+    | 'srem'
+    | 'zadd'
+    | 'zrem'
+    | 'xadd'
+    | 'xdel';
+  field?: string;
+  value?: string;
+  index?: number;
+  score?: number;
+  fields?: Record<string, string>;
+  entry_id?: string;
+}
+
+export interface RedisCommandResponse {
+  output: string;
+  raw?: unknown;
+  execution_time_ms: number;
+  error?: string;
 }

@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"time"
 
 	"idblink/backend/db"
 )
@@ -30,6 +32,19 @@ func (h *Handler) GetServerInfo(w http.ResponseWriter, r *http.Request) {
 	var req ServerInfoRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSONError(w, "invalid request body")
+		return
+	}
+
+	if dbType, err := h.mgr.GetDBType(req.ConnectionID); err == nil && db.IsRedisFamily(dbType) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		info, err := h.redisGetServerInfo(ctx, req.ConnectionID)
+		if err != nil {
+			writeJSONError(w, err.Error())
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(info)
 		return
 	}
 

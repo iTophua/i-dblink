@@ -133,6 +133,18 @@ func RegisterRoutes(mux *http.ServeMux, manager *db.Manager) {
 	// 数据迁移
 	mux.HandleFunc("POST /migration-preview", recoverMiddleware(h.GetMigrationPreview))
 	mux.HandleFunc("POST /execute-migration", recoverMiddleware(h.ExecuteMigration))
+
+	// Redis 原生接口
+	mux.HandleFunc("POST /redis/databases", recoverMiddleware(h.RedisListDatabases))
+	mux.HandleFunc("POST /redis/scan", recoverMiddleware(h.RedisScanKeys))
+	mux.HandleFunc("POST /redis/key/get", recoverMiddleware(h.RedisGetKey))
+	mux.HandleFunc("POST /redis/key/set", recoverMiddleware(h.RedisSetKey))
+	mux.HandleFunc("POST /redis/key/mutate", recoverMiddleware(h.RedisMutateKey))
+	mux.HandleFunc("POST /redis/key/ttl", recoverMiddleware(h.RedisSetTTL))
+	mux.HandleFunc("POST /redis/key/rename", recoverMiddleware(h.RedisRenameKey))
+	mux.HandleFunc("POST /redis/key/delete", recoverMiddleware(h.RedisDeleteKeys))
+	mux.HandleFunc("POST /redis/db/flush", recoverMiddleware(h.RedisFlushDB))
+	mux.HandleFunc("POST /redis/command", recoverMiddleware(h.RedisExecuteCommand))
 }
 
 // Handler HTTP 处理器

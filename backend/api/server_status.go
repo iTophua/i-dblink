@@ -50,6 +50,19 @@ func (h *Handler) GetServerStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if dbType, err := h.mgr.GetDBType(req.ConnectionID); err == nil && db.IsRedisFamily(dbType) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		status, err := h.redisGetServerStatus(ctx, req.ConnectionID)
+		if err != nil {
+			writeJSONError(w, err.Error())
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(status)
+		return
+	}
+
 	exec, dbType, err := h.getConnAndType(req.ConnectionID)
 	if err != nil {
 		writeJSONError(w, err.Error())
