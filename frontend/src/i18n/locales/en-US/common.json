@@ -1163,6 +1163,7 @@
     "dbDescRedis": "In-memory key-value data store",
     "dbDescMongoDB": "Document-oriented NoSQL database",
     "dbDescTiDB": "Distributed NewSQL database (MySQL protocol)",
+    "dbDescCockroachDB": "Cloud-native distributed SQL database (PG protocol)",
     "dbCategoryCommon": "Common Databases",
     "dbCategoryNoSQL": "NoSQL Databases",
     "dbCategoryDistributed": "Distributed & Cloud-Native",

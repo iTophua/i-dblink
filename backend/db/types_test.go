@@ -16,7 +16,7 @@ func TestSQLFamilyAndHelpers(t *testing.T) {
 		}
 	}
 
-	pgTypes := []string{"postgresql", "kingbase", "highgo", "vastbase"}
+	pgTypes := []string{"postgresql", "kingbase", "highgo", "vastbase", "cockroachdb"}
 	for _, dt := range pgTypes {
 		if !IsPostgresFamily(dt) {
 			t.Errorf("IsPostgresFamily(%q) = false, want true", dt)

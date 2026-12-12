@@ -24,13 +24,24 @@ func postgresDSN(args ConnectArgs) string {
 
 	dbName := args.Database
 	if dbName == "" {
-		dbName = "postgres"
+		if args.DbType == "cockroachdb" {
+			dbName = "defaultdb"
+		} else {
+			dbName = "postgres"
+		}
+	}
+
+	var userInfo *url.Userinfo
+	if args.Password != "" {
+		userInfo = url.UserPassword(args.Username, args.Password)
+	} else if args.Username != "" {
+		userInfo = url.User(args.Username)
 	}
 
 	// 使用参数化连接字符串构建
 	dsn := &url.URL{
 		Scheme: "postgres",
-		User:   url.UserPassword(args.Username, args.Password),
+		User:   userInfo,
 		Host:   fmt.Sprintf("%s:%d", args.Host, args.Port),
 		Path:   dbName,
 		RawQuery: url.Values{

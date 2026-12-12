@@ -26,7 +26,8 @@ export function isPostgresFamilyType(dbType?: string | null): boolean {
     dbType === 'postgresql' ||
     dbType === 'kingbase' ||
     dbType === 'highgo' ||
-    dbType === 'vastbase'
+    dbType === 'vastbase' ||
+    dbType === 'cockroachdb'
   );
 }
 
@@ -37,7 +38,7 @@ export function isUsernameOptionalType(dbType?: string | null): boolean {
 
 /** 新建连接时密码可留空的数据库类型 */
 export function isPasswordOptionalType(dbType?: string | null): boolean {
-  return dbType === 'sqlite' || isNoSQLType(dbType);
+  return dbType === 'sqlite' || dbType === 'cockroachdb' || isNoSQLType(dbType);
 }
 
 /** 解析 Redis 逻辑库编号："" -> 0，"db3" -> 3，"3" -> 3 */
@@ -65,4 +66,5 @@ export const DB_DEFAULT_PORTS: Record<DatabaseType, number> = {
   redis: 6379,
   mongodb: 27017,
   tidb: 4000,
+  cockroachdb: 26257,
 };

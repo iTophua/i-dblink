@@ -86,6 +86,7 @@ const DB_TYPE_OPTIONS = [
   { value: 'redis', label: 'Redis', descKey: 'common.dbDescRedis' },
   { value: 'mongodb', label: 'MongoDB', descKey: 'common.dbDescMongoDB' },
   { value: 'tidb', label: 'TiDB', descKey: 'common.dbDescTiDB' },
+  { value: 'cockroachdb', label: 'CockroachDB', descKey: 'common.dbDescCockroachDB' },
   { value: 'sqlserver', label: 'SQL Server', descKey: 'common.dbDescSQLServer' },
   { value: 'oracle', label: 'Oracle', descKey: 'common.dbDescOracle' },
   { value: 'dameng', label: i18n.t('common.damengLabel'), descKey: 'common.dbDescDameng' },
@@ -107,7 +108,7 @@ const DB_CATEGORIES = [
   },
   {
     nameKey: 'common.dbCategoryDistributed',
-    dbs: ['tidb'],
+    dbs: ['tidb', 'cockroachdb'],
   },
   {
     nameKey: 'common.dbCategoryEnterprise',

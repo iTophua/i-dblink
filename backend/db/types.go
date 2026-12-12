@@ -12,7 +12,7 @@ func IsMySQLFamily(dbType string) bool {
 // IsPostgresFamily 判定是否使用 PostgreSQL 协议与方言家族。
 func IsPostgresFamily(dbType string) bool {
 	switch dbType {
-	case "postgresql", "kingbase", "highgo", "vastbase":
+	case "postgresql", "kingbase", "highgo", "vastbase", "cockroachdb":
 		return true
 	}
 	return false
@@ -56,6 +56,8 @@ func DefaultPort(dbType string) int {
 		return 4000
 	case "postgresql", "highgo", "vastbase":
 		return 5432
+	case "cockroachdb":
+		return 26257
 	case "kingbase":
 		return 54321
 	case "oracle":

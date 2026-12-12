@@ -78,4 +78,13 @@ func TestPostgresDSNDefaultDatabase(t *testing.T) {
 	if parsed.Path != "/postgres" {
 		t.Errorf("path = %q, want /postgres", parsed.Path)
 	}
+
+	// CockroachDB 没填库名时默认连 defaultdb
+	crParsed, err := url.Parse(postgresDSN(ConnectArgs{DbType: "cockroachdb", Username: "root", Host: "h", Port: 26257}))
+	if err != nil {
+		t.Fatalf("postgresDSN(cockroachdb): %v", err)
+	}
+	if crParsed.Path != "/defaultdb" {
+		t.Errorf("cockroachdb default path = %q, want /defaultdb", crParsed.Path)
+	}
 }

@@ -13,7 +13,8 @@ export type DatabaseType =
   | 'tdengine'
   | 'redis'
   | 'mongodb'
-  | 'tidb';
+  | 'tidb'
+  | 'cockroachdb';
 
 export type ConnectionStatus = 'connected' | 'disconnected' | 'loading';
 
