@@ -146,9 +146,95 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  build-linux:
+    name: Build Linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract version from tag
+        run: echo "APP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install Linux system dependencies (GTK4 + WebKitGTK 6.0)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgtk-4-dev \
+            libwebkitgtk-6.0-dev \
+            libx11-dev \
+            libgirepository1.0-dev \
+            librsvg2-dev \
+            libglib2.0-dev-bin \
+            pkg-config \
+            dpkg-dev \
+            file \
+            patchelf \
+            desktop-file-utils \
+            adwaita-icon-theme
+
+      - name: Install Wails CLI
+        run: |
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Build (linux/amd64 — deb, rpm, AppImage, tar.gz)
+        run: |
+          wails3 task linux:create:deb APP_VERSION="${APP_VERSION}"
+          wails3 task linux:generate:rpm APP_VERSION="${APP_VERSION}"
+
+          mkdir -p build/linux/appimage
+          cp build/appicon.png build/linux/appimage/iDBLink.png
+          wails3 generate appimage \
+            -binary build/bin/iDBLink \
+            -icon build/linux/appimage/iDBLink.png \
+            -desktopfile build/linux/iDBLink.desktop \
+            -outputdir build/bin \
+            -builddir "$PWD/build/linux/appimage/build"
+
+          # 通用免安装压缩包（含二进制、桌面入口与图标）
+          STAGE_DIR="build/bin/iDBLink-linux-amd64"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR"
+          cp build/bin/iDBLink "$STAGE_DIR/iDBLink"
+          cp build/linux/iDBLink.desktop "$STAGE_DIR/iDBLink.desktop"
+          cp build/appicon.png "$STAGE_DIR/iDBLink.png"
+          tar -czf "build/bin/iDBLink-linux-amd64.tar.gz" -C build/bin iDBLink-linux-amd64
+          rm -rf "$STAGE_DIR"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: iDBLink-linux
+          path: |
+            build/bin/*.deb
+            build/bin/*.rpm
+            build/bin/*.AppImage
+            build/bin/*.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
   release:
     name: Publish Release
-    needs: [build-macos, build-windows]
+    needs: [build-macos, build-windows, build-linux]
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts
@@ -159,7 +245,7 @@ jobs:
       - name: Prepare release assets & SHA256 checksums
         run: |
           mkdir -p release
-          find artifacts -type f \( -name "*.dmg" -o -name "*.zip" -o -name "*.exe" \) -exec cp {} release/ \;
+          find artifacts -type f \( -name "*.dmg" -o -name "*.zip" -o -name "*.exe" -o -name "*.deb" -o -name "*.rpm" -o -name "*.AppImage" -o -name "*.tar.gz" \) -exec cp {} release/ \;
           (cd release && sha256sum * > checksums.txt)
           echo "=== Release assets ==="
           ls -la release/

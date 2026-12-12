@@ -104,67 +104,102 @@ tasks:
     summary: Packages the application for Linux
     deps:
       - task: build
+        vars:
+          APP_VERSION: '{{.APP_VERSION}}'
     cmds:
       - task: create:appimage
+        vars:
+          APP_VERSION: '{{.APP_VERSION}}'
       - task: create:deb
+        vars:
+          APP_VERSION: '{{.APP_VERSION}}'
       - task: create:rpm
+        vars:
+          APP_VERSION: '{{.APP_VERSION}}'
       - task: create:aur
+        vars:
+          APP_VERSION: '{{.APP_VERSION}}'
 
   create:appimage:
     summary: Creates an AppImage
-    dir: build/linux/appimage
     deps:
       - task: build
+        vars:
+          APP_VERSION: '{{.APP_VERSION}}'
       - task: generate:dotdesktop
     cmds:
-      - cp "{{.APP_BINARY}}" "{{.APP_NAME}}"
-      - cp ../../appicon.png "{{.APP_NAME}}.png"
-      - wails3 generate appimage -binary "{{.APP_NAME}}" -icon {{.ICON}} -desktopfile {{.DESKTOP_FILE}} -outputdir {{.OUTPUT_DIR}} -builddir {{.ROOT_DIR}}/build/linux/appimage/build
-    vars:
-      APP_NAME: '{{.APP_NAME}}'
-      APP_BINARY: '../../../bin/{{.APP_NAME}}'
-      ICON: '{{.APP_NAME}}.png'
-      DESKTOP_FILE: '../{{.APP_NAME}}.desktop'
-      OUTPUT_DIR: '../../../bin'
+      - mkdir -p build/linux/appimage
+      - cp build/appicon.png "build/linux/appimage/{{.APP_NAME}}.png"
+      - wails3 generate appimage -binary "{{.BIN_DIR}}/{{.APP_NAME}}" -icon "build/linux/appimage/{{.APP_NAME}}.png" -desktopfile "build/linux/{{.APP_NAME}}.desktop" -outputdir "{{.BIN_DIR}}" -builddir "{{.ROOT_DIR}}/build/linux/appimage/build"
 
   create:deb:
     summary: Creates a deb package
     deps:
       - task: build
+        vars:
+          APP_VERSION: '{{.APP_VERSION}}'
     cmds:
       - task: generate:dotdesktop
       - task: generate:deb
+        vars:
+          ARCH: '{{.ARCH}}'
+          APP_VERSION: '{{.APP_VERSION}}'
 
   create:rpm:
     summary: Creates a rpm package
     deps:
       - task: build
+        vars:
+          APP_VERSION: '{{.APP_VERSION}}'
     cmds:
       - task: generate:dotdesktop
       - task: generate:rpm
+        vars:
+          ARCH: '{{.ARCH}}'
+          APP_VERSION: '{{.APP_VERSION}}'
 
   create:aur:
     summary: Creates a arch linux packager package
     deps:
       - task: build
+        vars:
+          APP_VERSION: '{{.APP_VERSION}}'
     cmds:
       - task: generate:dotdesktop
       - task: generate:aur
+        vars:
+          ARCH: '{{.ARCH}}'
+          APP_VERSION: '{{.APP_VERSION}}'
 
   generate:deb:
     summary: Creates a deb package
     cmds:
-      - wails3 tool package -name "{{.APP_NAME}}" -format deb -config ./build/linux/nfpm/nfpm.yaml -out {{.ROOT_DIR}}/bin
+      - wails3 tool package -name "{{.APP_NAME}}-linux-{{.TARGET_ARCH}}" -format deb -config ./build/linux/nfpm/nfpm.yaml -out "{{.ROOT_DIR}}/{{.BIN_DIR}}"
+    vars:
+      TARGET_ARCH: '{{.ARCH | default ARCH}}'
+    env:
+      GOARCH: '{{.ARCH | default ARCH}}'
+      APP_VERSION: '{{.APP_VERSION | default "0.1.0"}}'
 
   generate:rpm:
     summary: Creates a rpm package
     cmds:
-      - wails3 tool package -name "{{.APP_NAME}}" -format rpm -config ./build/linux/nfpm/nfpm.yaml -out {{.ROOT_DIR}}/bin
+      - wails3 tool package -name "{{.APP_NAME}}-linux-{{.TARGET_ARCH}}" -format rpm -config ./build/linux/nfpm/nfpm.yaml -out "{{.ROOT_DIR}}/{{.BIN_DIR}}"
+    vars:
+      TARGET_ARCH: '{{.ARCH | default ARCH}}'
+    env:
+      GOARCH: '{{.ARCH | default ARCH}}'
+      APP_VERSION: '{{.APP_VERSION | default "0.1.0"}}'
 
   generate:aur:
     summary: Creates a arch linux packager package
     cmds:
-      - wails3 tool package -name "{{.APP_NAME}}" -format archlinux -config ./build/linux/nfpm/nfpm.yaml -out {{.ROOT_DIR}}/bin
+      - wails3 tool package -name "{{.APP_NAME}}-linux-{{.TARGET_ARCH}}" -format archlinux -config ./build/linux/nfpm/nfpm.yaml -out "{{.ROOT_DIR}}/{{.BIN_DIR}}"
+    vars:
+      TARGET_ARCH: '{{.ARCH | default ARCH}}'
+    env:
+      GOARCH: '{{.ARCH | default ARCH}}'
+      APP_VERSION: '{{.APP_VERSION | default "0.1.0"}}'
 
   generate:dotdesktop:
     summary: Generates a `.desktop` file

@@ -3,21 +3,21 @@
 #
 # The lines below are called `modelines`. See `:help modeline`
 
-name: "iDBLink"
+name: "idblink"
 arch: ${GOARCH}
 platform: "linux"
-version: "0.1.0"
-section: "default"
+version: "${APP_VERSION}"
+section: "devel"
 priority: "extra"
-maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
-description: "A cross-platform database management tool"
+maintainer: "iDBLink Team <idblink@users.noreply.github.com>"
+description: "Modern lightweight cross-platform database management tool with AI assistant and native MCP Server"
 vendor: "iDBLink Team"
-homepage: "https://wails.io"
+homepage: "https://github.com/iTophua/i-dblink"
 license: "MIT"
 release: "1"
 
 contents:
-  - src: "./bin/iDBLink"
+  - src: "./build/bin/iDBLink"
     dst: "/usr/local/bin/iDBLink"
   - src: "./build/appicon.png"
     dst: "/usr/share/icons/hicolor/128x128/apps/iDBLink.png"
