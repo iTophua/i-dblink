@@ -2889,6 +2889,8 @@
       "pathPlaceholder": "Endpoint path, e.g. indexes/movies/search",
       "bodyPlaceholder": "Request body (JSON, optional)",
       "consoleHint": "Pick an HTTP method and path to send a Meilisearch REST request."
-    }
+    },
+    "openConsoleBtn": "Open Console",
+    "sqlToolOnlyForSql": "This tool is for relational SQL databases only. Please select an SQL connection first."
   }
 }

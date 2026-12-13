@@ -27,6 +27,7 @@ import {
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../stores/appStore';
+import { isNoSQLType } from '../utils/dbTypes';
 import { api } from '../api';
 import { getErrorMessage } from '../utils/getErrorMessage';
 
@@ -347,13 +348,15 @@ export function DataMigrationDialog({
   const canProceedStep0 = sourceReady && targetReady && !isSameTarget;
   const canProceedStep1 = selectedTables.length > 0;
 
-  // 已连接排在前面，未连接也可选中并在卡片内一键连接
+  // 已连接排在前面，过滤掉 NoSQL 连接（数据迁移面向关系型表）
   const connectionOptions = useMemo(() => {
-    const sorted = [...connections].sort((a, b) => {
-      if (a.status === 'connected' && b.status !== 'connected') return -1;
-      if (a.status !== 'connected' && b.status === 'connected') return 1;
-      return a.name.localeCompare(b.name);
-    });
+    const sorted = connections
+      .filter((c) => !isNoSQLType(c.db_type))
+      .sort((a, b) => {
+        if (a.status === 'connected' && b.status !== 'connected') return -1;
+        if (a.status !== 'connected' && b.status === 'connected') return 1;
+        return a.name.localeCompare(b.name);
+      });
     return sorted.map((c) => ({
       value: c.id,
       label:

@@ -4,7 +4,7 @@
  * 比对和生成都由后端完成；本弹窗不执行任何写操作——脚本只供审阅，
  * 由用户决定复制、保存，或放进目标库的 SQL 标签页里自己执行。
  */
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Alert,
   App,
@@ -31,6 +31,7 @@ import type {
 } from '../../types/api';
 import type { Connection } from '../../stores/appStore';
 import { getErrorMessage } from '../../utils/getErrorMessage';
+import { isNoSQLType } from '../../utils/dbTypes';
 import { SidePicker } from './SidePicker';
 import type { SideSelection } from './SidePicker';
 import { buildCompareRequest, cellText } from './helpers';
@@ -261,6 +262,10 @@ export function DataCompareDialog({
 }: DataCompareDialogProps) {
   const { t } = useTranslation();
   const { message } = App.useApp();
+  const sqlConnections = useMemo(
+    () => connections.filter((c) => !isNoSQLType(c.db_type)),
+    [connections]
+  );
 
   const [source, setSource] = useState<SideSelection>({
     connectionId: preset?.connectionId,
@@ -405,7 +410,7 @@ export function DataCompareDialog({
           <div className="dc-side-col">
             <div className="dc-side-title">{t('common.dataCompare.source')}</div>
             <SidePicker
-              connections={connections}
+              connections={sqlConnections}
               value={source}
               onChange={pickSource}
               idPrefix="dc-source"
@@ -427,7 +432,7 @@ export function DataCompareDialog({
           <div className="dc-side-col">
             <div className="dc-side-title">{t('common.dataCompare.target')}</div>
             <SidePicker
-              connections={connections}
+              connections={sqlConnections}
               value={target}
               onChange={pickTarget}
               idPrefix="dc-target"

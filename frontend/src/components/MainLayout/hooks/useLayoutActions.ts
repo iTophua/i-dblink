@@ -9,6 +9,7 @@ import { useSettingsStore } from '../../../stores/settingsStore';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { isShortcutRecording } from '../../../utils/shortcutRecorder';
 import { api } from '../../../api';
+import { isMySQLFamilyType, isNoSQLType, isPostgresFamilyType } from '../../../utils/dbTypes';
 import { getMainLayoutStyles } from '../styles';
 
 interface UseLayoutActionsParams {
@@ -425,7 +426,7 @@ export function useLayoutActions({
           setSettingsDialogOpen(true);
           break;
         case 'data-sync': {
-          // 从库节点右键进来时带着那个库；从工具菜单/工具箱进来时自动预填当前已连接的选中库
+          // 从库节点右键进来时带着那个库；从工具菜单/工具箱进来时自动预填当前已连接的 SQL 选中库
           if (event.detail.connectionId) {
             setDataSyncPreset({
               connectionId: event.detail.connectionId,
@@ -433,7 +434,10 @@ export function useLayoutActions({
             });
           } else {
             const activeConn = connections.find(
-              (c) => c.id === selectedConnectionId && c.status === 'connected'
+              (c) =>
+                c.id === selectedConnectionId &&
+                c.status === 'connected' &&
+                !isNoSQLType(c.db_type)
             );
             setDataSyncPreset(
               activeConn
@@ -455,7 +459,10 @@ export function useLayoutActions({
             });
           } else {
             const activeConn = connections.find(
-              (c) => c.id === selectedConnectionId && c.status === 'connected'
+              (c) =>
+                c.id === selectedConnectionId &&
+                c.status === 'connected' &&
+                (isMySQLFamilyType(c.db_type) || isPostgresFamilyType(c.db_type))
             );
             setSchemaComparePreset(
               activeConn
@@ -468,7 +475,10 @@ export function useLayoutActions({
         }
         case 'dump-sql': {
           const activeConn = connections.find(
-            (c) => c.id === (event.detail.connectionId || selectedConnectionId) && c.status === 'connected'
+            (c) =>
+              c.id === (event.detail.connectionId || selectedConnectionId) &&
+              c.status === 'connected' &&
+              !isNoSQLType(c.db_type)
           );
           setDumpSqlPreset(
             activeConn
@@ -481,17 +491,28 @@ export function useLayoutActions({
           setDumpSqlOpen(true);
           break;
         }
-        case 'run-sql-file':
+        case 'run-sql-file': {
+          const curConn = connections.find((c) => c.id === selectedConnectionId);
           if (!selectedConnectionId) {
             message.warning(t('common.mainLayout.selectConnectionFirst'));
             break;
           }
+          if (isNoSQLType(curConn?.db_type)) {
+            message.warning(t('common.sqlToolOnlyForSql'));
+            break;
+          }
           setRunSqlFileOpen(true);
           break;
+        }
         case 'generate-doc': {
           const targetConnId = event.detail.connectionId || selectedConnectionId;
           if (!targetConnId) {
             message.warning(t('common.mainLayout.selectConnectionFirst'));
+            break;
+          }
+          const targetConn = connections.find((c) => c.id === targetConnId);
+          if (isNoSQLType(targetConn?.db_type)) {
+            message.warning(t('common.sqlToolOnlyForSql'));
             break;
           }
           const targetDb =
@@ -521,10 +542,15 @@ export function useLayoutActions({
             mode: action === 'backup' ? 'backup' : 'restore',
           });
           break;
-        case 'model-designer':
-          // 打开当前连接 / 库的 ER 图（菜单项沿用旧名）。没选连接就没法画
+        case 'model-designer': {
+          // 打开当前连接 / 库的 ER 图（菜单项沿用旧名）。没选连接或选中 NoSQL 连接就没法画
           if (!selectedConnectionId) {
             message.warning(t('common.mainLayout.selectConnectionFirst'));
+            break;
+          }
+          const erConn = connections.find((c) => c.id === selectedConnectionId);
+          if (isNoSQLType(erConn?.db_type)) {
+            message.warning(t('common.sqlToolOnlyForSql'));
             break;
           }
           window.dispatchEvent(
@@ -537,6 +563,7 @@ export function useLayoutActions({
             })
           );
           break;
+        }
         case 'operation-log':
           setOperationLogOpen(true);
           break;

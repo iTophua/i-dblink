@@ -32,6 +32,7 @@ import { getShortcutMenuLabel, isMacOS } from '../../constants/menuShortcuts';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useAIStore } from '../../stores/aiStore';
 import { useAIChatStore } from '../../stores/aiChatStore';
+import { isNoSQLType } from '../../utils/dbTypes';
 import { SidebarToolbox } from './SidebarToolbox';
 
 type ToolbarStyle = React.CSSProperties;
@@ -47,6 +48,8 @@ interface ToolbarProps {
   variant?: 'bar' | 'inline';
   /** inline 变体的挂载位：left 放视图控制（侧栏开关），right 放文档动作 */
   slot?: 'left' | 'right';
+  /** 当前选中的数据库连接类型（NoSQL 时主按钮文案切为「打开控制台」） */
+  selectedDbType?: string;
 }
 
 export function Toolbar({
@@ -54,6 +57,7 @@ export function Toolbar({
   onToggleSidebar,
   variant = 'bar',
   slot = 'right',
+  selectedDbType,
 }: ToolbarProps = {}): JSX.Element {
   const tc = useThemeColors();
   const isDarkMode = tc.isDark;
@@ -293,12 +297,13 @@ export function Toolbar({
     </Button>
   );
 
-  // 文档级主操作：合并行时是标签栏里唯一的实心按钮
+  // 文档级主操作：合并行时是标签栏里唯一的实心按钮（NoSQL 连接显示「打开控制台」）
+  const isNoSQLActive = isNoSQLType(selectedDbType);
   const renderNewQuery = (primary: boolean) => (
     <Button
       type={primary ? 'primary' : 'text'}
       size="small"
-      icon={<ConsoleSqlOutlined />}
+      icon={isNoSQLActive ? <CodeOutlined /> : <ConsoleSqlOutlined />}
       onClick={() => handleMenuAction('new-query')}
       data-testid="toolbar-new-query"
       className={primary ? undefined : 'toolbar-btn'}
@@ -312,7 +317,7 @@ export function Toolbar({
         ...(primary ? { height: 26 } : null),
       }}
     >
-      {t('common.newQueryBtn')}
+      {isNoSQLActive ? t('common.openConsoleBtn') : t('common.newQueryBtn')}
     </Button>
   );
 

@@ -2889,6 +2889,8 @@
       "pathPlaceholder": "请求路径，如 indexes/movies/search",
       "bodyPlaceholder": "请求体（JSON，可选）",
       "consoleHint": "选择 HTTP 方法与路径发送 Meilisearch REST 请求。"
-    }
+    },
+    "openConsoleBtn": "打开控制台",
+    "sqlToolOnlyForSql": "该工具仅适用于关系型 SQL 数据库，请先选择 SQL 连接"
   }
 }

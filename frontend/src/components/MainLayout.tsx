@@ -54,6 +54,7 @@ import { useSettingsStore } from '../stores/settingsStore';
 import { api, EventsOn } from '../api';
 import { getErrorMessage } from '../utils/getErrorMessage';
 import { qualifiedTableName } from '../utils/qualifiedName';
+import { isLeafDatabaseNoSQLType } from '../utils/dbTypes';
 import { injectSqlToEditor, readSqlFromEditor } from '../utils/activeSqlRegistry';
 import type { SqlInjectMode } from '../utils/activeSqlRegistry';
 import { useConnectionManager } from './MainLayout/hooks/useConnectionManager';
@@ -455,7 +456,32 @@ function MainLayoutComponent() {
     for (const [connId, dbs] of Object.entries(connMgr.connectionDatabases || {})) {
       const conn = connMgr.connections.find((c) => c.id === connId);
       const connName = conn?.name;
+      const isLeafNoSQL = isLeafDatabaseNoSQLType(conn?.db_type);
       for (const db of dbs) {
+        // NoSQL 叶子库节点（Redis DB / ES 索引 / Meilisearch 索引 / CouchDB 库 / InfluxDB Bucket）
+        if (isLeafNoSQL) {
+          cmds.push({
+            id: `nosql-db-${connId}-${db.database}`,
+            label: db.database,
+            description: `${(conn?.db_type || '').toUpperCase()}${connName ? ` · ${connName}` : ''}`,
+            category: t('common.database'),
+            icon: <DatabaseOutlined />,
+            action: () => {
+              connMgr.setSelectedConnectionId(connId);
+              connMgr.setSelectedDatabase(db.database);
+              connMgr.setSelectedTable(null);
+              tabMgr.setTableToOpen(null);
+              setTimeout(() => {
+                tabMgr.setTableToOpen({
+                  name: db.database,
+                  database: db.database,
+                  connectionId: connId,
+                });
+              }, 0);
+            },
+          });
+          continue;
+        }
         for (const tb of db.tables || []) {
           const isView = (tb.table_type || '').toUpperCase() === 'VIEW';
           cmds.push({
@@ -884,6 +910,11 @@ function MainLayoutComponent() {
           <Toolbar
             sidebarCollapsed={layout.collapsed}
             onToggleSidebar={() => layout.setCollapsed(!layout.collapsed)}
+            selectedDbType={
+              connMgr.selectedConnectionId
+                ? connMgr.connections.find((c) => c.id === connMgr.selectedConnectionId)?.db_type
+                : undefined
+            }
           />
         )}
         <Content style={layout.styles.content}>
@@ -940,6 +971,12 @@ function MainLayoutComponent() {
                           slot="right"
                           sidebarCollapsed={layout.collapsed}
                           onToggleSidebar={() => layout.setCollapsed(!layout.collapsed)}
+                          selectedDbType={
+                            connMgr.selectedConnectionId
+                              ? connMgr.connections.find((c) => c.id === connMgr.selectedConnectionId)
+                                  ?.db_type
+                              : undefined
+                          }
                         />
                       ),
                     }

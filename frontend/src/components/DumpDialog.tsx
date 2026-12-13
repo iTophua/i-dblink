@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next';
 import { api, EventsOn, type DumpSQLProgress, type DumpSQLResult } from '../api';
 import type { DatabaseType } from '../types/api';
 import { useAppStore } from '../stores/appStore';
+import { isNoSQLType } from '../utils/dbTypes';
 import { qualifiedTableName } from '../utils/qualifiedName';
 import { getErrorMessage } from '../utils/getErrorMessage';
 
@@ -307,14 +308,16 @@ export function DumpDialog({
 
   const connOptions = useMemo(
     () =>
-      connections.map((c) => ({
-        value: c.id,
-        label:
-          c.status === 'connected'
-            ? `${c.name} (${c.db_type})`
-            : `${c.name} (${c.db_type}) · ${t('common.dataCompare.notConnected')}`,
-        disabled: c.status !== 'connected',
-      })),
+      connections
+        .filter((c) => !isNoSQLType(c.db_type))
+        .map((c) => ({
+          value: c.id,
+          label:
+            c.status === 'connected'
+              ? `${c.name} (${c.db_type})`
+              : `${c.name} (${c.db_type}) · ${t('common.dataCompare.notConnected')}`,
+          disabled: c.status !== 'connected',
+        })),
     [connections, t]
   );
 

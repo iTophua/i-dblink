@@ -29,6 +29,7 @@ import type { ConnectionOutput } from '../types/api';
 import { DDLViewer } from './DDLViewer';
 import { appModal } from '../utils/appModal';
 import { syncStatements } from '../utils/schemaSync';
+import { isMySQLFamilyType, isPostgresFamilyType } from '../utils/dbTypes';
 
 const { Text, Title } = Typography;
 
@@ -463,7 +464,15 @@ export const SchemaCompareDialog: React.FC<SchemaCompareDialogProps> = ({
   ];
 
   // 目标可以是同一个连接：同一个实例上两个库之间对比是最常见的场景
-  const targetConns = connections;
+  // 结构对比仅支持 MySQL 协议家族与 PostgreSQL 协议家族，排除 NoSQL 与其他不支持的引擎
+  const comparableConns = useMemo(
+    () =>
+      connections.filter(
+        (c) => isMySQLFamilyType(c.db_type) || isPostgresFamilyType(c.db_type)
+      ),
+    [connections]
+  );
+  const targetConns = comparableConns;
 
   return (
     <Modal
@@ -510,7 +519,7 @@ export const SchemaCompareDialog: React.FC<SchemaCompareDialogProps> = ({
                   optionFilterProp="children"
                   data-testid="schema-compare-source-conn"
                 >
-                  {connections.map((c) => (
+                  {comparableConns.map((c) => (
                     <Select.Option key={c.id} value={c.id}>
                       {c.name} ({c.db_type})
                     </Select.Option>
