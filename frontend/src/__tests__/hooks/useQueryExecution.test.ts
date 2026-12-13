@@ -172,6 +172,87 @@ describe('useQueryExecution', () => {
     expect(result.current.result?.rows).toEqual([[1]]);
   });
 
+  // EXPLAIN 只能解释一条语句：有选区用选区，否则取全文里的第一条
+  it('执行计划：有选区用选区；MySQL 先取 JSON 格式，不支持时退回传统 EXPLAIN', async () => {
+    const editor = {
+      getModel: () => ({ getValueInRange: () => 'SELECT a FROM t1;\n' }),
+      getSelection: () => ({}),
+      getAction: () => undefined,
+    };
+    const { result } = renderHook(() =>
+      useQueryExecution({
+        connectionId: 'c1',
+        database: 'db',
+        sql: 'SELECT x FROM nowhere;\nSELECT y FROM elsewhere;',
+        dbType: 'mysql',
+        highlightError: vi.fn(),
+        clearErrorMarkers: vi.fn(),
+        editorRef: { current: editor } as never,
+      })
+    );
+    mocks.executeQuery
+      .mockResolvedValueOnce({ columns: [], rows: [], error: 'Unknown format type' })
+      .mockResolvedValueOnce({
+        columns: ['id', 'select_type', 'table'],
+        rows: [[1, 'SIMPLE', 't1']],
+      });
+    let promise!: Promise<void>;
+    act(() => {
+      promise = result.current.showExplainPlan();
+    });
+    await promise;
+    await waitFor(() => expect(result.current.explainPlan).not.toBeNull());
+    expect(mocks.executeQuery.mock.calls.map((call) => call.slice(0, 3))).toEqual([
+      ['c1', 'EXPLAIN FORMAT=JSON SELECT a FROM t1', 'db'],
+      ['c1', 'EXPLAIN SELECT a FROM t1', 'db'],
+    ]);
+    expect(result.current.explainPlan).toEqual({
+      columns: ['id', 'select_type', 'table'],
+      rows: [[1, 'SIMPLE', 't1']],
+      variant: 'classic',
+    });
+    expect(result.current.activeTab).toBe('explain');
+    expect(result.current.loading).toBe(false);
+  });
+
+  it('执行计划：没选库也能解释；PG 取到 JSON 格式就不再发第二次；重新执行时清掉旧计划', async () => {
+    const { result } = renderHook(() =>
+      useQueryExecution({
+        connectionId: 'c1',
+        sql: 'SELECT 1',
+        dbType: 'postgresql',
+        highlightError: vi.fn(),
+        clearErrorMarkers: vi.fn(),
+      })
+    );
+    mocks.executeQuery.mockResolvedValueOnce({
+      columns: ['QUERY PLAN'],
+      rows: [['[{"Plan":{"Node Type":"Seq Scan"}}]']],
+    });
+    let promise!: Promise<void>;
+    act(() => {
+      promise = result.current.showExplainPlan();
+    });
+    await promise;
+    await waitFor(() => expect(result.current.explainPlan?.variant).toBe('structured'));
+    expect(mocks.executeQuery).toHaveBeenCalledTimes(1);
+    expect(mocks.executeQuery.mock.calls[0][0]).toBe('c1');
+    expect(mocks.executeQuery.mock.calls[0][1]).toBe('EXPLAIN (FORMAT JSON) SELECT 1');
+    expect(result.current.explainPlan?.variant).toBe('structured');
+    expect(mocks.message.success).toHaveBeenCalledWith('common.explainPlanGenerated');
+
+    // 取到空结果（JSON 格式和传统格式都没有返回行）：不报错，提示没有数据，旧计划已清掉
+    mocks.executeQuery.mockResolvedValue({ columns: [], rows: [] });
+    act(() => {
+      promise = result.current.showExplainPlan();
+    });
+    await promise;
+    // 空结果时旧计划已被清掉、新计划没有存进去
+    await waitFor(() => expect(result.current.explainPlan).toBeNull());
+    expect(mocks.message.error).not.toHaveBeenCalled();
+    expect(mocks.message.info).toHaveBeenCalled();
+  });
+
   // 消息面板里的「AI 诊断」要拿到出错的那一句：批量执行时第 N 条消息对应第 N 条语句
   it('脚本执行：记下失败语句的原文和报错，按语句序号；重新执行时清空', async () => {
     const { result } = renderExecution(vi.fn(), 'SELECT 1;\nSELECT x FROM t;\nSELECT 3;');

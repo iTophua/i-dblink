@@ -26,7 +26,8 @@ import { useAppStore } from '../stores/appStore';
 import { DatabaseIcon } from './DatabaseIcon';
 import { format as formatSql } from 'sql-formatter';
 import { HistoryPanel } from './SQLEditor/HistoryPanel';
-import { ResultGrid, ExplainPlanGrid } from './SQLEditor/ResultGrid';
+import { ResultGrid } from './SQLEditor/ResultGrid';
+import { ExplainPlanView } from './SQLEditor/ExplainPlanView';
 import { SnippetManager } from './SnippetManager';
 import { ParamDialog } from './ParamDialog';
 import { replaceParams } from '../utils/sqlParams';
@@ -443,7 +444,8 @@ export function SQLEditor({
   }, [handleExecuteGuarded]);
 
   // 是否有查询结果需要展示（决定结果面板是否显示）
-  const hasResult = result !== null || results.length > 0 || loading || explainPlan.length > 0;
+  const hasResult =
+    result !== null || results.length > 0 || loading || (explainPlan?.rows.length ?? 0) > 0;
 
   // 点击其他地方关闭右键菜单
   const handleClickOutside = useCallback((e: MouseEvent) => {
@@ -581,7 +583,7 @@ export function SQLEditor({
     setSql('');
     setResult(null);
     setMessages([]);
-    setExplainPlan([]);
+    setExplainPlan(null);
     setActiveTab('result');
     message.success(t('common.editorCleared'));
   }, []);
@@ -947,15 +949,11 @@ export function SQLEditor({
       children: <MessagesPanel messages={messages} onDiagnose={openDiagnoseFromMessage} />,
     });
 
-    if (explainPlan.length > 0) {
+    if (explainPlan && explainPlan.rows.length > 0) {
       items.push({
         key: 'explain',
         label: t('common.executionPlan'),
-        children: (
-          <div style={{ height: '100%', overflow: 'hidden' }}>
-            <ExplainPlanGrid data={explainPlan} isDark={tc.isDark} />
-          </div>
-        ),
+        children: <ExplainPlanView data={explainPlan} dbType={dbType} isDark={tc.isDark} />,
       });
     }
 
@@ -965,6 +963,7 @@ export function SQLEditor({
     result,
     messages,
     explainPlan,
+    dbType,
     tc.isDark,
     renderResultTable,
     renderSingleResult,

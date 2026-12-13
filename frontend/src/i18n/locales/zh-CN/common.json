@@ -2010,6 +2010,41 @@
       "appliedAppend": "已追加到编辑器末尾",
       "originalMissingAppended": "原语句已不在编辑器里，修正结果改为追加到末尾"
     },
+    "explain": {
+      "viewGraph": "图形",
+      "viewTable": "表格",
+      "unstructured": "这个库不支持结构化的执行计划，按原始输出展示",
+      "analyzeTag": "ANALYZE 实测",
+      "totalCost": "总代价",
+      "estimatedRows": "预估行数",
+      "actualTime": "实际耗时",
+      "planningTime": "规划耗时",
+      "rows": "行",
+      "actual": "实际",
+      "index": "索引",
+      "details": "详情",
+      "hideDetails": "收起",
+      "showMore": "显示其余 {{count}} 个节点",
+      "noHotspot": "没有发现明显的瓶颈",
+      "engine": {
+        "mysql-json": "MySQL · JSON",
+        "mysql-tabular": "MySQL",
+        "pg-json": "PostgreSQL · JSON",
+        "pg-text": "PostgreSQL",
+        "sqlite": "SQLite",
+        "unknown": "原始输出"
+      },
+      "flag": {
+        "full-scan": "全表扫描",
+        "no-index": "未用索引",
+        "filesort": "额外排序",
+        "temporary": "临时表",
+        "spill": "落盘",
+        "high-cost": "代价集中",
+        "row-amplification": "行放大",
+        "slow-actual": "耗时集中"
+      }
+    },
     "advancedConfigDescription": "配置连接超时和查询行为",
     "allChangesRevoked": "全部更改已撤销",
     "allExecutedSuccessfully": "全部执行成功",
@@ -2599,7 +2634,7 @@
       "nosqlContextSummary": "已选 {{dbs}} 个库 / 索引",
       "searchScopes": "搜索库 / 索引",
       "nosqlNoScopes": "这类服务没有库的概念，AI 会参考键样本来回答",
-"nosqlEmptyHint": "基于「{{name}}」的库 / 索引和字段样本来回答；也可以引用当前控制台里的命令来提问",
+      "nosqlEmptyHint": "基于「{{name}}」的库 / 索引和字段样本来回答；也可以引用当前控制台里的命令来提问",
       "nosqlEmptyHintNoContext": "先在上方选择连接，AI 会参考它的库 / 索引和字段样本；也可以直接提问",
       "nosql": {
         "noConsole": "没有接住这条命令：该连接的查询页没有打开",

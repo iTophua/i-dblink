@@ -5,7 +5,7 @@ import { useDatabase } from '../../../hooks/useApi';
 import { api } from '../../../api';
 import { useSettingsStore } from '../../../stores/settingsStore';
 import { splitSqlStatements, stringBackslashIsEscape } from '../../../utils/sqlUtils';
-import { getDialect } from '../../../utils/sqlDialects';
+import { fetchExplainPlan, type ExplainPlanData } from '../utils/explainFetch';
 import type { QueryResult, DatabaseType } from '../../../types/api';
 import { getErrorMessage, localizeBackendMessage } from '../../../utils/getErrorMessage';
 
@@ -89,7 +89,7 @@ export function useQueryExecution({
   const [batchErrors, setBatchErrors] = useState<Record<number, { sql: string; error: string }>>(
     {}
   );
-  const [explainPlan, setExplainPlan] = useState<any[]>([]);
+  const [explainPlan, setExplainPlan] = useState<ExplainPlanData | null>(null);
   const [execElapsed, setExecElapsed] = useState(0);
 
   const execTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -177,7 +177,7 @@ export function useQueryExecution({
         setBatchErrors({});
 
         setResults([]);
-        setExplainPlan([]);
+        setExplainPlan(null);
         clearErrorMarkersRef.current();
 
         const controller = new AbortController();
@@ -497,44 +497,52 @@ export function useQueryExecution({
       return;
     }
 
-    if (!database) {
-      message.warning(t('common.pleaseSelectADatabase'));
-      return;
-    }
+    // 没选库也能解释：语句落在连接的默认库上，和执行一致
 
     try {
       setLoading(true);
+      // 上一次的计划先清掉：这次取不到（报错 / 没有返回行）时不能还留着上一条语句的
+      setExplainPlan(null);
 
-      let trimmedSQL = sql.trim();
-      if (trimmedSQL.endsWith(';')) {
-        trimmedSQL = trimmedSQL.slice(0, -1).trim();
+      // 和「执行」取同一条语句：有选区用选区，否则用全文；再取其中第一条
+      //（EXPLAIN 只能解释一条语句，编辑器里写着多条时以前整段发过去会报语法错）
+      const editor = editorRef?.current;
+      const selectedSql = editor?.getModel()?.getValueInRange(editor.getSelection())?.trim();
+      const source = selectedSql || sql;
+      const target = splitSqlStatements(source, {
+        backslashEscapes: stringBackslashIsEscape(dbType),
+      })
+        .map((stmt) => stmt.trim())
+        .find(Boolean);
+      if (!target) {
+        message.warning(t('common.pleaseEnterSqlStatement'));
+        return;
       }
 
-      const dialect = getDialect(dbType);
-      const explainSQL = dialect.buildExplainQuery(trimmedSQL);
-      const result = await executeQueryApi(connectionId, explainSQL, database);
+      const fetched = await fetchExplainPlan(
+        executeQueryApi,
+        connectionId,
+        database,
+        dbType,
+        target
+      );
 
-      if (result.error) {
+      if (fetched.error) {
         message.error(
-          `${t('common.failedToGenerateExplainPlan')}: ${localizeBackendMessage(result.error)}`
+          `${t('common.failedToGenerateExplainPlan')}: ${localizeBackendMessage(fetched.error)}`
         );
-      } else {
-        const planRows = result.rows ?? [];
+      } else if (fetched.rows.length === 0) {
         // SQL Server SHOWPLAN_XML returns plan as XML in result rows;
         // if no rows, the plan may be in messages — show a notice.
-        if (planRows.length === 0) {
-          message.info(
-            t('common.explainPlanGenerated') +
-              ': ' +
-              (t('common.noExplainPlanData') ||
-                'No tabular data returned (XML plan may be in messages).')
-          );
-        }
-        setExplainPlan(planRows as unknown[]);
+        message.info(t('common.noExplainPlanData'));
+      } else {
+        setExplainPlan({
+          columns: fetched.columns,
+          rows: fetched.rows,
+          variant: fetched.variant,
+        });
         setActiveTab('explain');
-        if (planRows.length > 0) {
-          message.success(t('common.explainPlanGenerated'));
-        }
+        message.success(t('common.explainPlanGenerated'));
       }
     } catch (error: unknown) {
       console.error('Explain plan error:', error);
@@ -542,7 +550,7 @@ export function useQueryExecution({
     } finally {
       setLoading(false);
     }
-  }, [sql, connectionId, database, dbType, executeQueryApi]);
+  }, [sql, connectionId, database, dbType, executeQueryApi, message, t]);
 
   // 卸载（查询 Tab 被关闭）：停掉计时器和界面等待，并取消后端还在跑的批次。
   // 绑定调用本身没法中断，不取消的话一条长查询会在标签页关掉之后继续占着连接跑到结束

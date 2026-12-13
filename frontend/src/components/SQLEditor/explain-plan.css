@@ -1,0 +1,415 @@
+/* 可视化执行计划（ExplainPlanView） */
+.explain-view {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--background-card);
+}
+
+.explain-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--background-toolbar);
+  flex-shrink: 0;
+  font-size: 12px;
+}
+
+.explain-engine {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.explain-tag {
+  margin: 0 !important;
+  font-size: 11px !important;
+  line-height: 18px !important;
+  font-family: var(--font-family-code);
+}
+
+.explain-tag.is-analyze {
+  color: var(--color-info) !important;
+  background: var(--color-info-alpha-15) !important;
+  border-color: var(--color-info-alpha-30) !important;
+}
+
+.explain-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-left: auto;
+}
+
+.explain-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.explain-chip-label {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.explain-chip-value {
+  color: var(--text-primary);
+  font-family: var(--font-family-code);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 瓶颈条 */
+.explain-hotspots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.explain-hotspots-empty {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.explain-hotspot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.explain-hotspot.is-warn {
+  color: var(--color-warning);
+  background: var(--color-warning-alpha-15);
+  border-color: var(--color-warning-alpha-30);
+}
+
+.explain-hotspot.is-bad {
+  color: var(--color-error);
+  background: var(--color-error-alpha-15);
+  border-color: var(--color-error-alpha-30);
+}
+
+.explain-hotspot:hover {
+  filter: brightness(0.96);
+}
+
+.explain-hotspot-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.explain-hotspot-node,
+.explain-hotspot-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+  font-family: var(--font-family-code);
+}
+
+.explain-hotspot-node {
+  font-weight: 600;
+}
+
+.explain-hotspot-detail {
+  color: var(--text-secondary);
+}
+
+/* 依据和前面的文字用一个小圆点隔开 */
+.explain-hotspot-detail::before {
+  content: '·';
+  margin: 0 4px;
+  color: var(--text-tertiary);
+}
+
+/* 计划树 */
+.explain-tree {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 10px 12px;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.explain-row {
+  display: flex;
+  align-items: flex-start;
+  min-width: max-content;
+  min-width: fit-content;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.explain-row:hover {
+  background: var(--background-hover);
+}
+
+.explain-row.is-focus {
+  background: var(--color-primary-alpha-15);
+  outline: 1px solid var(--color-primary-alpha-30);
+}
+
+.explain-guides {
+  display: flex;
+  align-self: stretch;
+  flex-shrink: 0;
+}
+
+.explain-guide {
+  position: relative;
+  flex-shrink: 0;
+  width: 14px;
+}
+
+.explain-guide::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--border);
+}
+
+/* 这一层已经是最右的分支：竖线只画到自己的行，再往下不画 */
+.explain-guide.is-last::before {
+  bottom: calc(100% - 14px);
+}
+
+.explain-guide.is-last::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 10px;
+  width: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.explain-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  margin-right: 2px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+}
+
+.explain-dot.kind-root,
+.explain-dot.kind-block {
+  background: var(--text-secondary);
+}
+
+.explain-dot.kind-table {
+  background: var(--color-info);
+}
+
+.explain-dot.kind-join {
+  background: var(--color-primary);
+}
+
+.explain-dot.kind-sort,
+.explain-dot.kind-materialize {
+  background: var(--color-warning);
+}
+
+.explain-dot.kind-aggregate,
+.explain-dot.kind-limit {
+  background: var(--color-success);
+}
+
+.explain-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.explain-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 6px;
+}
+
+.explain-title {
+  color: var(--text-primary);
+  font-weight: 600;
+  font-family: var(--font-family-code);
+}
+
+.explain-title.is-warn {
+  color: var(--color-warning);
+}
+
+.explain-title.is-bad {
+  color: var(--color-error);
+}
+
+.explain-title.is-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.explain-caret {
+  width: 0;
+  height: 0;
+  margin-right: 5px;
+  border-left: 4px solid currentColor;
+  border-top: 3px solid transparent;
+  border-bottom: 3px solid transparent;
+  transition: transform 0.12s ease;
+}
+
+.explain-caret.is-collapsed {
+  transform: rotate(-90deg);
+}
+
+.explain-subtitle {
+  color: var(--text-secondary);
+  font-family: var(--font-family-code);
+  overflow-wrap: anywhere;
+}
+
+.explain-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-metric {
+  white-space: nowrap;
+}
+
+.explain-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-family-code);
+}
+
+.explain-cost.is-warn {
+  color: var(--color-warning);
+}
+
+.explain-cost.is-bad {
+  color: var(--color-error);
+}
+
+.explain-costbar {
+  display: inline-block;
+  width: 64px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--background-hover);
+  overflow: hidden;
+}
+
+.explain-costbar > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--color-primary);
+}
+
+.explain-costbar.is-warn > i {
+  background: var(--color-warning);
+}
+
+.explain-costbar.is-bad > i {
+  background: var(--color-error);
+}
+
+.explain-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.explain-flag {
+  margin: 0 !important;
+  font-size: 11px !important;
+  line-height: 18px !important;
+}
+
+.explain-flag.is-warn {
+  color: var(--color-warning) !important;
+  background: var(--color-warning-alpha-15) !important;
+  border-color: var(--color-warning-alpha-30) !important;
+}
+
+.explain-flag.is-bad {
+  color: var(--color-error) !important;
+  background: var(--color-error-alpha-15) !important;
+  border-color: var(--color-error-alpha-30) !important;
+}
+
+.explain-flag-detail {
+  margin-left: 4px;
+  color: var(--text-secondary);
+  font-family: var(--font-family-code);
+}
+
+.explain-details-wrap {
+  margin-top: 1px;
+}
+
+.explain-details-toggle {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.explain-details-toggle:hover {
+  color: var(--color-primary);
+}
+
+.explain-details {
+  margin: 3px 0 3px;
+  padding: 5px 8px;
+  border-left: 2px solid var(--border);
+  border-radius: 0 6px 6px 0;
+  background: var(--background-toolbar);
+  /* 全局 pre 是带边框的代码块样式，这里要通铺 */
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  font-family: var(--font-family-code);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.explain-more {
+  display: block;
+  margin: 8px auto 0;
+}

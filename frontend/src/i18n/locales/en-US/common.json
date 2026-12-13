@@ -1994,6 +1994,41 @@
       "appliedAppend": "Appended to the editor",
       "originalMissingAppended": "The original statement is no longer in the editor, so the fix was appended instead"
     },
+    "explain": {
+      "viewGraph": "Graph",
+      "viewTable": "Table",
+      "unstructured": "This database has no structured plan format; showing the raw output",
+      "analyzeTag": "with ANALYZE",
+      "totalCost": "Total cost",
+      "estimatedRows": "Est. rows",
+      "actualTime": "Actual time",
+      "planningTime": "Planning time",
+      "rows": "rows",
+      "actual": "actual",
+      "index": "index",
+      "details": "Details",
+      "hideDetails": "Hide",
+      "showMore": "Show {{count}} more nodes",
+      "noHotspot": "No obvious bottleneck found",
+      "engine": {
+        "mysql-json": "MySQL · JSON",
+        "mysql-tabular": "MySQL",
+        "pg-json": "PostgreSQL · JSON",
+        "pg-text": "PostgreSQL",
+        "sqlite": "SQLite",
+        "unknown": "Raw output"
+      },
+      "flag": {
+        "full-scan": "Full scan",
+        "no-index": "No index",
+        "filesort": "File sort",
+        "temporary": "Temporary table",
+        "spill": "Spill to disk",
+        "high-cost": "High cost",
+        "row-amplification": "Row amplification",
+        "slow-actual": "Slow in practice"
+      }
+    },
     "advancedConfigDescription": "配置连接超时和查询行为",
     "allChangesRevoked": "全部更改已撤销",
     "allExecutedSuccessfully": "全部执行成功",
@@ -2586,7 +2621,7 @@
       "nosqlContextSummary": "{{dbs}} databases / indexes selected",
       "searchScopes": "Search databases / indexes",
       "nosqlNoScopes": "This service has no databases; answers are grounded in sampled keys.",
-"nosqlEmptyHint": "Answers are grounded in the databases / indexes and sampled fields of “{{name}}”. You can also attach the command from your console.",
+      "nosqlEmptyHint": "Answers are grounded in the databases / indexes and sampled fields of “{{name}}”. You can also attach the command from your console.",
       "nosqlEmptyHintNoContext": "Select a connection above to ground answers in its databases / indexes, or just ask.",
       "nosql": {
         "noConsole": "The command was not received: the query tab for this connection is not open",
