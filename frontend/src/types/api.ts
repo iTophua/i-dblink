@@ -534,6 +534,251 @@ export interface ESRequestResponse {
   error?: string;
 }
 
+// ── NoSQL 文件导入导出（backend/api/mongo_transfer.go、es_transfer.go、redis_transfer.go） ──
+// 选项类的字段名沿用后端 JSON 标签（camelCase），结果类沿用 snake_case
+
+/** 文件导出结果（MongoDB / Elasticsearch / Redis 共用） */
+export interface TransferResult {
+  path: string;
+  /** 导出的文档 / 命中条数 / 键数 */
+  rows: number;
+  bytes: number;
+  duration_ms: number;
+  /** 因 Limit / MaxDocs 提前停止 */
+  truncated: boolean;
+}
+
+/** 文件导入结果（MongoDB / Redis 共用） */
+export interface ImportResult {
+  path: string;
+  /** 文件里的记录数 */
+  read: number;
+  inserted: number;
+  /** upsert 命中并更新的条数 */
+  modified: number;
+  failed: number;
+  duration_ms: number;
+  /** 最多保留前 20 条，带行号 */
+  errors: string[];
+  /** 导入被中止、目标保持原样：只在 dropFirst 时出现 */
+  aborted: boolean;
+}
+
+export interface MongoExportOptions {
+  /** JSON / Extended JSON 查询文档，空 = 全部 */
+  filter: string;
+  /** JSON 投影，空 = 全部字段 */
+  projection: string;
+  /** JSON 排序文档，如 {"createdAt":-1} */
+  sort: string;
+  /** 0 = 不限 */
+  limit: number;
+  /** jsonl | json | csv */
+  format: string;
+}
+
+export interface MongoImportOptions {
+  path: string;
+  /** 空 = 按文件内容自动识别 | jsonl | json | csv */
+  format: string;
+  /** insert（默认） | upsert */
+  mode: string;
+  /** upsert 的匹配字段，默认 ["_id"] */
+  upsertKeys: string[] | null;
+  /** 出错即停；默认 false：跳过出错文档继续 */
+  stopOnError: boolean;
+  /** 导入完成后用导入的数据替换整个集合（先导进临时集合，全部成功才对调） */
+  dropFirst: boolean;
+  /** 默认 500，夹到 1..5000 */
+  batchSize: number;
+}
+
+export interface ESExportOptions {
+  /** 查询 DSL 的 query 子句，空 = match_all */
+  query: string;
+  /** true 时每行只输出 _source */
+  sourceOnly: boolean;
+  /** 0 = 不限 */
+  maxDocs: number;
+  /** 默认 1000，夹到 1..10000 */
+  batchSize: number;
+}
+
+export interface ESReindexOptions {
+  /** 源端过滤的 query 子句 */
+  query: string;
+  /** 空 = index | create */
+  destOpType: string;
+  /** ingest pipeline */
+  pipeline: string;
+  /** proceed（默认） | abort */
+  conflicts: string;
+  /** 默认 1000 */
+  batchSize: number;
+  requireAlias: boolean;
+}
+
+export interface ESReindexHandle {
+  taskId: string;
+}
+
+export interface ESReindexTaskStatus {
+  taskId: string;
+  completed: boolean;
+  total: number;
+  created: number;
+  updated: number;
+  noops: number;
+  versionConflicts: number;
+  /** 失败条数 */
+  failures: number;
+  /** 完成时的总耗时 */
+  tookMs: number;
+  /** 未完成时的已运行时间 */
+  runningTimeMs: number;
+  /** 任务级错误（已完成但失败时），没有就是空串 */
+  error: string;
+}
+
+/**
+ * 可取消的后端调用：cancel() 让这个 promise 立刻以取消结束（拒绝，err.name === 'CancelError'），
+ * 同时通知后端停掉那次调用。只有走 Ctx 绑定的方法才会真的停，见 api 里的导出 / 导入封装
+ */
+export type CancellableTask<T> = Promise<T> & { cancel(): void };
+
+export interface RedisExportOptions {
+  db: number;
+  /** 默认 *；keys 非空时忽略 */
+  pattern: string;
+  /** 指定键名（与 pattern 二选一，优先） */
+  keys: string[] | null;
+  /** json（默认，可再导入） | commands（RESTORE 命令脚本） */
+  format: string;
+  /** null = 默认 true：导出 TTL，commands 格式里写 EXPIRE */
+  includeTtl: boolean | null;
+  /** 0 = 不限 */
+  limit: number;
+  /** 单个集合类键最多导出的元素个数，0 = 不限 */
+  maxElementsPerKey: number;
+}
+
+export interface RedisImportOptions {
+  path: string;
+  db: number;
+  /** overwrite（默认） | skip */
+  mode: string;
+  /** 导入前 FLUSHDB 该库 */
+  flushDb: boolean;
+  /** file（默认，按文件里记录的 ttl 还原） | keep（沿用目标已有键的 ttl） | none */
+  ttlMode: string;
+  /** 默认 200，夹到 1..5000 */
+  batchSize: number;
+}
+
+export interface RedisBigKey {
+  key: string;
+  /** string / list / set / zset / hash / stream */
+  type: string;
+  encoding: string;
+  /** 元素个数（string 为字节数） */
+  elements: number;
+  /** 估算字节数 */
+  bytes: number;
+  /** MEMORY USAGE 的结果；未启用或取不到为 0 */
+  memory: number;
+  /** 秒；-1 = 永不过期 */
+  ttl: number;
+}
+
+export interface RedisBigKeyOptions {
+  db: number;
+  pattern: string;
+  /** SCAN 的 COUNT，默认 1000 */
+  sampleCount: number;
+  /** 默认 100，夹到 1..1000 */
+  topN: number;
+  /** null = 默认 true：逐键 MEMORY USAGE；false 只按元素个数 / 字节数估 */
+  useMemory: boolean | null;
+  /** 0 = 不限；扫到这么多键就停 */
+  maxKeys: number;
+}
+
+export interface RedisBigKeyTypeStat {
+  type: string;
+  count: number;
+  bytes: number;
+  memory: number;
+}
+
+export interface RedisBigKeyResult {
+  keys: RedisBigKey[];
+  byType: RedisBigKeyTypeStat[];
+  scanned: number;
+  /** 因 maxKeys 提前停止 */
+  truncated: boolean;
+  /** 认不出 / 读取失败而跳过的键数 */
+  skipped: number;
+  duration_ms: number;
+  /** 给人看的说明，如「MEMORY USAGE 不可用，已按元素大小统计」 */
+  note: string;
+}
+
+// ── Redis 慢日志（backend/api/redis_slowlog.go） ──
+
+export interface RedisSlowLogEntry {
+  id: number;
+  /** Unix 秒 */
+  timestamp: number;
+  durationMs: number;
+  /** 命令和参数，超长截到 500 字符 */
+  command: string;
+  client?: string;
+  name?: string;
+}
+
+export interface RedisSlowLogResult {
+  entries: RedisSlowLogEntry[];
+  /** 慢日志被关掉或条数上限为 0 */
+  disabled: boolean;
+  /** slowlog-max-len */
+  limit: number;
+}
+
+// ── 实时监控（backend/api/monitor_metrics.go） ──
+
+export interface MonitorMetric {
+  /** 标准指标 key（connections.active、memory.used_bytes…）或 <组>.<名字> 的扩展 key */
+  key: string;
+  value: number;
+  /** 空 = 个数 | bytes | ms | seconds | ratio（0..1） */
+  unit: string;
+}
+
+export interface MonitorInfoRow {
+  key: string;
+  value: string;
+}
+
+export interface MonitorSample {
+  dbType: string;
+  sampledAtMs: number;
+  supported: boolean;
+  unsupportedReason?: string;
+  gauges: MonitorMetric[];
+  counters: MonitorMetric[];
+  info: MonitorInfoRow[];
+  warnings: string[];
+}
+
+export interface MonitorActivity {
+  supported: boolean;
+  unsupportedReason?: string;
+  columns: string[];
+  rows: string[][];
+  truncated: boolean;
+  warnings: string[];
+}
+
 // ── InfluxDB（backend/api/influxdb.go） ──
 
 export interface InfluxBucketInfo {

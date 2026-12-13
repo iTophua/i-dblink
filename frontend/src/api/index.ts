@@ -140,6 +140,19 @@ import {
   ESCreateIndex,
   ESDeleteIndex,
   ESRequest,
+  GetMonitorSample,
+  GetMonitorActivity,
+  CancelMonitorOperation,
+  GetRedisSlowLog,
+  RedisExportKeysToFileCtx,
+  RedisImportFileCtx,
+  RedisAnalyzeBigKeysCtx,
+  MongoExportCollectionToFileCtx,
+  MongoImportFileCtx,
+  ESExportIndexToFileCtx,
+  ESReindexCtx,
+  ESGetTaskStatusCtx,
+  ESCancelTaskCtx,
   InfluxListBuckets,
   InfluxListMeasurements,
   InfluxQuery,
@@ -201,6 +214,22 @@ import type {
   ESSearchResponse,
   ESMappingResponse,
   ESRequestResponse,
+  CancellableTask,
+  TransferResult,
+  ImportResult,
+  MongoExportOptions,
+  MongoImportOptions,
+  ESExportOptions,
+  ESReindexOptions,
+  ESReindexHandle,
+  ESReindexTaskStatus,
+  RedisExportOptions,
+  RedisImportOptions,
+  RedisBigKeyOptions,
+  RedisBigKeyResult,
+  RedisSlowLogResult,
+  MonitorSample,
+  MonitorActivity,
   InfluxBucketInfo,
   InfluxQueryResponse,
   MemcachedListKeysResponse,
@@ -1638,6 +1667,157 @@ export const api = {
   ): Promise<ESRequestResponse> {
     const result = await ESRequest(connectionId, method, path, body);
     return result as unknown as ESRequestResponse;
+  },
+
+  // ── NoSQL 文件导入导出 / Reindex / BigKey ──
+  // 长操作（导出、导入、分析）走 Ctx 绑定：调用方 cancel() 时后端那一次调用跟着停。
+  // 取消后 promise 以 CancelError 拒绝（isCancelError），不算失败
+
+  /** MongoDB 集合导出到文件（jsonl / json / csv） */
+  mongoExportCollectionToFile(
+    connectionId: string,
+    database: string,
+    collection: string,
+    opts: MongoExportOptions,
+    path: string
+  ): CancellableTask<TransferResult> {
+    return MongoExportCollectionToFileCtx(
+      connectionId,
+      database,
+      collection,
+      opts,
+      path
+    ) as unknown as CancellableTask<TransferResult>;
+  },
+
+  /** MongoDB 从文件导入（jsonl / json / csv，自动识别） */
+  mongoImportFile(
+    connectionId: string,
+    database: string,
+    collection: string,
+    opts: MongoImportOptions
+  ): CancellableTask<ImportResult> {
+    return MongoImportFileCtx(
+      connectionId,
+      database,
+      collection,
+      opts
+    ) as unknown as CancellableTask<ImportResult>;
+  },
+
+  /** Elasticsearch 索引导出为 JSON Lines */
+  esExportIndexToFile(
+    connectionId: string,
+    index: string,
+    opts: ESExportOptions,
+    path: string
+  ): CancellableTask<TransferResult> {
+    return ESExportIndexToFileCtx(
+      connectionId,
+      index,
+      opts,
+      path
+    ) as unknown as CancellableTask<TransferResult>;
+  },
+
+  /** 提交 Elasticsearch 后台 Reindex 任务，拿到任务 ID 后轮询 esGetTaskStatus */
+  async esReindex(
+    connectionId: string,
+    sourceIndex: string,
+    destIndex: string,
+    opts: ESReindexOptions
+  ): Promise<ESReindexHandle> {
+    const result = await ESReindexCtx(connectionId, sourceIndex, destIndex, opts);
+    return (result ?? { taskId: '' }) as unknown as ESReindexHandle;
+  },
+
+  async esGetTaskStatus(connectionId: string, taskId: string): Promise<ESReindexTaskStatus> {
+    const result = await ESGetTaskStatusCtx(connectionId, taskId);
+    return (result ?? {
+      taskId,
+      completed: false,
+      total: 0,
+      created: 0,
+      updated: 0,
+      noops: 0,
+      versionConflicts: 0,
+      failures: 0,
+      tookMs: 0,
+      runningTimeMs: 0,
+      error: '',
+    }) as unknown as ESReindexTaskStatus;
+  },
+
+  async esCancelTask(connectionId: string, taskId: string): Promise<void> {
+    await ESCancelTaskCtx(connectionId, taskId);
+  },
+
+  /** Redis 键导出到文件（json 可再导入；commands 是 RESTORE 命令脚本） */
+  redisExportKeysToFile(
+    connectionId: string,
+    opts: RedisExportOptions,
+    path: string
+  ): CancellableTask<TransferResult> {
+    return RedisExportKeysToFileCtx(
+      connectionId,
+      opts,
+      path
+    ) as unknown as CancellableTask<TransferResult>;
+  },
+
+  /** Redis 从本工具导出的 json 文件导入键 */
+  redisImportFile(connectionId: string, opts: RedisImportOptions): CancellableTask<ImportResult> {
+    return RedisImportFileCtx(connectionId, opts) as unknown as CancellableTask<ImportResult>;
+  },
+
+  /** Redis BigKey 分析：全程只读命令（SCAN + TYPE + 个数 / 元素，可选 MEMORY USAGE） */
+  redisAnalyzeBigKeys(
+    connectionId: string,
+    opts: RedisBigKeyOptions
+  ): CancellableTask<RedisBigKeyResult> {
+    return RedisAnalyzeBigKeysCtx(connectionId, opts) as unknown as CancellableTask<RedisBigKeyResult>;
+  },
+
+  /** Redis 慢日志（SLOWLOG GET）；limit 夹到 1..200 */
+  async getRedisSlowLog(connectionId: string, limit?: number): Promise<RedisSlowLogResult> {
+    const result = await GetRedisSlowLog(connectionId, limit ?? 128);
+    return (result ?? { entries: [], disabled: false, limit: 0 }) as unknown as RedisSlowLogResult;
+  },
+
+  // ── 实时监控 ──
+
+  /** 一次实时采样：各库按自己有的部分填 gauges / counters / info，不支持时 supported=false（不报错） */
+  async getMonitorSample(connectionId: string, database?: string): Promise<MonitorSample> {
+    const result = await GetMonitorSample(connectionId, database ?? null);
+    const sample = (result ?? {}) as unknown as MonitorSample;
+    return {
+      ...sample,
+      gauges: sample.gauges ?? [],
+      counters: sample.counters ?? [],
+      info: sample.info ?? [],
+      warnings: sample.warnings ?? [],
+    };
+  },
+
+  /** 当前在跑的操作 / 会话（Redis、MongoDB、ClickHouse）；其余库 supported=false，走进程列表 */
+  async getMonitorActivity(connectionId: string, database?: string): Promise<MonitorActivity> {
+    const result = await GetMonitorActivity(connectionId, database ?? null);
+    const activity = (result ?? {}) as unknown as MonitorActivity;
+    return {
+      ...activity,
+      columns: activity.columns ?? [],
+      rows: activity.rows ?? [],
+      warnings: activity.warnings ?? [],
+    };
+  },
+
+  /** 取消一条正在运行的操作（写操作，只读连接上会被拦） */
+  async cancelMonitorOperation(
+    connectionId: string,
+    database: string,
+    operationId: string
+  ): Promise<void> {
+    await CancelMonitorOperation(connectionId, database, operationId);
   },
 
   // ── InfluxDB 原生操作 ──

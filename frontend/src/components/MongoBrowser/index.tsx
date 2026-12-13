@@ -18,6 +18,7 @@ import {
   CodeOutlined,
   CopyOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   EditOutlined,
   KeyOutlined,
   PlayCircleOutlined,
@@ -25,6 +26,7 @@ import {
   ReloadOutlined,
   SearchOutlined,
   TableOutlined,
+  UploadOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
@@ -32,6 +34,8 @@ import type { IndexInfo, MongoDocument } from '../../types/api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
 import { useNosqlRefresh } from '../../hooks/useNosqlRefresh';
 import { EnhancedEmptyState } from '../LoadingStates';
+import { MongoExportDialog } from './MongoExportDialog';
+import { MongoImportDialog } from './MongoImportDialog';
 
 export interface MongoBrowserProps {
   connectionId: string;
@@ -99,6 +103,10 @@ export const MongoBrowser: React.FC<MongoBrowserProps> = ({
     jsonText: string;
   }>({ open: false, mode: 'insert', jsonText: '{\n  \n}' });
   const [savingDoc, setSavingDoc] = useState(false);
+
+  // 导入 / 导出集合弹窗
+  const [exportOpen, setExportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const fetchDocuments = useCallback(async () => {
     setLoading(true);
@@ -417,6 +425,22 @@ export const MongoBrowser: React.FC<MongoBrowserProps> = ({
         </Space>
 
         <Space size={6}>
+          <Button
+            size="small"
+            icon={<DownloadOutlined />}
+            onClick={() => setExportOpen(true)}
+            data-testid="mongo-export-btn"
+          >
+            {t('common.export')}
+          </Button>
+          <Button
+            size="small"
+            icon={<UploadOutlined />}
+            onClick={() => setImportOpen(true)}
+            data-testid="mongo-import-btn"
+          >
+            {t('common.import')}
+          </Button>
           <Button
             size="small"
             type="primary"
@@ -766,6 +790,27 @@ export const MongoBrowser: React.FC<MongoBrowserProps> = ({
           data-testid="mongo-doc-editor"
         />
       </Modal>
+
+      {exportOpen && (
+        <MongoExportDialog
+          connectionId={connectionId}
+          database={database}
+          collection={collection}
+          onClose={() => setExportOpen(false)}
+        />
+      )}
+
+      {importOpen && (
+        <MongoImportDialog
+          connectionId={connectionId}
+          database={database}
+          collection={collection}
+          onClose={(didRun) => {
+            setImportOpen(false);
+            if (didRun) setReloadTick((n) => n + 1);
+          }}
+        />
+      )}
     </div>
   );
 };

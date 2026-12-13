@@ -137,6 +137,10 @@ func exportFileFilter(format string) (string, string) {
 		return "Excel 工作簿", "*.xlsx"
 	case "json":
 		return "JSON 文件", "*.json"
+	case "jsonl":
+		return "JSON Lines", "*.jsonl;*.ndjson;*.json"
+	case "redis":
+		return "Redis 命令脚本", "*.redis;*.txt"
 	case "txt":
 		return "文本文件", "*.txt"
 	case "xml":

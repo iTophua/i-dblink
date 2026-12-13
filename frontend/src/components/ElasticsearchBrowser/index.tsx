@@ -19,11 +19,13 @@ import {
   CopyOutlined,
   DatabaseOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   EditOutlined,
   KeyOutlined,
   PlusOutlined,
   ReloadOutlined,
   SearchOutlined,
+  SwapOutlined,
   TableOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
@@ -34,6 +36,8 @@ import { useNosqlRefresh } from '../../hooks/useNosqlRefresh';
 import { useResizableWidth } from '../../hooks/useResizableWidth';
 import { EnhancedEmptyState } from '../LoadingStates';
 import { ElasticsearchConsole } from './ElasticsearchConsole';
+import { ESExportDialog } from './ESExportDialog';
+import { ESReindexDialog } from './ESReindexDialog';
 
 export interface ElasticsearchBrowserProps {
   connectionId: string;
@@ -119,6 +123,10 @@ export const ElasticsearchBrowser: React.FC<ElasticsearchBrowserProps> = ({
     isEdit: boolean;
   }>({ open: false, docId: '', bodyJson: '{\n  \n}', isEdit: false });
   const [savingDoc, setSavingDoc] = useState(false);
+
+  // 导出 / Reindex 弹窗
+  const [exportOpen, setExportOpen] = useState(false);
+  const [reindexOpen, setReindexOpen] = useState(false);
 
   const loadIndices = useCallback(async () => {
     setLoadingIndices(true);
@@ -295,6 +303,11 @@ export const ElasticsearchBrowser: React.FC<ElasticsearchBrowserProps> = ({
       message.error(getErrorMessage(err));
     }
   };
+
+  const dialogIndices = useMemo(
+    () => indices.map((i) => ({ index: i.index, docsCount: i.docs_count })),
+    [indices]
+  );
 
   const visibleIndices = useMemo(() => {
     const q = indexSearch.trim().toLowerCase();
@@ -607,6 +620,22 @@ export const ElasticsearchBrowser: React.FC<ElasticsearchBrowserProps> = ({
                   },
                 ]}
               />
+              <Button
+                size="small"
+                icon={<DownloadOutlined />}
+                onClick={() => setExportOpen(true)}
+                data-testid="es-export-btn"
+              >
+                {t('common.esTransfer.exportBtn')}
+              </Button>
+              <Button
+                size="small"
+                icon={<SwapOutlined />}
+                onClick={() => setReindexOpen(true)}
+                data-testid="es-reindex-btn"
+              >
+                {t('common.esTransfer.reindexBtn')}
+              </Button>
               <Button
                 size="small"
                 type="primary"
@@ -952,6 +981,27 @@ export const ElasticsearchBrowser: React.FC<ElasticsearchBrowserProps> = ({
           />
         </div>
       </Modal>
+      {/* 导出 / Reindex 弹窗 */}
+      {exportOpen && (
+        <ESExportDialog
+          connectionId={connectionId}
+          indices={dialogIndices}
+          defaultIndex={activeIndex}
+          onClose={() => setExportOpen(false)}
+        />
+      )}
+
+      {reindexOpen && (
+        <ESReindexDialog
+          connectionId={connectionId}
+          indices={dialogIndices}
+          defaultIndex={activeIndex}
+          onClose={() => setReindexOpen(false)}
+          onFinished={() => {
+            void loadIndices();
+          }}
+        />
+      )}
     </div>
   );
 };

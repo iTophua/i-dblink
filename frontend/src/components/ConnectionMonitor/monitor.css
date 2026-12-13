@@ -1,0 +1,247 @@
+/* 连接监控：实时采样概览、活动会话、Redis 慢日志 */
+
+.mon-scroll {
+  height: 100%;
+  overflow: auto;
+  padding: 0 16px 16px;
+}
+
+.mon-fallback {
+  height: 100%;
+}
+
+.mon-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--background-card);
+  flex-wrap: wrap;
+}
+
+.mon-toolbar-plain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.mon-meta {
+  font-size: 11px;
+}
+
+.mon-alert {
+  margin-bottom: 10px;
+}
+
+.mon-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 1120px;
+}
+
+/* 顶部重点指标 */
+.mon-spotlight {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+}
+
+.mon-spot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--background-toolbar);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+
+.mon-spot-label {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mon-spot-value {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.mon-spot-card.is-warn .mon-spot-value {
+  color: var(--color-warning);
+}
+
+.mon-spot-card.is-bad .mon-spot-value {
+  color: var(--color-error);
+}
+
+.mon-spot-caption {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.mon-spot-bar {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--border);
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.mon-spot-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--color-primary);
+  transition: width 160ms ease;
+}
+
+.mon-spot-card.is-warn .mon-spot-bar-fill {
+  background: var(--color-warning);
+}
+
+.mon-spot-card.is-bad .mon-spot-bar-fill {
+  background: var(--color-error);
+}
+
+/* 分区卡片 */
+.mon-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--background-card);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+
+.mon-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mon-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.mon-unit-tag {
+  margin-inline-end: 0;
+  font-size: 11px;
+}
+
+.mon-chart-box {
+  height: 190px;
+  min-width: 0;
+}
+
+.mon-chart-waiting {
+  height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  background: var(--background-toolbar);
+  border-radius: 6px;
+}
+
+.mon-info-desc .ant-descriptions-item-label {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.mon-info-value {
+  font-size: 12px;
+  font-family: var(--font-family-code);
+  color: var(--text-primary);
+}
+
+/* 标准指标与计数器两列并排，窄窗口自动折成一列 */
+.mon-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 12px;
+}
+
+.mon-metric-name {
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.mon-num {
+  font-size: 12px;
+  font-family: var(--font-family-code);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.mon-num-muted {
+  color: var(--text-secondary);
+}
+
+.mon-num.is-slow {
+  color: var(--color-warning);
+  font-weight: 600;
+}
+
+.mon-empty {
+  text-align: center;
+  padding: 40px 0;
+}
+
+/* 活动会话 / 慢日志全高表格页 */
+.mon-table-pane {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0 16px 8px;
+  min-height: 0;
+}
+
+.mon-code-link {
+  font-size: 12px;
+  font-family: var(--font-family-code);
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.mon-cell-text {
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.mon-detail-pre {
+  margin: 0;
+  max-height: 52vh;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--background-toolbar);
+  border: 1px solid var(--border);
+  font-family: var(--font-family-code);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: var(--text-primary);
+}

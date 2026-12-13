@@ -1,0 +1,127 @@
+/* Redis 导出 / 导入 / BigKey 分析弹窗的局部样式（复用 TransferDialog 的 .xf-* 布局） */
+
+.redis-xf-code {
+  font-family: var(--font-family-code);
+  font-size: 12px;
+}
+
+.redis-xf-path-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.redis-xf-path-picker .ant-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.redis-xf-inline-switch {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+.redis-xf-hint-danger {
+  color: var(--color-error);
+}
+
+.redis-xf-running {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* BigKey 分析结果区 */
+.redis-bigkey-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.redis-bigkey-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--background-toolbar);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.redis-bigkey-types {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.redis-bigkey-type-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--background-toolbar);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.redis-bigkey-table-wrap {
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.redis-bigkey-key-btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-family-code);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.redis-bigkey-key-btn:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.redis-bigkey-num {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.redis-bigkey-est {
+  border-bottom: 1px dotted var(--text-tertiary);
+  cursor: help;
+}
+
+.redis-bigkey-empty {
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background-toolbar);
+}

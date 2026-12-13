@@ -24,6 +24,7 @@ import {
   CodeOutlined,
   CopyOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   EditOutlined,
   FolderOutlined,
   KeyOutlined,
@@ -31,7 +32,9 @@ import {
   ReloadOutlined,
   SaveOutlined,
   SearchOutlined,
+  ThunderboltOutlined,
   UnorderedListOutlined,
+  UploadOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
@@ -46,7 +49,10 @@ import { getErrorMessage } from '../../utils/getErrorMessage';
 import { useNosqlRefresh } from '../../hooks/useNosqlRefresh';
 import { useResizableWidth } from '../../hooks/useResizableWidth';
 import { EnhancedEmptyState } from '../LoadingStates';
+import { RedisBigKeyDialog } from './RedisBigKeyDialog';
 import { RedisConsole } from './RedisConsole';
+import { RedisExportDialog } from './RedisExportDialog';
+import { RedisImportDialog } from './RedisImportDialog';
 
 export interface RedisBrowserProps {
   connectionId: string;
@@ -222,6 +228,9 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
   const [createForm] = Form.useForm();
   const createKeyType = Form.useWatch('type', createForm) || 'string';
 
+  // 导出 / 导入 / BigKey 工具弹窗
+  const [toolsDialog, setToolsDialog] = useState<'export' | 'import' | 'bigkey' | null>(null);
+
   const loadDatabases = useCallback(async () => {
     try {
       const list = await api.redisListDatabases(connectionId);
@@ -266,12 +275,12 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
   );
 
   const loadKeyDetail = useCallback(
-    async (key: string) => {
+    async (key: string, db = dbIndex) => {
       setSelectedKey(key);
       setLoadingDetail(true);
       setRightMode('inspector');
       try {
-        const detail = await api.redisGetKey(connectionId, dbIndex, key);
+        const detail = await api.redisGetKey(connectionId, db, key);
         setKeyDetail(detail);
         setStringDraft(detail.string_value ?? '');
         setTtlDraft(detail.ttl);
@@ -1215,6 +1224,42 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
             />
           </div>
 
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <Tooltip title={t('common.redisTools.exportTooltip')}>
+              <Button
+                size="small"
+                icon={<DownloadOutlined />}
+                onClick={() => setToolsDialog('export')}
+                style={{ flex: 1, fontSize: 12 }}
+                data-testid="redis-export-btn"
+              >
+                {t('common.export')}
+              </Button>
+            </Tooltip>
+            <Tooltip title={t('common.redisTools.importTooltip')}>
+              <Button
+                size="small"
+                icon={<UploadOutlined />}
+                onClick={() => setToolsDialog('import')}
+                style={{ flex: 1, fontSize: 12 }}
+                data-testid="redis-import-btn"
+              >
+                {t('common.import')}
+              </Button>
+            </Tooltip>
+            <Tooltip title={t('common.redisTools.bigKeyTooltip')}>
+              <Button
+                size="small"
+                icon={<ThunderboltOutlined />}
+                onClick={() => setToolsDialog('bigkey')}
+                style={{ flex: 1, fontSize: 12 }}
+                data-testid="redis-bigkey-btn"
+              >
+                {t('common.redisTools.bigKeyShort')}
+              </Button>
+            </Tooltip>
+          </div>
+
           <div
             style={{
               display: 'flex',
@@ -1660,6 +1705,46 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
           </Form.Item>
         </Form>
       </Modal>
+
+      {toolsDialog === 'export' && (
+        <RedisExportDialog
+          connectionId={connectionId}
+          db={dbIndex}
+          defaultPattern={appliedPattern}
+          dbs={dbOptions.map((o) => ({ index: o.value, label: o.label }))}
+          onClose={() => setToolsDialog(null)}
+        />
+      )}
+
+      {toolsDialog === 'import' && (
+        <RedisImportDialog
+          connectionId={connectionId}
+          db={dbIndex}
+          dbs={dbOptions.map((o) => ({ index: o.value, label: o.label }))}
+          onClose={() => setToolsDialog(null)}
+          // 跑过一次就刷新（包括取消 / 失败：那之前写进去的键已经在库里了）
+          onImported={() => {
+            void loadDatabases();
+            void scanKeys(0, false);
+          }}
+        />
+      )}
+
+      {toolsDialog === 'bigkey' && (
+        <RedisBigKeyDialog
+          connectionId={connectionId}
+          db={dbIndex}
+          defaultPattern={appliedPattern}
+          dbs={dbOptions.map((o) => ({ index: o.value, label: o.label }))}
+          onClose={() => setToolsDialog(null)}
+          onViewKey={(key, db) => {
+            setToolsDialog(null);
+            // 分析时选的库可能不是页面当前的库：切过去再打开这个键
+            if (db !== dbIndex) setDbIndex(db);
+            void loadKeyDetail(key, db);
+          }}
+        />
+      )}
     </div>
   );
 };

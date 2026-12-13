@@ -204,6 +204,112 @@ export const mockESRequest = vi.fn().mockResolvedValue({
   body: '{ "status": "green" }',
   execution_time_ms: 1,
 });
+
+// ── NoSQL 文件导入导出 / Reindex / BigKey / 慢日志 / 实时监控 ──
+// 长操作的 mock 默认返回普通 promise；要测「取消」用 withCancel 补上 cancel
+export const mockMongoExportCollectionToFileCtx = vi.fn().mockResolvedValue({
+  path: '',
+  rows: 0,
+  bytes: 0,
+  duration_ms: 0,
+  truncated: false,
+});
+export const mockMongoImportFileCtx = vi.fn().mockResolvedValue({
+  path: '',
+  read: 0,
+  inserted: 0,
+  modified: 0,
+  failed: 0,
+  duration_ms: 0,
+  errors: [],
+  aborted: false,
+});
+export const mockESExportIndexToFileCtx = vi.fn().mockResolvedValue({
+  path: '',
+  rows: 0,
+  bytes: 0,
+  duration_ms: 0,
+  truncated: false,
+});
+export const mockESReindexCtx = vi.fn().mockResolvedValue({ taskId: 'task-1' });
+export const mockESGetTaskStatusCtx = vi.fn().mockResolvedValue({
+  taskId: 'task-1',
+  completed: false,
+  total: 0,
+  created: 0,
+  updated: 0,
+  noops: 0,
+  versionConflicts: 0,
+  failures: 0,
+  tookMs: 0,
+  runningTimeMs: 0,
+  error: '',
+});
+export const mockESCancelTaskCtx = vi.fn().mockResolvedValue(undefined);
+export const mockRedisExportKeysToFileCtx = vi.fn().mockResolvedValue({
+  path: '',
+  rows: 0,
+  bytes: 0,
+  duration_ms: 0,
+  truncated: false,
+});
+export const mockRedisImportFileCtx = vi.fn().mockResolvedValue({
+  path: '',
+  read: 0,
+  inserted: 0,
+  modified: 0,
+  failed: 0,
+  duration_ms: 0,
+  errors: [],
+  aborted: false,
+});
+export const mockRedisAnalyzeBigKeysCtx = vi.fn().mockResolvedValue({
+  keys: [],
+  byType: [],
+  scanned: 0,
+  truncated: false,
+  skipped: 0,
+  duration_ms: 0,
+  note: '',
+});
+export const mockGetRedisSlowLog = vi.fn().mockResolvedValue({
+  entries: [],
+  disabled: false,
+  limit: 128,
+});
+export const mockGetMonitorSample = vi.fn().mockResolvedValue({
+  dbType: '',
+  sampledAtMs: 0,
+  supported: false,
+  unsupportedReason: '',
+  gauges: [],
+  counters: [],
+  info: [],
+  warnings: [],
+});
+export const mockGetMonitorActivity = vi.fn().mockResolvedValue({
+  supported: false,
+  unsupportedReason: '',
+  columns: [],
+  rows: [],
+  truncated: false,
+  warnings: [],
+});
+export const mockCancelMonitorOperation = vi.fn().mockResolvedValue(undefined);
+export const mockGetServerStatus = vi.fn().mockResolvedValue({
+  version: '',
+  uptime: '',
+  connections: { current: 0, max: 0, active: 0, idle: 0 },
+});
+export const mockGetProcessList = vi.fn().mockResolvedValue([]);
+
+/** 给 promise 补上 cancel：真实运行时里 Ctx 绑定返回的是 CancellablePromise，默认的 mock 没有 */
+export function withCancel<T>(
+  p: Promise<T>,
+  cancel = vi.fn()
+): Promise<T> & { cancel: () => void } {
+  return Object.assign(p, { cancel });
+}
 export const mockInfluxListBuckets = vi.fn().mockResolvedValue([]);
 export const mockInfluxListMeasurements = vi.fn().mockResolvedValue([]);
 export const mockInfluxQuery = vi.fn().mockResolvedValue({
@@ -465,6 +571,24 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   ESCreateIndex: mockESCreateIndex,
   ESDeleteIndex: mockESDeleteIndex,
   ESRequest: mockESRequest,
+  MongoExportCollectionToFileCtx: mockMongoExportCollectionToFileCtx,
+  MongoImportFileCtx: mockMongoImportFileCtx,
+  ESExportIndexToFileCtx: mockESExportIndexToFileCtx,
+  ESReindexCtx: mockESReindexCtx,
+  ESGetTaskStatusCtx: mockESGetTaskStatusCtx,
+  ESCancelTaskCtx: mockESCancelTaskCtx,
+  RedisExportKeysToFileCtx: mockRedisExportKeysToFileCtx,
+  RedisImportFileCtx: mockRedisImportFileCtx,
+  RedisAnalyzeBigKeysCtx: mockRedisAnalyzeBigKeysCtx,
+  GetRedisSlowLog: mockGetRedisSlowLog,
+  // 这两个在 api/index.ts 里是动态 import 的，测试要用得先在 mock 模块里登记
+  SaveExportFileDialog: vi.fn().mockResolvedValue(''),
+  OpenInFolder: vi.fn().mockResolvedValue(undefined),
+  GetMonitorSample: mockGetMonitorSample,
+  GetMonitorActivity: mockGetMonitorActivity,
+  CancelMonitorOperation: mockCancelMonitorOperation,
+  GetServerStatus: mockGetServerStatus,
+  GetProcessList: mockGetProcessList,
   InfluxListBuckets: mockInfluxListBuckets,
   InfluxListMeasurements: mockInfluxListMeasurements,
   InfluxQuery: mockInfluxQuery,

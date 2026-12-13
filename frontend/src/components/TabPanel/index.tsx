@@ -2250,6 +2250,9 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
             database={tab.database}
             databases={(connectionDatabases?.[tab.connectionId] || []).map((d) => d.database)}
             initialView={tab.initialView}
+            isActive={
+              activeKey === tab.key || (splitMode !== 'none' && secondaryActiveKey === tab.key)
+            }
           />
         </div>
       ),
