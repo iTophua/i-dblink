@@ -25,7 +25,7 @@ import (
 )
 
 // AppVersion 应用版本号，正式打包时通过 -ldflags "-X idblink/backend.AppVersion=..." 注入。
-var AppVersion = "0.1.1"
+var AppVersion = "0.1.2"
 
 // defaultUpdateRepo GitHub Release 仓库（owner/repo）。
 const (

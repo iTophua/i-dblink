@@ -2,6 +2,28 @@
 
 本文件记录 **iDBLink** 的公开版本变更内容，发布流水线会自动提取对应版本章节作为 GitHub Release 更新说明。
 
+## [v0.1.2] - 2026-12-13
+
+大幅扩充数据库支持至 **30 种**（全面接入原生 NoSQL 家族、分布式与分析型数据库），内置 MCP 工具扩展至 **49 个**，并全面升级备份恢复引擎与工作台交互体验。
+
+### 新增数据库与原生 NoSQL 工作台
+- **支持数据库 12 → 30 种**（全部纯 Go 零 CGO 驱动，支持 SSH 隧道与 SSL/TLS）：
+  - **NoSQL 数据库（8 种）**：新增 **Redis**、**Valkey**、**Memcached**、**MongoDB**、**CouchDB**、**Elasticsearch（兼容 OpenSearch）**、**Meilisearch**、**InfluxDB v2**。
+  - **分布式、分析与国产 SQL（新增 10 种）**：**TiDB**、**CockroachDB**、**OceanBase**、**openGauss**、**GaussDB**、**Apache Doris**、**StarRocks**、**Amazon Redshift**、**Greenplum**、**TimescaleDB**，并修复 **MariaDB 11** 表状态与进程列表元数据兼容。
+- **7 套原生 NoSQL 工作台与控制台**：
+  - Redis / Valkey（按逻辑库隔离连接池、分层命名空间树、6 种数据结构实时编辑、TTL 管理与 CLI）、Memcached（键扫描/编辑/运行统计/CLI）、MongoDB（文档卡片/表格、Filter/Sort/聚合管道、索引与 Shell）、CouchDB（文档编辑、Mango `_find` 查询与 REST 控制台）、Elasticsearch（索引/Mapping/Query DSL/REST 控制台）、Meilisearch（即时全文检索、过滤排序、Settings 编辑与 REST 控制台）、InfluxDB v2（Bucket/Measurement 浏览、Flux 查询与 Line Protocol 写入）。
+  - 统一支持左右分栏拖拽调宽持久化、长键名与 JSON 自动换行及格式化、下拉防截断。
+- **MCP Server 扩展至 49 个工具**：新增 `redis_read`/`redis_execute`、`memcached_read`/`memcached_execute`、`mongodb_find`/`mongodb_execute`、`couchdb_read`/`couchdb_execute`、`es_search`/`es_request`、`meilisearch_search`/`meilisearch_request`、`influx_query`/`influx_write`，所有只读工具均配备独立只读安全门禁。
+
+### 功能升级与体验优化
+- **数据库备份与恢复全面重构**：
+  - 新增零依赖内置纯 Go 备份恢复引擎，开箱支持全部 SQL 家族（流式 SQL + `.sql.gz` 压缩、单物理连接粘滞会话恢复、方言级切分支持 MySQL `DELIMITER` 与 PG `$$`）、SQLite `VACUUM INTO` 在线热备恢复、MongoDB 无损 Extended JSON 归档与索引恢复；
+  - 系统 CLI（`mysqldump`/`mysql`/`pg_dump`/`pg_restore`/`psql`）自动扫描 Homebrew 与系统常见路径并支持 `PGDMP` 二进制归档；接入 Wails 原生保存/打开文件对话框，支持表/集合多选、实时进度条与中途取消。
+- **连接树、右键菜单与全局入口联动**：
+  - 修复点击库/索引/Bucket 不切换目标库与高亮的问题；NoSQL 叶子节点双击直接打开独立浏览标签页；补齐 SQL/Mongo 删库、表/集合重命名、ES/Meili 建删索引、CouchDB 建删库及目录节点右键菜单；补齐全部 30 种库 Pro 徽标。
+  - 新建连接弹窗新增数据库类型实时搜索（支持名称、标识、常用别名与分类过滤）；SQL 专属工具过滤 NoSQL 连接；顶栏按钮与 `⌘K` 命令面板全面适配 NoSQL。
+- **状态栏一键更新**：右下角常驻当前版本号并在左侧显示「更新 / 重启更新」按钮，点击直接触发下载并更新（后台已暂存则直接零等待重启应用），下载过程中实时展示百分比进度。
+
 ## [v0.1.1] - 2026-12-12
 
 优化在线更新体验、关于页信息展示与 macOS 安装分发。
