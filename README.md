@@ -5,13 +5,13 @@
 <h1 align="center">iDBLink</h1>
 
 <p align="center">
-  现代、轻量的跨平台桌面数据库客户端，支持 25 种关系型与 NoSQL 数据库，内置 AI 助手与原生 MCP Server
+  现代、轻量的跨平台桌面数据库客户端，支持 30 种关系型与 NoSQL 数据库，内置 AI 助手与原生 MCP Server
 </p>
 
 <p align="center">
   <a href="https://github.com/iTophua/i-dblink/releases"><img src="https://img.shields.io/github/v/release/iTophua/i-dblink?include_prereleases&style=flat-square" alt="Release" /></a>
   <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-555?style=flat-square" alt="Platform" />
-  <img src="https://img.shields.io/badge/MCP-43%20Tools-6366F1?style=flat-square" alt="MCP Ready" />
+  <img src="https://img.shields.io/badge/MCP-49%20Tools-6366F1?style=flat-square" alt="MCP Ready" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="MIT License" /></a>
 </p>
 
@@ -30,14 +30,14 @@
 
 **iDBLink** 是一款基于 Wails（Go + 系统原生 WebView）与 React 构建的轻量桌面数据库管理工具，无 Electron 内存开销。它将多数据库管理、SQL 工作台、高性能数据浏览、ER 图与结构/数据对比、内置 AI 助手以及开箱即用的 MCP Server 整合进同一款应用中。
 
-## 支持的数据库（25 种）
+## 支持的数据库（30 种）
 
 | 分类 | 数据库 |
 |------|--------|
 | **常用开源** | MySQL · PostgreSQL · SQLite · MariaDB |
-| **NoSQL 数据库** | Redis · Valkey · MongoDB · Elasticsearch（兼容 OpenSearch）· InfluxDB v2 |
+| **NoSQL 数据库** | Redis · Valkey · Memcached · MongoDB · CouchDB · Elasticsearch（兼容 OpenSearch）· Meilisearch · InfluxDB v2 |
 | **分布式与云原生** | TiDB · CockroachDB · OceanBase |
-| **分析与时序** | ClickHouse（兼容 AIoTHouse）· TDengine · Apache Doris · StarRocks · Amazon Redshift |
+| **分析与时序** | ClickHouse（兼容 AIoTHouse）· TDengine · TimescaleDB · Apache Doris · StarRocks · Amazon Redshift · Greenplum |
 | **商业数据库** | SQL Server · Oracle |
 | **国产数据库** | 达梦（DM）· 人大金仓（KingbaseES）· 瀚高（HighGo）· VastBase · openGauss · GaussDB |
 
@@ -50,8 +50,11 @@
 
 ### 原生 NoSQL 工作台
 - **Redis / Valkey**：按逻辑库隔离的独立连接池、按 `:` 分层命名空间树与平铺视图、游标 `SCAN` 与类型过滤、String / Hash / List / Set / ZSet / Stream 实时浏览与细粒度编辑、TTL 管理与内置 CLI 控制台。
-- **MongoDB**：支持直连及 `mongodb+srv://` URI、库/集合浏览、无损 Extended JSON 文档卡片与表格双视图、Filter / Sort / 聚合管道、索引查看及支持 `mongosh` 与原生 JSON 命令的控制台。
+- **Memcached**：纯 Go 文本协议驱动（`lru_crawler metadump` 自动降级 `cachedump`）、键名搜索过滤、Raw/JSON 查看编辑、Flags/TTL 管理、运行统计表与内置 CLI 控制台。
+- **MongoDB**：支持直连及 `mongodb+srv://` URI、库/集合浏览与右键管理、无损 Extended JSON 文档卡片与表格双视图、Filter / Sort / 聚合管道、索引查看及支持 `mongosh` 与原生 JSON 命令的控制台。
+- **CouchDB**：库管理与系统库保护、`_all_docs` 前缀过滤与分页浏览、带 `_rev` 校验的 JSON 文档编辑、Mango `_find` 查询与 REST 控制台。
 - **Elasticsearch**：索引健康度/文档数/体积浏览、Query DSL 文档检索与增删改、嵌套 Mapping 扁平化解析、Kibana 风格 REST 控制台（支持 Basic Auth 与 ApiKey）。
+- **Meilisearch**：索引管理与主键配置、即时全文检索（`q` / `filter` / `sort`）、表格/JSON 双视图文档维护、索引 Settings 编辑器与 REST 控制台。
 - **InfluxDB v2**：Token 鉴权与 Org 自动探测、Bucket / Measurement 浏览、Flux 查询表格与 CSV 双视图、Line Protocol 时序写入。
 
 ### 内置 AI 助手与多主题外观
@@ -102,7 +105,7 @@ iDBLink 内置标准 **Model Context Protocol（MCP）Server**，无需部署额
 - **开箱即用**：支持通过连接名或主机片段直接定位目标库；应用升级替换后，后台 MCP 进程会自动重启以加载新版本。
 
 <details>
-<summary>查看内置的 43 个 MCP 工具</summary>
+<summary>查看内置的 49 个 MCP 工具</summary>
 
 | 类别 | 工具 |
 |------|------|
@@ -110,7 +113,7 @@ iDBLink 内置标准 **Model Context Protocol（MCP）Server**，无需部署额
 | **元数据探索** | `list_databases` · `list_schemas` · `list_tables` · `describe_table` · `get_table_info` · `get_table_ddl` · `get_database_ddl` · `search_columns` |
 | **数据库对象** | `list_views` · `list_procedures` · `get_procedure_body` · `list_functions` · `get_function_body` · `list_triggers` · `list_sequences` |
 | **查询与执行** | `execute_query`（只读）· `explain_query` · `execute_update` · `execute_ddl` · `execute_procedure` · `execute_script` |
-| **NoSQL 工具** | `redis_read`（只读）· `redis_execute` · `mongodb_find`（只读）· `mongodb_execute` · `es_search`（只读）· `es_request` · `influx_query`（只读）· `influx_write` |
+| **NoSQL 工具** | `redis_read`（只读）· `redis_execute` · `memcached_read`（只读）· `memcached_execute` · `mongodb_find`（只读）· `mongodb_execute` · `couchdb_read`（只读）· `couchdb_execute` · `es_search`（只读）· `es_request` · `meilisearch_search`（只读）· `meilisearch_request` · `influx_query`（只读）· `influx_write` |
 | **事务控制** | `begin_transaction` · `commit_transaction` · `rollback_transaction` · `get_transaction_status` |
 | **运维与权限** | `list_processes` · `kill_process` · `list_users` · `list_privileges` · `get_server_info` |
 
