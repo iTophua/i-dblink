@@ -5,7 +5,7 @@
  * 多格式导出(CSV/JSON/Excel/TXT/XML/MD)、底部SQL预览、提交/撤销。
  */
 import { useState, useMemo, useCallback, useEffect, useRef, memo } from 'react';
-import { Button, Space, Empty, Tag, App, Dropdown } from 'antd';
+import { Button, Space, Empty, Tag, Tooltip, App, Dropdown } from 'antd';
 import {
   DeleteOutlined,
   SaveOutlined,
@@ -15,6 +15,7 @@ import {
   ExclamationCircleOutlined,
   BgColorsOutlined,
   CopyOutlined,
+  EyeOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { ResultExportDialog, type ExportFormat } from './ResultExportDialog';
@@ -42,6 +43,8 @@ import {
   type FormatRule,
 } from '../DataTable/ConditionalFormattingPanel';
 import { getErrorMessage } from '../../utils/getErrorMessage';
+import { ValueInspector } from '../DataTable/ValueInspector';
+import { useValueInspectorPane } from '../../hooks/useValueInspectorPane';
 
 // ── Types ──
 interface ResultGridProps {
@@ -144,6 +147,9 @@ export const ResultGrid = memo(function ResultGrid({
   const [newRows, setNewRows] = useState<unknown[][]>([]);
   const [operationSql, setOperationSql] = useState('');
   const [scrollToRowIndex, setScrollToRowIndex] = useState<number | undefined>(undefined);
+  // 右侧检视器跟随的活动单元格（网格坐标：col 是结果列下标，row 含新增行）
+  const inspectorPane = useValueInspectorPane();
+  const [activeCell, setActiveCell] = useState<{ col: number; row: number } | null>(null);
   const { menuState, menuTarget, openMenu, closeMenu } = useContextMenu();
 
   // Conditional formatting
@@ -221,6 +227,24 @@ export const ResultGrid = memo(function ResultGrid({
     }));
   }, [queryResult.columns, columnIds, queryResult.rows, tableColumns]);
   const glideRows = useMemo(() => allRows as GlideRow[], [allRows]);
+
+  // 检视器显示的内容。换了结果集或行被删掉后，记着的行列可能已经不存在，按没有活动单元格处理。
+  // 取 glideRows 里的值而不是原始行：里面带着未提交的编辑
+  const inspectorTarget = useMemo(() => {
+    const none = {
+      hasCell: false as const,
+      value: null as unknown,
+      name: '',
+      type: undefined as string | undefined,
+    };
+    if (!activeCell) return none;
+    const row = glideRows[activeCell.row];
+    const id = columnIds[activeCell.col];
+    if (!row || !id) return none;
+    const name = queryResult.columns[activeCell.col];
+    const type = tableColumns.find((c) => c.column_name === name)?.data_type;
+    return { hasCell: true as const, value: row[id] as unknown, name, type };
+  }, [activeCell, glideRows, columnIds, queryResult.columns, tableColumns]);
 
   // 选中（存储 allRows 中的索引；已有行 __id=数字=原始索引，新增行 = qLen + k）
   const qLen = queryResult.rows.length;
@@ -368,6 +392,16 @@ export const ResultGrid = memo(function ResultGrid({
       });
     },
     [isEditable, queryResult, recordEdit]
+  );
+
+  // 检视器里的编辑落到哪一格由它自己带着 cellKey 过来：编辑途中活动单元格可能已经换了两格
+  const applyFromInspector = useCallback(
+    (text: string, cellKey?: string) => {
+      const [col, row] = (cellKey ?? '').split(':').map(Number);
+      if (!Number.isInteger(col) || !Number.isInteger(row)) return;
+      handleCellEdited(col, row, text);
+    },
+    [handleCellEdited]
   );
 
   // 范围编辑（批量）
@@ -707,6 +741,18 @@ export const ResultGrid = memo(function ResultGrid({
           </Tag>
         )}
         <div style={{ flex: 1 }} />
+        <Tooltip title={t('common.inspector.toggle')}>
+          <Button
+            size="small"
+            icon={<EyeOutlined />}
+            onClick={inspectorPane.toggle}
+            type={inspectorPane.open ? 'primary' : 'default'}
+            aria-pressed={inspectorPane.open}
+            aria-label={t('common.inspector.toggle')}
+            data-testid="result-inspector-toggle"
+            style={{ fontSize: 12, height: 26 }}
+          />
+        </Tooltip>
         <Button
           size="small"
           icon={<DownloadOutlined />}
@@ -756,53 +802,75 @@ export const ResultGrid = memo(function ResultGrid({
         )}
       </div>
 
-      {/* Grid */}
-      <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-        {queryResult.columns.length === 0 ? (
-          <EnhancedEmptyState
-            title={t('common.dataGrid.noResultSet')}
-            description={
-              queryResult.rows_affected
-                ? t('common.dataGrid.affectedRowsSummary', { count: queryResult.rows_affected })
-                : undefined
-            }
+      {/* Grid + 右侧检视器（共用一行宽度） */}
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row' }}>
+        <div style={{ flex: 1, minWidth: 0, position: 'relative' }}>
+          {queryResult.columns.length === 0 ? (
+            <EnhancedEmptyState
+              title={t('common.dataGrid.noResultSet')}
+              description={
+                queryResult.rows_affected
+                  ? t('common.dataGrid.affectedRowsSummary', { count: queryResult.rows_affected })
+                  : undefined
+              }
+            />
+          ) : (
+            <GlideDataTable
+              columns={glideColumns}
+              rows={glideRows}
+              rowStatus={rowStatus}
+              isCellModified={isCellModified}
+              scrollToRowIndex={scrollToRowIndex}
+              onSelectionChange={handleSelectionChange}
+              onActiveCellChange={setActiveCell}
+              onCellEdited={handleCellEdited}
+              onCellsEdited={handleCellsEdited}
+              onCellContextMenu={(col, row, bounds) => {
+                const colName = queryResult.columns[col];
+                const rowData =
+                  row >= 0 && row < queryResult.rows.length ? queryResult.rows[row] : undefined;
+                openMenu(bounds.x, bounds.y, {
+                  row,
+                  col,
+                  cellValue: rowData?.[col],
+                  colName,
+                  rowData: rowData ? { ...rowData, __row_index: row } : undefined,
+                });
+              }}
+              editable={isEditable}
+              enableFindReplace
+              headerHeight={44}
+              rowHeight={getGridRowHeight(gridDensity, 'result')}
+              formatRules={formatRules}
+            />
+          )}
+          <ConditionalFormattingPanel
+            visible={formatPanelVisible}
+            onClose={() => setFormatPanelVisible(false)}
+            rules={formatRules}
+            onRulesChange={setFormatRules}
+            columns={queryResult.columns}
           />
-        ) : (
-          <GlideDataTable
-            columns={glideColumns}
-            rows={glideRows}
-            rowStatus={rowStatus}
-            isCellModified={isCellModified}
-            scrollToRowIndex={scrollToRowIndex}
-            onSelectionChange={handleSelectionChange}
-            onCellEdited={handleCellEdited}
-            onCellsEdited={handleCellsEdited}
-            onCellContextMenu={(col, row, bounds) => {
-              const colName = queryResult.columns[col];
-              const rowData =
-                row >= 0 && row < queryResult.rows.length ? queryResult.rows[row] : undefined;
-              openMenu(bounds.x, bounds.y, {
-                row,
-                col,
-                cellValue: rowData?.[col],
-                colName,
-                rowData: rowData ? { ...rowData, __row_index: row } : undefined,
-              });
-            }}
-            editable={isEditable}
-            enableFindReplace
-            headerHeight={44}
-            rowHeight={getGridRowHeight(gridDensity, 'result')}
-            formatRules={formatRules}
-          />
+        </div>
+        {inspectorPane.open && (
+          <>
+            <div {...inspectorPane.resizerProps} data-testid="result-inspector-resizer" />
+            <ValueInspector
+              style={{ width: inspectorPane.width }}
+              hasCell={inspectorTarget.hasCell}
+              value={inspectorTarget.value}
+              columnName={inspectorTarget.name}
+              columnType={inspectorTarget.type}
+              position={
+                activeCell ? { row: activeCell.row + 1, col: activeCell.col + 1 } : undefined
+              }
+              cellKey={activeCell ? `${activeCell.col}:${activeCell.row}` : undefined}
+              editable={isEditable}
+              onApply={applyFromInspector}
+              onClose={inspectorPane.toggle}
+            />
+          </>
         )}
-        <ConditionalFormattingPanel
-          visible={formatPanelVisible}
-          onClose={() => setFormatPanelVisible(false)}
-          rules={formatRules}
-          onRulesChange={setFormatRules}
-          columns={queryResult.columns}
-        />
       </div>
 
       <ResultGridContextMenu

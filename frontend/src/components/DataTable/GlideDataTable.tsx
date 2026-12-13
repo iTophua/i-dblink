@@ -51,6 +51,8 @@ export interface GlideDataTableProps {
   getRowColor?: (row: GlideRow, index: number) => string | undefined;
   isCellModified?: (row: GlideRow, colId: string) => boolean;
   onSelectionChange?: (selectedRows: GlideRow[], gridSelection: GridSelection) => void;
+  /** 活动单元格变了（点击 / 键盘移动都算）。col 是数据列下标；没有活动单元格或点在行号列上时为 null */
+  onActiveCellChange?: (cell: { col: number; row: number } | null) => void;
   /** 列拖拽完成：上报可见列的新顺序（列 id 数组），隐藏列由调用方自行合并 */
   onColumnOrderChange?: (visibleOrder: string[]) => void;
   onCellEdited?: (col: number, row: number, newValue: string) => void;
@@ -385,6 +387,7 @@ export function GlideDataTable({
   getRowColor,
   isCellModified,
   onSelectionChange,
+  onActiveCellChange,
   onColumnOrderChange,
   onCellEdited,
   onCellsEdited,
@@ -461,6 +464,21 @@ export function GlideDataTable({
   const currentSelectionRef = useRef(gridSelection);
   currentSelectionRef.current = gridSelection;
   const lastRangeRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
+  // 活动单元格只在真正变化时上报：选区拖动时 current.cell 不变，不必让上层重渲染
+  const lastActiveCellRef = useRef<{ col: number; row: number } | null>(null);
+  const reportActiveCell = useCallback(
+    (cell: { col: number; row: number } | null) => {
+      const last = lastActiveCellRef.current;
+      if (cell && last) {
+        if (cell.col === last.col && cell.row === last.row) return;
+      } else if (!cell && !last) {
+        return;
+      }
+      lastActiveCellRef.current = cell;
+      onActiveCellChange?.(cell);
+    },
+    [onActiveCellChange]
+  );
   const gridRef = useRef<DataEditorRef>(null);
   const onCellsEditedRef = useRef(onCellsEdited);
   onCellsEditedRef.current = onCellsEdited;
@@ -1028,6 +1046,11 @@ export function GlideDataTable({
         };
       }
       setGridSelection(newSelection);
+      // Glide 给外部的选区已经扣掉了行号列，cell[0] 是数据列下标；点在行号列上时是 -1
+      const active = newSelection.current?.cell;
+      reportActiveCell(
+        active && active[0] >= 0 && active[1] >= 0 ? { col: active[0], row: active[1] } : null
+      );
       const range = newSelection.current?.range;
       if (range && range.width * range.height > 1) {
         lastRangeRef.current = { x: range.x, y: range.y, width: range.width, height: range.height };
@@ -1039,7 +1062,7 @@ export function GlideDataTable({
         onSelectionChange(indices.map((i) => rows[i]).filter(Boolean), newSelection);
       }
     },
-    [rows, onSelectionChange]
+    [rows, onSelectionChange, reportActiveCell]
   );
 
   // ===== 列拖拽 =====
@@ -1146,12 +1169,13 @@ export function GlideDataTable({
           rows: CompactSelection.empty(),
         };
         setGridSelection(empty);
+        reportActiveCell(null);
         if (onSelectionChange) {
           onSelectionChange([], empty);
         }
       }, 120);
     },
-    [onSelectionChange]
+    [onSelectionChange, reportActiveCell]
   );
 
   // ===== 编辑 =====

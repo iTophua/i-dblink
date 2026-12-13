@@ -6,16 +6,19 @@ interface UseResizableWidthOptions {
   defaultWidth: number;
   minWidth: number;
   maxWidth: number;
+  /** 手柄在面板的哪一侧：right（默认，面板在左、向右拖变宽）；left（面板在右、向左拖变宽） */
+  edge?: 'left' | 'right';
 }
 
 /**
- * 左右分栏左侧面板拖拽调宽 Hook：通过 pointer capture 实现流畅拖动并持久化到 localStorage。
+ * 左右分栏面板拖拽调宽 Hook：通过 pointer capture 实现流畅拖动并持久化到 localStorage。
  */
 export function useResizableWidth({
   storageKey,
   defaultWidth,
   minWidth,
   maxWidth,
+  edge = 'right',
 }: UseResizableWidthOptions) {
   const [width, setWidth] = useState<number>(() => {
     try {
@@ -42,14 +45,15 @@ export function useResizableWidth({
     (e: React.PointerEvent<HTMLDivElement>) => {
       const d = dragRef.current;
       if (!d) return;
+      const direction = edge === 'left' ? -1 : 1;
       const next = Math.min(
         maxWidth,
-        Math.max(minWidth, Math.round(d.startWidth + e.clientX - d.startX))
+        Math.max(minWidth, Math.round(d.startWidth + direction * (e.clientX - d.startX)))
       );
       latestWidthRef.current = next;
       setWidth(next);
     },
-    [maxWidth, minWidth]
+    [maxWidth, minWidth, edge]
   );
 
   const onPointerUp = useCallback(

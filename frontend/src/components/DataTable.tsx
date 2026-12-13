@@ -24,6 +24,7 @@ import {
   DeleteOutlined,
   FilterOutlined,
   CopyOutlined,
+  EyeOutlined,
   EyeInvisibleOutlined,
   ReloadOutlined,
   SaveOutlined,
@@ -68,6 +69,8 @@ import {
 import { useContextMenu } from './ContextMenu';
 import { DataTableContextMenu } from './DataTable/DataTableContextMenu';
 import { CellPreviewDialog } from './DataTable/CellPreviewDialog';
+import { ValueInspector } from './DataTable/ValueInspector';
+import { useValueInspectorPane } from '../hooks/useValueInspectorPane';
 import { SqlInput } from './SqlInput';
 import { EnhancedEmptyState, TableDataSkeleton } from './LoadingStates';
 import { appModal } from '../utils/appModal';
@@ -211,6 +214,9 @@ export const DataTable = memo(function DataTable({
   const [orderByClause, setOrderByClause] = useState('');
   const [showColVisibility, setShowColVisibility] = useState(false);
   const [findVisible, setFindVisible] = useState(false);
+  // 右侧检视器跟随的活动单元格（网格坐标：col 是可见列下标，row 是筛选后的行下标）
+  const inspectorPane = useValueInspectorPane();
+  const [activeCell, setActiveCell] = useState<{ col: number; row: number } | null>(null);
   const [currentSql, setCurrentSql] = useState('');
   // 最近一次数据查询的服务端耗时（毫秒）：初始加载/翻页/筛选共用 loadData，
   // 完成后在底栏 SQL 左侧展示；请求开始清空、失败保持空
@@ -813,6 +819,16 @@ export const DataTable = memo(function DataTable({
     [getVisibleColumns, filteredRows, applyEdit]
   );
 
+  // 检视器里的编辑落到哪一格由它自己带着 cellKey 过来：编辑途中活动单元格可能已经换了两格
+  const applyFromInspector = useCallback(
+    (text: string, cellKey?: string) => {
+      const [col, row] = (cellKey ?? '').split(':').map(Number);
+      if (!Number.isInteger(col) || !Number.isInteger(row)) return;
+      handleCellEdited(col, row, text);
+    },
+    [handleCellEdited]
+  );
+
   // ── Edit (range) ──
   const handleCellsEdited = useCallback(
     (edits: Array<{ col: number; row: number; value: string }>) => {
@@ -1316,6 +1332,23 @@ export const DataTable = memo(function DataTable({
 
   const glideRows = useMemo(() => rowsToGlideRows(filteredRows, columns), [filteredRows, columns]);
 
+  // 检视器显示的内容。翻页 / 改筛选后记着的行列可能已经不存在，按没有活动单元格处理；
+  // 值取 filteredRows 里的（带着未提交的编辑）
+  const inspectorTarget = useMemo(() => {
+    const none = {
+      hasCell: false as const,
+      value: null as unknown,
+      name: '',
+      type: undefined as string | undefined,
+    };
+    if (!activeCell) return none;
+    const name = getVisibleColumns()[activeCell.col];
+    const row = filteredRows[activeCell.row];
+    if (!name || !row) return none;
+    const type = columns.find((c) => c.column_name === name)?.data_type;
+    return { hasCell: true as const, value: row[name] as unknown, name, type };
+  }, [activeCell, filteredRows, getVisibleColumns, columns]);
+
   // ── Column Resize ──
   // 用 col.id 而不是索引：GlideDataTable 会先过滤隐藏列，它回调里的可见索引
   // 与 glideCols 的原始索引并不同源，按索引写会把宽度落到错误的列上。
@@ -1501,6 +1534,18 @@ export const DataTable = memo(function DataTable({
                 size="small"
                 className="data-toolbar-btn"
                 aria-label={t('common.dataGrid.filterConditions')}
+              />
+            </Tooltip>
+            <Tooltip title={t('common.inspector.toggle')}>
+              <Button
+                icon={<EyeOutlined />}
+                onClick={inspectorPane.toggle}
+                type={inspectorPane.open ? 'primary' : 'default'}
+                size="small"
+                className="data-toolbar-btn"
+                aria-pressed={inspectorPane.open}
+                aria-label={t('common.inspector.toggle')}
+                data-testid="table-inspector-toggle"
               />
             </Tooltip>
           </div>
@@ -1890,104 +1935,131 @@ export const DataTable = memo(function DataTable({
         </div>
       )}
 
-      {/* ═══ Grid ═══ */}
-      <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
-        {loading && !hasLoaded && (
-          <div style={{ position: 'absolute', inset: 0, zIndex: 10 }}>
-            <TableDataSkeleton />
-          </div>
-        )}
-        {loadError && (
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              zIndex: 20,
-              background: 'var(--background-card)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 10,
-              padding: 24,
-              textAlign: 'center',
-            }}
-          >
-            <ExclamationCircleOutlined style={{ fontSize: 28, color: 'var(--color-error)' }} />
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-              {t('common.failedToLoadData')}
+      {/* ═══ Grid + 右侧检视器（共用一行宽度）═══ */}
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row' }}>
+        <div style={{ flex: 1, minWidth: 0, position: 'relative' }}>
+          {loading && !hasLoaded && (
+            <div style={{ position: 'absolute', inset: 0, zIndex: 10 }}>
+              <TableDataSkeleton />
             </div>
+          )}
+          {loadError && (
             <div
               style={{
-                fontSize: 12,
-                color: 'var(--text-tertiary)',
-                maxWidth: 'min(560px, 90%)',
-                maxHeight: 120,
-                overflow: 'auto',
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-word',
-                fontFamily: 'var(--font-family-code)',
-                lineHeight: 1.5,
+                position: 'absolute',
+                inset: 0,
+                zIndex: 20,
+                background: 'var(--background-card)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 10,
+                padding: 24,
+                textAlign: 'center',
               }}
             >
-              {loadError}
+              <ExclamationCircleOutlined style={{ fontSize: 28, color: 'var(--color-error)' }} />
+              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                {t('common.failedToLoadData')}
+              </div>
+              <div
+                style={{
+                  fontSize: 12,
+                  color: 'var(--text-tertiary)',
+                  maxWidth: 'min(560px, 90%)',
+                  maxHeight: 120,
+                  overflow: 'auto',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                  fontFamily: 'var(--font-family-code)',
+                  lineHeight: 1.5,
+                }}
+              >
+                {loadError}
+              </div>
+              <Button
+                type="primary"
+                size="small"
+                icon={<ReloadOutlined />}
+                loading={loading}
+                onClick={() => {
+                  setLoadError(null);
+                  loadData();
+                  loadCount();
+                }}
+              >
+                {t('common.dataGrid.retry')}
+              </Button>
             </div>
-            <Button
-              type="primary"
-              size="small"
-              icon={<ReloadOutlined />}
-              loading={loading}
-              onClick={() => {
-                setLoadError(null);
-                loadData();
-                loadCount();
+          )}
+          {hasLoaded && glideCols.length > 0 ? (
+            <GlideDataTable
+              columns={glideCols}
+              rows={glideRows}
+              hiddenColumns={hiddenColumns}
+              rowStatus={tableRowStatus}
+              isCellModified={tableCellModified}
+              scrollToRowIndex={scrollToRowIndex}
+              onSelectionChange={handleSelectionChange}
+              onActiveCellChange={setActiveCell}
+              onColumnOrderChange={(visibleOrder) => {
+                setColumnOrder((prev) => {
+                  const full = prev ? [...prev] : [...queryColumns];
+                  // 可见列按新顺序回填原槽位，隐藏列保持不动
+                  const visibleSet = new Set(visibleOrder);
+                  let i = 0;
+                  const merged = full.map((id) => (visibleSet.has(id) ? visibleOrder[i++] : id));
+                  for (const id of visibleOrder) {
+                    if (!merged.includes(id)) merged.push(id);
+                  }
+                  return merged;
+                });
               }}
-            >
-              {t('common.dataGrid.retry')}
-            </Button>
-          </div>
+              onColumnResized={onColumnResized}
+              onCellEdited={handleCellEdited}
+              onCellsEdited={handleCellsEdited}
+              onCellContextMenu={handleCellContextMenu}
+              onPaste={handlePaste}
+              onHeaderContextMenu={handleHeaderContextMenu}
+              headerHeight={46}
+              rowHeight={getGridRowHeight(gridDensity, 'table')}
+              editable={true}
+              enableFindReplace
+              findReplaceVisible={findVisible}
+              onFindReplaceVisibleChange={setFindVisible}
+            />
+          ) : hasLoaded ? (
+            <EnhancedEmptyState
+              icon={<TableOutlined style={{ fontSize: 36, color: 'var(--text-tertiary)' }} />}
+              title={t('common.noTableStructure')}
+            />
+          ) : null}
+        </div>
+        {inspectorPane.open && (
+          <>
+            <div {...inspectorPane.resizerProps} data-testid="table-inspector-resizer" />
+            <ValueInspector
+              style={{ width: inspectorPane.width }}
+              hasCell={inspectorTarget.hasCell}
+              value={inspectorTarget.value}
+              columnName={inspectorTarget.name}
+              columnType={inspectorTarget.type}
+              position={
+                activeCell
+                  ? {
+                      row: (currentPage - 1) * pageSize + activeCell.row + 1,
+                      col: activeCell.col + 1,
+                    }
+                  : undefined
+              }
+              cellKey={activeCell ? `${activeCell.col}:${activeCell.row}` : undefined}
+              editable
+              onApply={applyFromInspector}
+              onClose={inspectorPane.toggle}
+            />
+          </>
         )}
-        {hasLoaded && glideCols.length > 0 ? (
-          <GlideDataTable
-            columns={glideCols}
-            rows={glideRows}
-            hiddenColumns={hiddenColumns}
-            rowStatus={tableRowStatus}
-            isCellModified={tableCellModified}
-            scrollToRowIndex={scrollToRowIndex}
-            onSelectionChange={handleSelectionChange}
-            onColumnOrderChange={(visibleOrder) => {
-              setColumnOrder((prev) => {
-                const full = prev ? [...prev] : [...queryColumns];
-                // 可见列按新顺序回填原槽位，隐藏列保持不动
-                const visibleSet = new Set(visibleOrder);
-                let i = 0;
-                const merged = full.map((id) => (visibleSet.has(id) ? visibleOrder[i++] : id));
-                for (const id of visibleOrder) {
-                  if (!merged.includes(id)) merged.push(id);
-                }
-                return merged;
-              });
-            }}
-            onColumnResized={onColumnResized}
-            onCellEdited={handleCellEdited}
-            onCellsEdited={handleCellsEdited}
-            onCellContextMenu={handleCellContextMenu}
-            onPaste={handlePaste}
-            onHeaderContextMenu={handleHeaderContextMenu}
-            headerHeight={46}
-            rowHeight={getGridRowHeight(gridDensity, 'table')}
-            editable={true}
-            enableFindReplace
-            findReplaceVisible={findVisible}
-            onFindReplaceVisibleChange={setFindVisible}
-          />
-        ) : hasLoaded ? (
-          <EnhancedEmptyState
-            icon={<TableOutlined style={{ fontSize: 36, color: 'var(--text-tertiary)' }} />}
-            title={t('common.noTableStructure')}
-          />
-        ) : null}
       </div>
 
       {/* ═══ Context Menu ═══ */}
