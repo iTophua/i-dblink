@@ -226,6 +226,10 @@
   background: linear-gradient(135deg, #047857, #115E59);
 }
 
+.pro-db-timescaledb {
+  background: linear-gradient(135deg, #B45309, #92400E);
+}
+
 .pro-db-clickhouse {
   background: linear-gradient(135deg, #B45309, #9A3412);
 }

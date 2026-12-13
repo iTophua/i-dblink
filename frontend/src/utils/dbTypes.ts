@@ -105,7 +105,8 @@ export function isPostgresFamilyType(dbType?: string | null): boolean {
     dbType === 'opengauss' ||
     dbType === 'gaussdb' ||
     dbType === 'redshift' ||
-    dbType === 'greenplum'
+    dbType === 'greenplum' ||
+    dbType === 'timescaledb'
   );
 }
 
@@ -155,4 +156,5 @@ export const DB_DEFAULT_PORTS: Record<DatabaseType, number> = {
   gaussdb: 8000,
   redshift: 5439,
   greenplum: 5432,
+  timescaledb: 5432,
 };

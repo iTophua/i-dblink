@@ -2798,6 +2798,7 @@
     },
     "dbDescGreenplum": "Open-source MPP analytical data warehouse (PostgreSQL compatible)",
     "searchDbTypePlaceholder": "Search database type...",
-    "noMatchingDbTypes": "No matching database types"
+    "noMatchingDbTypes": "No matching database types",
+    "dbDescTimescaleDB": "High-performance open-source time-series database built on PostgreSQL"
   }
 }

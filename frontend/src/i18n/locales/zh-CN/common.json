@@ -2798,6 +2798,7 @@
     },
     "dbDescGreenplum": "开源 MPP 分布式数据仓库（PostgreSQL 兼容）",
     "searchDbTypePlaceholder": "搜索数据库类型...",
-    "noMatchingDbTypes": "未找到匹配的数据库类型"
+    "noMatchingDbTypes": "未找到匹配的数据库类型",
+    "dbDescTimescaleDB": "基于 PostgreSQL 的高性能开源时序数据库"
   }
 }

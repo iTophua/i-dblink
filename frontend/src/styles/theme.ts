@@ -128,6 +128,7 @@ export const DB_TYPE_COLORS: Record<string, string> = {
   gaussdb: '#C8102E', // GaussDB 品牌红
   redshift: '#8C4FFF', // Amazon Redshift 品牌紫
   greenplum: '#008774', // Greenplum 品牌绿
+  timescaledb: '#E5A50A', // TimescaleDB 品牌琥珀黄
   default: '#4479A1',
 };
 

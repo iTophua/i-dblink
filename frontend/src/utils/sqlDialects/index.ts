@@ -38,6 +38,7 @@ const dialectRegistry: Partial<Record<DatabaseType, SqlDialect>> = {
   gaussdb: postgresDialect, // GaussDB 兼容 PostgreSQL
   redshift: postgresDialect, // Redshift 兼容 PostgreSQL
   greenplum: postgresDialect, // Greenplum 兼容 PostgreSQL
+  timescaledb: postgresDialect, // TimescaleDB 基于 PostgreSQL
   // ClickHouse/TDengine：分页都是 MySQL 风格 LIMIT offset, limit
   // （TDengine 语法大量沿用 MySQL），标识符同为反引号
   clickhouse: mysqlDialect,

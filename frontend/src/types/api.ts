@@ -24,7 +24,8 @@ export type DatabaseType =
   | 'influxdb'
   | 'gaussdb'
   | 'redshift'
-  | 'greenplum';
+  | 'greenplum'
+  | 'timescaledb';
 
 export type ConnectionStatus = 'connected' | 'disconnected' | 'loading';
 

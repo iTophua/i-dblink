@@ -108,6 +108,7 @@ const DB_TYPE_OPTIONS = [
   { value: 'starrocks', label: 'StarRocks', descKey: 'common.dbDescStarRocks' },
   { value: 'redshift', label: 'Amazon Redshift', descKey: 'common.dbDescRedshift' },
   { value: 'greenplum', label: 'Greenplum', descKey: 'common.dbDescGreenplum' },
+  { value: 'timescaledb', label: 'TimescaleDB', descKey: 'common.dbDescTimescaleDB' },
 ];
 
 const DB_SEARCH_ALIASES: Record<string, string[]> = {
@@ -134,6 +135,7 @@ const DB_SEARCH_ALIASES: Record<string, string[]> = {
   starrocks: ['sr', 'olap'],
   redshift: ['aws', 'rs'],
   greenplum: ['gp', 'mpp'],
+  timescaledb: ['ts', 'timescale', 'hypertable', 'tsdb'],
 };
 
 const DB_CATEGORIES = [
@@ -159,7 +161,7 @@ const DB_CATEGORIES = [
   },
   {
     nameKey: 'common.dbCategoryAnalytics',
-    dbs: ['clickhouse', 'tdengine', 'doris', 'starrocks', 'redshift', 'greenplum'],
+    dbs: ['clickhouse', 'tdengine', 'doris', 'starrocks', 'redshift', 'greenplum', 'timescaledb'],
   },
 ];
 

@@ -62,6 +62,7 @@ const PRO_BADGE_TEXT: Record<string, string> = {
   gaussdb: 'GD',
   redshift: 'RS',
   greenplum: 'GP',
+  timescaledb: 'TS',
   oracle: 'Or',
   sqlserver: 'Ms',
   sqlite: 'Lt',
