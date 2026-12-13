@@ -1,11 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { App, Button, Input, Select, Space, Tag, Tooltip } from 'antd';
-import {
-  ClearOutlined,
-  CodeOutlined,
-  CopyOutlined,
-  PlayCircleOutlined,
-} from '@ant-design/icons';
+import { ClearOutlined, CodeOutlined, CopyOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import type { RedisDatabaseInfo } from '../../types/api';
@@ -190,7 +185,8 @@ export const RedisConsole: React.FC<RedisConsoleProps> = ({
               onDbChange?.(val);
             }}
             options={dbOptions}
-            style={{ width: 120 }}
+            popupMatchSelectWidth={false}
+            style={{ width: 132 }}
             aria-label={t('common.redis.selectDb')}
           />
           {QUICK_COMMANDS.map((q) => (

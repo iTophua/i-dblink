@@ -252,8 +252,69 @@ describe('StatusBar version & update badge', () => {
 
     const badge = screen.getByTestId('status-update-badge');
     expect(badge).toHaveTextContent('v0.2.0');
+    // 当前版本号依然保留在右侧，方便查看版本与更新日志
+    expect(screen.getByTestId('status-app-version')).toHaveTextContent('v0.2.3');
     fireEvent.click(badge);
     expect(onOpen).toHaveBeenCalledTimes(2);
+  });
+
+  it('状态栏更新按钮在有 onQuickUpdate 时直接触发更新，后台就绪与下载进度状态均清晰展示', () => {
+    const onOpen = vi.fn();
+    const onQuick = vi.fn();
+    const pending: PendingUpdateInfo = {
+      version: 'v0.2.0',
+      asset_name: 'iDBLink-macos.zip',
+      file_path: '/tmp/iDBLink-macos.zip',
+      verified: true,
+      can_auto_install: true,
+      install_mode: 'replace_restart',
+      ready_at: '2026-12-13T10:00:00Z',
+    };
+
+    const { rerender } = render(
+      <StatusBar
+        selectedConnectionId={null}
+        connections={[]}
+        selectedTable={null}
+        appVersion="0.1.1"
+        availableUpdate={SAMPLE_UPDATE}
+        pendingUpdate={pending}
+        onQuickUpdate={onQuick}
+        onOpenUpdateDialog={onOpen}
+      />
+    );
+
+    const badge = screen.getByTestId('status-update-badge');
+    expect(badge).toHaveTextContent(/重启更新|Restart/i);
+    expect(screen.getByTestId('status-app-version')).toHaveTextContent('v0.1.1');
+    fireEvent.click(badge);
+    expect(onQuick).toHaveBeenCalledTimes(1);
+    expect(onOpen).not.toHaveBeenCalled();
+
+    // 下载中展示百分比进度，点击可打开详情弹窗
+    rerender(
+      <StatusBar
+        selectedConnectionId={null}
+        connections={[]}
+        selectedTable={null}
+        appVersion="0.1.1"
+        availableUpdate={SAMPLE_UPDATE}
+        quickUpdateStatus="downloading"
+        downloadProgress={{
+          phase: 'downloading',
+          downloaded: 45,
+          total: 100,
+          percent: 45,
+          speed_bytes: 1024,
+        }}
+        onQuickUpdate={onQuick}
+        onOpenUpdateDialog={onOpen}
+      />
+    );
+    const progressBadge = screen.getByTestId('status-update-badge');
+    expect(progressBadge).toHaveTextContent('45%');
+    fireEvent.click(progressBadge);
+    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -314,5 +375,74 @@ describe('useAppUpdater', () => {
       result.current.skipVersion('v0.2.0');
     });
     expect(result.current.availableUpdate).toBeNull();
+  });
+
+  it('triggerQuickUpdate：后台已就绪时直接重启安装，未下载时直接下载并安装', async () => {
+    // 场景 1：后台已自动下载暂存 → 直接调 installPendingUpdate，不重复下载
+    mockGetAppVersion.mockResolvedValueOnce('0.1.0');
+    mockGetPendingUpdate.mockResolvedValueOnce({
+      version: 'v0.2.0',
+      asset_name: 'iDBLink-macos.zip',
+      file_path: '/tmp/pending/iDBLink-macos.zip',
+      verified: true,
+      can_auto_install: true,
+      install_mode: 'replace_restart',
+      ready_at: '2026-12-13T10:00:00Z',
+    });
+    mockInstallPendingUpdate.mockResolvedValueOnce({
+      action: 'restarting',
+      message: 'restarting',
+    });
+
+    const { result, unmount } = renderHook(() => useAppUpdater());
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      const outcome = await result.current.triggerQuickUpdate();
+      expect(outcome.ok).toBe(true);
+    });
+    expect(mockInstallPendingUpdate).toHaveBeenCalledTimes(1);
+    expect(mockDownloadUpdate).not.toHaveBeenCalled();
+    unmount();
+
+    // 场景 2：未暂存但有可用更新 → 一键触发下载 + 自动安装
+    vi.clearAllMocks();
+    localStorage.clear();
+    mockGetAppVersion.mockResolvedValueOnce('0.1.0');
+    mockGetPendingUpdate.mockResolvedValueOnce(null);
+    mockDownloadUpdate.mockResolvedValueOnce({
+      file_path: '/tmp/dl/iDBLink-macos.zip',
+      asset_name: 'iDBLink-macos.zip',
+      size: 1024,
+      sha256: 'abc',
+      verified: true,
+      can_auto_install: true,
+      install_mode: 'replace_restart',
+    });
+    mockInstallUpdate.mockResolvedValueOnce({
+      action: 'restarting',
+      message: 'restarting',
+    });
+
+    const { result: r2 } = renderHook(() => useAppUpdater());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    act(() => {
+      r2.current.recordCheckedInfo(SAMPLE_UPDATE);
+    });
+
+    await act(async () => {
+      const outcome = await r2.current.triggerQuickUpdate();
+      expect(outcome.ok).toBe(true);
+    });
+    expect(mockDownloadUpdate).toHaveBeenCalledWith(
+      SAMPLE_UPDATE.asset_url,
+      SAMPLE_UPDATE.asset_name,
+      SAMPLE_UPDATE.checksum_url
+    );
+    expect(mockInstallUpdate).toHaveBeenCalledWith('/tmp/dl/iDBLink-macos.zip');
   });
 });

@@ -44,6 +44,7 @@ import type {
 import { parseRedisDbIndex } from '../../utils/dbTypes';
 import { getErrorMessage } from '../../utils/getErrorMessage';
 import { useNosqlRefresh } from '../../hooks/useNosqlRefresh';
+import { useResizableWidth } from '../../hooks/useResizableWidth';
 import { EnhancedEmptyState } from '../LoadingStates';
 import { RedisConsole } from './RedisConsole';
 
@@ -164,15 +165,19 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
   const [dbOverride, setDbOverride] = useState<{ base: string; value: number } | null>(null);
   const propDbKey = `${connectionId}::${database ?? ''}`;
   const dbIndex =
-    dbOverride && dbOverride.base === propDbKey
-      ? dbOverride.value
-      : parseRedisDbIndex(database);
+    dbOverride && dbOverride.base === propDbKey ? dbOverride.value : parseRedisDbIndex(database);
   const [dbs, setDbs] = useState<RedisDatabaseInfo[]>([]);
   const [pattern, setPattern] = useState('*');
   const [appliedPattern, setAppliedPattern] = useState('*');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [viewMode, setViewMode] = useState<'tree' | 'list'>('tree');
   const [rightMode, setRightMode] = useState<'inspector' | 'console'>('inspector');
+  const { width: leftWidth, resizerProps } = useResizableWidth({
+    storageKey: 'redis-browser-left-width',
+    defaultWidth: 360,
+    minWidth: 280,
+    maxWidth: 640,
+  });
 
   const [keys, setKeys] = useState<RedisKeySummary[]>([]);
   const [cursor, setCursor] = useState<number>(0);
@@ -277,6 +282,7 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
             const parsed = JSON.parse(detail.string_value);
             if (parsed && typeof parsed === 'object') {
               setStringViewFmt('json');
+              setStringDraft(JSON.stringify(parsed, null, 2));
             } else {
               setStringViewFmt('raw');
             }
@@ -413,7 +419,9 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
     }
   };
 
-  const handleMutate = async (payload: Omit<RedisMutateKeyRequest, 'connection_id' | 'db' | 'key'>) => {
+  const handleMutate = async (
+    payload: Omit<RedisMutateKeyRequest, 'connection_id' | 'db' | 'key'>
+  ) => {
     if (!keyDetail) return;
     try {
       await api.redisMutateKey({
@@ -554,13 +562,11 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
             display: 'inline-flex',
             alignItems: 'center',
             gap: 5,
-            minWidth: 0,
-            overflow: 'hidden',
           }}
         >
           <Tag
             color={TYPE_TAG_COLORS[item.type] || 'default'}
-            style={{ margin: 0, fontSize: 10, lineHeight: '16px', padding: '0 4px' }}
+            style={{ margin: 0, fontSize: 10, lineHeight: '16px', padding: '0 4px', flexShrink: 0 }}
           >
             {item.type.slice(0, 3).toUpperCase()}
           </Tag>
@@ -570,8 +576,6 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
               fontSize: 12,
               fontWeight: selectedKey === item.key ? 600 : 400,
               color: selectedKey === item.key ? 'var(--color-primary)' : 'var(--text-primary)',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
             }}
             title={item.key}
@@ -620,6 +624,20 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
                     } catch {
                       // 非合法 JSON，保持原文本
                     }
+                  } else if (keyDetail?.string_value) {
+                    // 切回 Text：若尚未编辑过格式化内容，恢复原始字符串；否则压缩回单行 JSON
+                    try {
+                      const origPretty = JSON.stringify(
+                        JSON.parse(keyDetail.string_value),
+                        null,
+                        2
+                      );
+                      if (stringDraft === origPretty) {
+                        setStringDraft(keyDetail.string_value);
+                      }
+                    } catch {
+                      // ignore
+                    }
                   }
                 }}
                 options={[
@@ -662,6 +680,9 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
                 flex: 1,
                 fontFamily: 'var(--font-family-code)',
                 fontSize: 12,
+                lineHeight: 1.55,
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
                 resize: 'none',
               }}
               data-testid="redis-string-textarea"
@@ -764,9 +785,7 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
                             danger
                             icon={<DeleteOutlined />}
                             aria-label={t('common.delete')}
-                            onClick={() =>
-                              void handleMutate({ action: 'hdel', field: row.field })
-                            }
+                            onClick={() => void handleMutate({ action: 'hdel', field: row.field })}
                           />
                         </Tooltip>
                       </Space>
@@ -957,7 +976,10 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
                     dataIndex: 'score',
                     width: 110,
                     render: (s: number) => (
-                      <Tag color="orange" style={{ margin: 0, fontFamily: 'var(--font-family-code)' }}>
+                      <Tag
+                        color="orange"
+                        style={{ margin: 0, fontFamily: 'var(--font-family-code)' }}
+                      >
                         {s}
                       </Tag>
                     ),
@@ -1107,10 +1129,10 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
       {/* 左侧 Key 列表/树 */}
       <div
         style={{
-          width: 310,
-          minWidth: 260,
+          width: leftWidth,
+          minWidth: 280,
+          maxWidth: 640,
           flexShrink: 0,
-          borderRight: '1px solid var(--border)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
@@ -1133,7 +1155,8 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
               value={dbIndex}
               onChange={(val) => setDbIndex(val)}
               options={dbOptions}
-              style={{ flex: 1 }}
+              popupMatchSelectWidth={false}
+              style={{ flex: 1, minWidth: 0 }}
               data-testid="redis-db-select"
             />
             <Tooltip title={t('common.redis.newKey')}>
@@ -1181,11 +1204,14 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
               size="small"
               value={typeFilter}
               onChange={setTypeFilter}
-              style={{ width: 88 }}
+              popupMatchSelectWidth={false}
+              styles={{ popup: { root: { minWidth: 120 } } }}
+              style={{ width: 108, flexShrink: 0 }}
               options={[
                 { value: 'all', label: t('common.all') },
                 ...REDIS_TYPES.map((rt) => ({ value: rt, label: rt.toUpperCase() })),
               ]}
+              data-testid="redis-type-select"
             />
           </div>
 
@@ -1198,9 +1224,7 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
               color: 'var(--text-tertiary)',
             }}
           >
-            <span>
-              {t('common.redis.keyCountSummary', { loaded: keys.length, total: dbSize })}
-            </span>
+            <span>{t('common.redis.keyCountSummary', { loaded: keys.length, total: dbSize })}</span>
             <Space size={4}>
               {checkedKeys.size > 0 && (
                 <Button
@@ -1254,7 +1278,7 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
               showLine={{ showLeafIcon: false }}
               treeData={treeData}
               selectedKeys={selectedKey ? [`key::${selectedKey}`] : []}
-              style={{ background: 'transparent' }}
+              style={{ background: 'transparent', minWidth: '100%', width: 'max-content' }}
             />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -1271,7 +1295,9 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
                       padding: '5px 8px',
                       borderRadius: 6,
                       cursor: 'pointer',
-                      background: isSelected ? 'var(--row-selected-bg, var(--background-hover))' : 'transparent',
+                      background: isSelected
+                        ? 'var(--row-selected-bg, var(--background-hover))'
+                        : 'transparent',
                     }}
                   >
                     <Checkbox
@@ -1328,8 +1354,19 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
         </div>
       </div>
 
+      {/* 左右分栏拖拽调节柄 */}
+      <div {...resizerProps} />
+
       {/* 右侧：键值详情 / 命令控制台 */}
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <div
+        style={{
+          flex: 1,
+          minWidth: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+        }}
+      >
         <div
           style={{
             display: 'flex',
@@ -1419,88 +1456,99 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
               overflow: 'hidden',
             }}
           >
-            {/* Key 元信息头部 */}
+            {/* Key 元信息头部：键名允许自然换行，TTL 与元信息在下方独立成行避免挤压截断 */}
             <div
               style={{
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
+                flexDirection: 'column',
                 gap: 8,
-                flexWrap: 'wrap',
                 padding: '10px 12px',
                 borderRadius: 8,
                 border: '1px solid var(--border)',
                 background: 'var(--background-toolbar)',
+                flexShrink: 0,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
                 <Tag
                   color={TYPE_TAG_COLORS[keyDetail.type] || 'default'}
-                  style={{ margin: 0, fontWeight: 600 }}
+                  style={{ margin: 0, marginTop: 1, fontWeight: 600, flexShrink: 0 }}
                 >
                   {keyDetail.type.toUpperCase()}
                 </Tag>
                 <span
                   style={{
+                    flex: 1,
+                    minWidth: 0,
                     fontFamily: 'var(--font-family-code)',
                     fontSize: 13,
                     fontWeight: 600,
+                    lineHeight: 1.45,
                     color: 'var(--text-primary)',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
+                    wordBreak: 'break-all',
+                    overflowWrap: 'anywhere',
                   }}
                   title={keyDetail.key}
+                  data-testid="redis-detail-key-name"
                 >
                   {keyDetail.key}
                 </span>
-                <Tooltip title={t('common.copy')}>
-                  <Button
-                    size="small"
-                    type="text"
-                    icon={<CopyOutlined />}
-                    aria-label={t('common.copy')}
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(keyDetail.key);
-                      message.success(t('common.copied'));
-                    }}
-                  />
-                </Tooltip>
-                <Popover
-                  open={renamePopoverOpen}
-                  onOpenChange={(o) => {
-                    setRenamePopoverOpen(o);
-                    if (o) setRenameDraft(keyDetail.key);
-                  }}
-                  trigger="click"
-                  title={t('common.redis.renameKey')}
-                  content={
-                    <Space>
-                      <Input
-                        size="small"
-                        value={renameDraft}
-                        onChange={(e) => setRenameDraft(e.target.value)}
-                        onPressEnter={() => void handleRenameKey()}
-                        style={{ width: 220, fontFamily: 'var(--font-family-code)' }}
-                      />
-                      <Button size="small" type="primary" onClick={() => void handleRenameKey()}>
-                        {t('common.confirm')}
-                      </Button>
-                    </Space>
-                  }
-                >
-                  <Tooltip title={t('common.redis.renameKey')}>
+                <Space size={2} style={{ flexShrink: 0 }}>
+                  <Tooltip title={t('common.copy')}>
                     <Button
                       size="small"
                       type="text"
-                      icon={<EditOutlined />}
-                      aria-label={t('common.redis.renameKey')}
+                      icon={<CopyOutlined />}
+                      aria-label={t('common.copy')}
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(keyDetail.key);
+                        message.success(t('common.copied'));
+                      }}
                     />
                   </Tooltip>
-                </Popover>
+                  <Popover
+                    open={renamePopoverOpen}
+                    onOpenChange={(o) => {
+                      setRenamePopoverOpen(o);
+                      if (o) setRenameDraft(keyDetail.key);
+                    }}
+                    trigger="click"
+                    title={t('common.redis.renameKey')}
+                    content={
+                      <Space>
+                        <Input
+                          size="small"
+                          value={renameDraft}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          onPressEnter={() => void handleRenameKey()}
+                          style={{ width: 240, fontFamily: 'var(--font-family-code)' }}
+                        />
+                        <Button size="small" type="primary" onClick={() => void handleRenameKey()}>
+                          {t('common.confirm')}
+                        </Button>
+                      </Space>
+                    }
+                  >
+                    <Tooltip title={t('common.redis.renameKey')}>
+                      <Button
+                        size="small"
+                        type="text"
+                        icon={<EditOutlined />}
+                        aria-label={t('common.redis.renameKey')}
+                      />
+                    </Tooltip>
+                  </Popover>
+                </Space>
               </div>
 
-              <Space size={8} wrap>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                }}
+              >
                 <Popover
                   open={ttlPopoverOpen}
                   onOpenChange={(o) => {
@@ -1544,7 +1592,7 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
                   {keyDetail.memory_bytes ? ` · ${formatBytesShort(keyDetail.memory_bytes)}` : ''}
                   {keyDetail.encoding ? ` · ${keyDetail.encoding}` : ''}
                 </span>
-              </Space>
+              </div>
             </div>
 
             {renderValueEditor()}
@@ -1574,7 +1622,11 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
             <Form.Item name="type" label={t('common.redis.keyType')} style={{ width: 160 }}>
               <Select options={REDIS_TYPES.map((rt) => ({ value: rt, label: rt.toUpperCase() }))} />
             </Form.Item>
-            <Form.Item name="ttl" label={t('common.redis.ttlSecondsOptional')} style={{ width: 200 }}>
+            <Form.Item
+              name="ttl"
+              label={t('common.redis.ttlSecondsOptional')}
+              style={{ width: 200 }}
+            >
               <InputNumber min={0} style={{ width: '100%' }} placeholder="0" />
             </Form.Item>
           </Space>
@@ -1602,9 +1654,7 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
           >
             <Input.TextArea
               rows={4}
-              placeholder={
-                createKeyType === 'stream' ? '{"event":"login","uid":"1001"}' : 'value'
-              }
+              placeholder={createKeyType === 'stream' ? '{"event":"login","uid":"1001"}' : 'value'}
               style={{ fontFamily: 'var(--font-family-code)', fontSize: 12 }}
             />
           </Form.Item>

@@ -30,6 +30,7 @@ import { api } from '../../api';
 import type { CouchDBDatabaseInfo, CouchDBDocument } from '../../types/api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
 import { useNosqlRefresh } from '../../hooks/useNosqlRefresh';
+import { useResizableWidth } from '../../hooks/useResizableWidth';
 import { EnhancedEmptyState } from '../LoadingStates';
 import { promptCreateCouchDBDatabase } from '../ConnectionTree/utils/nosqlPrompts';
 import { CouchDBConsole } from './CouchDBConsole';
@@ -63,6 +64,12 @@ export const CouchDBBrowser: React.FC<CouchDBBrowserProps> = ({
 }) => {
   const { t } = useTranslation();
   const { message } = App.useApp();
+  const { width: leftWidth, resizerProps } = useResizableWidth({
+    storageKey: 'couchdb-browser-left-width',
+    defaultWidth: 360,
+    minWidth: 260,
+    maxWidth: 600,
+  });
 
   const [databases, setDatabases] = useState<CouchDBDatabaseInfo[]>([]);
   const [dbOverride, setDbOverride] = useState<string | null>(null);
@@ -354,6 +361,7 @@ export const CouchDBBrowser: React.FC<CouchDBBrowserProps> = ({
             setMangoDocs([]);
           }}
           loading={loadingDbs}
+          popupMatchSelectWidth={false}
           options={databases.map((d) => ({
             value: d.name,
             label: d.is_system ? `${d.name} (system)` : `${d.name} (${d.doc_count})`,
@@ -447,8 +455,13 @@ export const CouchDBBrowser: React.FC<CouchDBBrowserProps> = ({
               <Input.TextArea
                 value={mangoInput}
                 onChange={(e) => setMangoInput(e.target.value)}
-                rows={16}
-                style={{ fontFamily: 'var(--font-family-code)', fontSize: 12 }}
+                style={{
+                  flex: 1,
+                  minHeight: 160,
+                  resize: 'none',
+                  fontFamily: 'var(--font-family-code)',
+                  fontSize: 12,
+                }}
                 data-testid="couchdb-mango-input"
               />
               <Space>
@@ -484,9 +497,10 @@ export const CouchDBBrowser: React.FC<CouchDBBrowserProps> = ({
             {/* 文档列表 */}
             <div
               style={{
-                width: 420,
+                width: leftWidth,
+                minWidth: 260,
+                maxWidth: 600,
                 flexShrink: 0,
-                borderRight: '1px solid var(--border)',
                 display: 'flex',
                 flexDirection: 'column',
                 minHeight: 0,
@@ -584,6 +598,9 @@ export const CouchDBBrowser: React.FC<CouchDBBrowserProps> = ({
               </div>
             </div>
 
+            {/* 左右分栏拖拽调节柄 */}
+            <div {...resizerProps} />
+
             {/* 文档详情 / 编辑 */}
             <div
               style={{
@@ -600,59 +617,83 @@ export const CouchDBBrowser: React.FC<CouchDBBrowserProps> = ({
                     style={{
                       padding: '8px 12px',
                       borderBottom: '1px solid var(--border)',
+                      background: 'var(--background-toolbar)',
                       display: 'flex',
-                      alignItems: 'center',
+                      alignItems: 'flex-start',
                       gap: 8,
+                      flexWrap: 'wrap',
                       flexShrink: 0,
                     }}
                   >
-                    <span
+                    <div
                       style={{
-                        fontFamily: 'var(--font-family-code)',
-                        fontSize: 12,
-                        fontWeight: 600,
+                        flex: 1,
+                        minWidth: 160,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        flexWrap: 'wrap',
                       }}
                     >
-                      {selectedId}
-                    </span>
-                    <span style={{ flex: 1 }} />
-                    <Tooltip title={t('common.copy')}>
+                      <span
+                        style={{
+                          fontFamily: 'var(--font-family-code)',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          lineHeight: 1.45,
+                          wordBreak: 'break-all',
+                          overflowWrap: 'anywhere',
+                        }}
+                      >
+                        {selectedId}
+                      </span>
+                      {docs.find((d) => d.id === selectedId)?.rev && (
+                        <Tag
+                          style={{ margin: 0, fontFamily: 'var(--font-family-code)', fontSize: 10 }}
+                        >
+                          {docs.find((d) => d.id === selectedId)?.rev}
+                        </Tag>
+                      )}
+                    </div>
+                    <Space size={6} style={{ flexShrink: 0 }}>
+                      <Tooltip title={t('common.copy')}>
+                        <Button
+                          size="small"
+                          type="text"
+                          icon={<CopyOutlined />}
+                          aria-label={t('common.copy')}
+                          onClick={() => {
+                            navigator.clipboard.writeText(draft).then(
+                              () => message.success(t('common.copiedToClipboard')),
+                              () => {}
+                            );
+                          }}
+                        />
+                      </Tooltip>
                       <Button
                         size="small"
-                        type="text"
-                        icon={<CopyOutlined />}
-                        aria-label={t('common.copy')}
+                        type="primary"
+                        icon={<SaveOutlined />}
+                        loading={saving}
+                        onClick={() => void saveDoc()}
+                        data-testid="couchdb-save-btn"
+                      >
+                        {t('common.save')}
+                      </Button>
+                      <Button
+                        size="small"
+                        danger
+                        icon={<DeleteOutlined />}
+                        disabled={!docs.find((d) => d.id === selectedId)?.rev}
                         onClick={() => {
-                          navigator.clipboard.writeText(draft).then(
-                            () => message.success(t('common.copiedToClipboard')),
-                            () => {}
-                          );
+                          const doc = docs.find((d) => d.id === selectedId);
+                          if (doc) void deleteDoc(doc);
                         }}
-                      />
-                    </Tooltip>
-                    <Button
-                      size="small"
-                      type="primary"
-                      icon={<SaveOutlined />}
-                      loading={saving}
-                      onClick={() => void saveDoc()}
-                      data-testid="couchdb-save-btn"
-                    >
-                      {t('common.save')}
-                    </Button>
-                    <Button
-                      size="small"
-                      danger
-                      icon={<DeleteOutlined />}
-                      disabled={!docs.find((d) => d.id === selectedId)?.rev}
-                      onClick={() => {
-                        const doc = docs.find((d) => d.id === selectedId);
-                        if (doc) void deleteDoc(doc);
-                      }}
-                      data-testid="couchdb-delete-btn"
-                    >
-                      {t('common.delete')}
-                    </Button>
+                        data-testid="couchdb-delete-btn"
+                      >
+                        {t('common.delete')}
+                      </Button>
+                    </Space>
                   </div>
                   <Input.TextArea
                     value={draft}

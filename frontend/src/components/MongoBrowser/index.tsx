@@ -84,7 +84,9 @@ export const MongoBrowser: React.FC<MongoBrowserProps> = ({
   const [loadingIndexes, setLoadingIndexes] = useState(false);
 
   // 聚合管道
-  const [pipelineInput, setPipelineInput] = useState('[\n  { "$match": {} },\n  { "$limit": 20 }\n]');
+  const [pipelineInput, setPipelineInput] = useState(
+    '[\n  { "$match": {} },\n  { "$limit": 20 }\n]'
+  );
   const [aggDocs, setAggDocs] = useState<MongoDocument[]>([]);
   const [aggElapsedMs, setAggElapsedMs] = useState<number | null>(null);
   const [runningAgg, setRunningAgg] = useState(false);
@@ -146,7 +148,17 @@ export const MongoBrowser: React.FC<MongoBrowserProps> = ({
     return () => {
       alive = false;
     };
-  }, [appliedFilter, appliedSort, collection, connectionId, database, message, page, pageSize, reloadTick]);
+  }, [
+    appliedFilter,
+    appliedSort,
+    collection,
+    connectionId,
+    database,
+    message,
+    page,
+    pageSize,
+    reloadTick,
+  ]);
 
   useEffect(() => {
     if (viewMode !== 'indexes') return;
@@ -494,8 +506,8 @@ export const MongoBrowser: React.FC<MongoBrowserProps> = ({
 
       {/* 主内容区域 */}
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 12 }}>
-        {viewMode === 'json' && (
-          loading && docs.length === 0 ? (
+        {viewMode === 'json' &&
+          (loading && docs.length === 0 ? (
             <div style={{ padding: 36, textAlign: 'center' }}>
               <Spin />
             </div>
@@ -520,23 +532,29 @@ export const MongoBrowser: React.FC<MongoBrowserProps> = ({
                   <div
                     style={{
                       display: 'flex',
-                      alignItems: 'center',
+                      alignItems: 'flex-start',
                       justifyContent: 'space-between',
-                      padding: '5px 10px',
+                      gap: 8,
+                      padding: '6px 10px',
                       borderBottom: '1px solid var(--border)',
                       background: 'var(--background-toolbar)',
                     }}
                   >
                     <span
                       style={{
+                        flex: 1,
+                        minWidth: 0,
                         fontFamily: 'var(--font-family-code)',
                         fontSize: 11,
+                        lineHeight: 1.5,
+                        wordBreak: 'break-all',
+                        overflowWrap: 'anywhere',
                         color: 'var(--text-secondary)',
                       }}
                     >
                       #{(page - 1) * pageSize + idx + 1} · _id: {formatCellValue(doc.doc._id)}
                     </span>
-                    <Space size={4}>
+                    <Space size={4} style={{ flexShrink: 0 }}>
                       <Tooltip title={t('common.copy')}>
                         <Button
                           size="small"
@@ -593,8 +611,7 @@ export const MongoBrowser: React.FC<MongoBrowserProps> = ({
                 </div>
               ))}
             </div>
-          )
-        )}
+          ))}
 
         {viewMode === 'table' && (
           <Table

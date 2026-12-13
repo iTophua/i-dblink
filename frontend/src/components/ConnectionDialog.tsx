@@ -562,7 +562,7 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
         {/* 左侧数据库类型选择：独立圆角卡片，不再平铺贴到弹窗边缘 */}
         <div
           style={{
-            width: 220,
+            width: 236,
             flexShrink: 0,
             backgroundColor: 'var(--background-toolbar)',
             border: '1px solid var(--border)',

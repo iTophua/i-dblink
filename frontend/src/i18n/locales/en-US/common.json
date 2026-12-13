@@ -2591,8 +2591,13 @@
       "installFailed": "Installation failed",
       "statusBarBadge": "Update {{version}}",
       "statusBarPendingBadge": "Restart {{version}}",
-      "statusBarPendingTip": "Update downloaded and verified. Installs automatically on next launch, or click to restart now.",
-      "statusBarVersionTip": "Click to check for updates"
+      "statusBarPendingTip": "Update downloaded and verified — click to restart and update now (also applies on next launch)",
+      "statusBarVersionTip": "Click to check for updates",
+      "statusBarClickToUpdateTip": "New version {{version}} available — click to download and update now",
+      "statusBarDownloading": "Downloading {{percent}}%",
+      "statusBarVerifying": "Verifying...",
+      "statusBarInstalling": "Updating...",
+      "statusBarUpdatingTip": "Updating in progress — click to view details"
     },
     "connectNetworkHint": "Likely macOS Local Network permission or VPN route not ready: please retry; if it keeps failing, allow iDBLink in System Settings → Privacy & Security → Local Network",
     "filterConditionEnable": "Enable/disable this condition (kept for later reuse)",

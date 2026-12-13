@@ -962,6 +962,18 @@ function MainLayoutComponent() {
           appVersion={updater.appVersion}
           availableUpdate={updater.availableUpdate}
           pendingUpdate={updater.pendingUpdate}
+          quickUpdateStatus={updater.quickUpdateStatus}
+          downloadProgress={updater.downloadProgress}
+          onQuickUpdate={() => {
+            void updater.triggerQuickUpdate().then((outcome) => {
+              if (outcome.error) {
+                message.error(outcome.error);
+              }
+              if (outcome.openDialog) {
+                layout.setUpdateDialogOpen(true);
+              }
+            });
+          }}
           onOpenUpdateDialog={() => layout.setUpdateDialogOpen(true)}
         />
       </Layout>
@@ -1114,6 +1126,8 @@ function MainLayoutComponent() {
         onClose={() => layout.setUpdateDialogOpen(false)}
         initialInfo={updater.availableUpdate}
         pendingUpdate={updater.pendingUpdate}
+        externalStatus={updater.quickUpdateStatus}
+        externalProgress={updater.downloadProgress}
         onUpdateChecked={updater.recordCheckedInfo}
         onSkipVersion={updater.skipVersion}
       />

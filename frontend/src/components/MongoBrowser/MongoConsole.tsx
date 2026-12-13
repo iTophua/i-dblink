@@ -1,11 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { App, Button, Input, Select, Space, Tag, Tooltip } from 'antd';
-import {
-  ClearOutlined,
-  CodeOutlined,
-  CopyOutlined,
-  PlayCircleOutlined,
-} from '@ant-design/icons';
+import { ClearOutlined, CodeOutlined, CopyOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
@@ -26,11 +21,7 @@ interface MongoConsoleEntry {
   timestamp: string;
 }
 
-const QUICK_COMMANDS = [
-  '{"ping": 1}',
-  '{"listCollections": 1}',
-  '{"dbStats": 1}',
-];
+const QUICK_COMMANDS = ['{"ping": 1}', '{"listCollections": 1}', '{"dbStats": 1}'];
 
 export const MongoConsole: React.FC<MongoConsoleProps> = ({
   connectionId,
@@ -145,7 +136,8 @@ export const MongoConsole: React.FC<MongoConsoleProps> = ({
             value={activeDb}
             onChange={(val) => setDbOverride(val)}
             options={dbOptions}
-            style={{ width: 160 }}
+            popupMatchSelectWidth={false}
+            style={{ width: 168 }}
             aria-label={t('common.mongodb.selectDatabase')}
           />
           {QUICK_COMMANDS.map((q) => (

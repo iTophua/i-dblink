@@ -355,6 +355,7 @@ export const MeilisearchBrowser: React.FC<MeilisearchBrowserProps> = ({
             setPage(1);
           }}
           loading={loadingIndices}
+          popupMatchSelectWidth={false}
           options={indices.map((i) => ({
             value: i.uid,
             label: `${i.uid} (${i.number_of_documents})`,
@@ -613,39 +614,53 @@ export const MeilisearchBrowser: React.FC<MeilisearchBrowserProps> = ({
                         }}
                       >
                         <div
-                          style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: 6,
+                            marginBottom: 6,
+                          }}
                         >
-                          <Tag style={{ margin: 0, fontFamily: 'var(--font-family-code)' }}>
+                          <Tag
+                            style={{
+                              margin: 0,
+                              fontFamily: 'var(--font-family-code)',
+                              whiteSpace: 'normal',
+                              wordBreak: 'break-all',
+                            }}
+                          >
                             {hit.id}
                           </Tag>
                           <span style={{ flex: 1 }} />
-                          <Button
-                            size="small"
-                            type="text"
-                            icon={<CopyOutlined />}
-                            aria-label={t('common.copy')}
-                            onClick={() => {
-                              navigator.clipboard.writeText(hit.doc_json).then(
-                                () => message.success(t('common.copiedToClipboard')),
-                                () => {}
-                              );
-                            }}
-                          />
-                          <Button
-                            size="small"
-                            type="text"
-                            icon={<EditOutlined />}
-                            aria-label={t('common.edit')}
-                            onClick={() => setDocModal({ open: true, bodyJson: hit.doc_json })}
-                          />
-                          <Button
-                            size="small"
-                            type="text"
-                            danger
-                            icon={<DeleteOutlined />}
-                            aria-label={t('common.delete')}
-                            onClick={() => void handleDeleteDoc(hit.id)}
-                          />
+                          <Space size={2} style={{ flexShrink: 0 }}>
+                            <Button
+                              size="small"
+                              type="text"
+                              icon={<CopyOutlined />}
+                              aria-label={t('common.copy')}
+                              onClick={() => {
+                                navigator.clipboard.writeText(hit.doc_json).then(
+                                  () => message.success(t('common.copiedToClipboard')),
+                                  () => {}
+                                );
+                              }}
+                            />
+                            <Button
+                              size="small"
+                              type="text"
+                              icon={<EditOutlined />}
+                              aria-label={t('common.edit')}
+                              onClick={() => setDocModal({ open: true, bodyJson: hit.doc_json })}
+                            />
+                            <Button
+                              size="small"
+                              type="text"
+                              danger
+                              icon={<DeleteOutlined />}
+                              aria-label={t('common.delete')}
+                              onClick={() => void handleDeleteDoc(hit.id)}
+                            />
+                          </Space>
                         </div>
                         <pre
                           style={{
@@ -653,6 +668,7 @@ export const MeilisearchBrowser: React.FC<MeilisearchBrowserProps> = ({
                             fontSize: 12,
                             fontFamily: 'var(--font-family-code)',
                             whiteSpace: 'pre-wrap',
+                            wordBreak: 'break-word',
                             background: 'transparent',
                             padding: 0,
                           }}

@@ -1,16 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import {
-  App,
-  Button,
-  Input,
-  Segmented,
-  Select,
-  Space,
-  Spin,
-  Table,
-  Tag,
-  Tooltip,
-} from 'antd';
+import { App, Button, Input, Segmented, Select, Space, Spin, Table, Tag, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
   CodeOutlined,
@@ -27,6 +16,7 @@ import { api } from '../../api';
 import type { InfluxBucketInfo, InfluxQueryResponse } from '../../types/api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
 import { useNosqlRefresh } from '../../hooks/useNosqlRefresh';
+import { useResizableWidth } from '../../hooks/useResizableWidth';
 import { EnhancedEmptyState } from '../LoadingStates';
 
 export interface InfluxBrowserProps {
@@ -36,12 +26,15 @@ export interface InfluxBrowserProps {
 
 const TIME_RANGES = ['-15m', '-1h', '-6h', '-24h', '-7d'] as const;
 
-export const InfluxBrowser: React.FC<InfluxBrowserProps> = ({
-  connectionId,
-  initialBucket,
-}) => {
+export const InfluxBrowser: React.FC<InfluxBrowserProps> = ({ connectionId, initialBucket }) => {
   const { t } = useTranslation();
   const { message } = App.useApp();
+  const { width: leftWidth, resizerProps } = useResizableWidth({
+    storageKey: 'influx-browser-left-width',
+    defaultWidth: 300,
+    minWidth: 240,
+    maxWidth: 520,
+  });
 
   const [buckets, setBuckets] = useState<InfluxBucketInfo[]>([]);
   const [bucketOverride, setBucketOverride] = useState<string | null>(null);
@@ -213,10 +206,10 @@ export const InfluxBrowser: React.FC<InfluxBrowserProps> = ({
       {/* 左侧：Bucket 选择 + Measurement 列表 */}
       <div
         style={{
-          width: 270,
-          minWidth: 220,
+          width: leftWidth,
+          minWidth: 240,
+          maxWidth: 520,
           flexShrink: 0,
-          borderRight: '1px solid var(--border)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
@@ -241,7 +234,8 @@ export const InfluxBrowser: React.FC<InfluxBrowserProps> = ({
                 setBucketOverride(val);
                 setFluxText('');
               }}
-              style={{ flex: 1 }}
+              popupMatchSelectWidth={false}
+              style={{ flex: 1, minWidth: 0 }}
               options={buckets.map((b) => ({
                 value: b.name,
                 label: b.type === 'system' ? `${b.name} (system)` : b.name,
@@ -300,7 +294,9 @@ export const InfluxBrowser: React.FC<InfluxBrowserProps> = ({
                   }}
                 >
                   <DatabaseOutlined style={{ color: '#22ADF6', fontSize: 12 }} />
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <span
+                    style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                  >
                     {m}
                   </span>
                 </div>
@@ -310,8 +306,19 @@ export const InfluxBrowser: React.FC<InfluxBrowserProps> = ({
         </div>
       </div>
 
+      {/* 左右分栏拖拽调节柄 */}
+      <div {...resizerProps} />
+
       {/* 右侧：Flux 查询 / Line Protocol 写入 */}
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <div
+        style={{
+          flex: 1,
+          minWidth: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+        }}
+      >
         <div
           style={{
             display: 'flex',
@@ -370,7 +377,8 @@ export const InfluxBrowser: React.FC<InfluxBrowserProps> = ({
                     );
                   }
                 }}
-                style={{ width: 88 }}
+                popupMatchSelectWidth={false}
+                style={{ width: 96 }}
                 options={TIME_RANGES.map((r) => ({ value: r, label: r }))}
               />
               <Button
@@ -398,6 +406,7 @@ export const InfluxBrowser: React.FC<InfluxBrowserProps> = ({
                   size="small"
                   value={precision}
                   onChange={(v) => setPrecision(v)}
+                  popupMatchSelectWidth={false}
                   style={{ width: 96 }}
                   options={[
                     { value: 'ns', label: 'ns' },
@@ -422,13 +431,23 @@ export const InfluxBrowser: React.FC<InfluxBrowserProps> = ({
               rows={10}
               value={lineProtocol}
               onChange={(e) => setLineProtocol(e.target.value)}
-              placeholder={'cpu,host=server01 usage=64.2,temp=48.1\nmem,host=server01 used_pct=52.0'}
+              placeholder={
+                'cpu,host=server01 usage=64.2,temp=48.1\nmem,host=server01 used_pct=52.0'
+              }
               style={{ fontFamily: 'var(--font-family-code)', fontSize: 12 }}
               data-testid="influx-lp-textarea"
             />
           </div>
         ) : (
-          <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          <div
+            style={{
+              flex: 1,
+              minHeight: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+            }}
+          >
             <div style={{ padding: 10, borderBottom: '1px solid var(--border)' }}>
               <Input.TextArea
                 rows={4}

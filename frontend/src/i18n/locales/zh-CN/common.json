@@ -2601,10 +2601,15 @@
       "installing": "正在准备安装...",
       "restartingNotice": "正在替换为新版本并自动重启，请稍候...",
       "installFailed": "安装失败",
-      "statusBarBadge": "新版本 {{version}}",
+      "statusBarBadge": "更新 {{version}}",
       "statusBarPendingBadge": "重启更新 {{version}}",
-      "statusBarPendingTip": "新版本已后台下载就绪，下次启动自动更新，点击可立即重启更新",
-      "statusBarVersionTip": "点击检查更新"
+      "statusBarPendingTip": "新版本已后台下载就绪，点击立即重启并更新（下次启动也会自动应用）",
+      "statusBarVersionTip": "点击检查更新",
+      "statusBarClickToUpdateTip": "发现新版本 {{version}}，点击立即下载并更新",
+      "statusBarDownloading": "下载中 {{percent}}%",
+      "statusBarVerifying": "校验中...",
+      "statusBarInstalling": "正在更新...",
+      "statusBarUpdatingTip": "正在更新中，点击查看下载进度"
     },
     "connectNetworkHint": "可能是 macOS 本地网络权限或 VPN 路由未就绪：请重试；若反复失败，请到 系统设置 → 隐私与安全性 → 本地网络 中允许 iDBLink",
     "filterConditionEnable": "启用/停用该条件（停用后保留配置，可再次勾选启用）",

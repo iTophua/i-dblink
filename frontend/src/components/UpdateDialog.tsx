@@ -21,6 +21,7 @@ import {
 import { MarkdownRenderer } from './AIChatPanel/MarkdownRenderer';
 import { getErrorMessage } from '../utils/getErrorMessage';
 import { compareSemver } from '../utils/versionCompare';
+import type { QuickUpdateStatus } from '../hooks/useAppUpdater';
 
 const { Text } = Typography;
 
@@ -30,6 +31,9 @@ export interface UpdateDialogProps {
   /** 状态栏已有可用更新时直接复用，避免再等一轮网络请求 */
   initialInfo?: UpdateInfo | null;
   pendingUpdate?: PendingUpdateInfo | null;
+  /** 从状态栏一键触发的进行中下载/安装状态（打开弹窗查看进度时直接同步） */
+  externalStatus?: QuickUpdateStatus;
+  externalProgress?: UpdateDownloadProgress | null;
   onUpdateChecked?: (info: UpdateInfo) => void;
   onSkipVersion?: (version: string) => void;
 }
@@ -64,6 +68,8 @@ function formatVersion(v: string): string {
 interface UpdateDialogBodyProps {
   initialInfo?: UpdateInfo | null;
   pendingUpdate?: PendingUpdateInfo | null;
+  externalStatus?: QuickUpdateStatus;
+  externalProgress?: UpdateDownloadProgress | null;
   onClose: () => void;
   onUpdateChecked?: (info: UpdateInfo) => void;
   onSkipVersion?: (version: string) => void;
@@ -72,6 +78,8 @@ interface UpdateDialogBodyProps {
 function UpdateDialogBody({
   initialInfo,
   pendingUpdate,
+  externalStatus = 'idle',
+  externalProgress = null,
   onClose,
   onUpdateChecked,
   onSkipVersion,
@@ -79,14 +87,19 @@ function UpdateDialogBody({
   const { t } = useTranslation();
   const hasInitial = Boolean(initialInfo?.has_update);
 
-  const [stage, setStage] = useState<UpdateStage>(hasInitial ? 'idle' : 'checking');
+  const [stage, setStage] = useState<UpdateStage>(() => {
+    if (externalStatus !== 'idle') return externalStatus;
+    return hasInitial ? 'idle' : 'checking';
+  });
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(hasInitial ? initialInfo! : null);
   const [error, setError] = useState('');
-  const [progress, setProgress] = useState<UpdateDownloadProgress | null>(null);
+  const [progress, setProgress] = useState<UpdateDownloadProgress | null>(externalProgress);
   const [downloadResult, setDownloadResult] = useState<DownloadUpdateResult | null>(null);
   const [installResult, setInstallResult] = useState<InstallUpdateResult | null>(null);
 
   const stageRef = useRef<UpdateStage>(stage);
+  // 区分由弹窗内主动发起的下载与状态栏一键更新发起的下载：关闭弹窗时只取消弹窗自己发起的下载
+  const startedByDialogRef = useRef(false);
   useEffect(() => {
     stageRef.current = stage;
   }, [stage]);
@@ -147,10 +160,13 @@ function UpdateDialogBody({
     };
   }, []);
 
-  // 卸载（关闭弹窗）时若仍在下载则自动取消
+  // 卸载（关闭弹窗）时仅取消弹窗内自己发起的下载，避免误杀从状态栏一键更新发起的下载
   useEffect(() => {
     return () => {
-      if (stageRef.current === 'downloading' || stageRef.current === 'verifying') {
+      if (
+        startedByDialogRef.current &&
+        (stageRef.current === 'downloading' || stageRef.current === 'verifying')
+      ) {
         void api.cancelUpdateDownload();
       }
     };
@@ -170,7 +186,14 @@ function UpdateDialogBody({
     }
     setError('');
     setInstallResult(null);
-    setProgress({ phase: 'downloading', downloaded: 0, total: updateInfo.asset_size || 0, percent: 0, speed_bytes: 0 });
+    startedByDialogRef.current = true;
+    setProgress({
+      phase: 'downloading',
+      downloaded: 0,
+      total: updateInfo.asset_size || 0,
+      percent: 0,
+      speed_bytes: 0,
+    });
     setStage('downloading');
     try {
       const result = await api.downloadUpdate(
@@ -235,8 +258,8 @@ function UpdateDialogBody({
 
   const hasMatchingPending = Boolean(
     pendingUpdate?.version &&
-      updateInfo?.has_update &&
-      compareSemver(pendingUpdate.version, updateInfo.latest_version) >= 0
+    updateInfo?.has_update &&
+    compareSemver(pendingUpdate.version, updateInfo.latest_version) >= 0
   );
 
   const handleSkip = useCallback(() => {
@@ -256,10 +279,23 @@ function UpdateDialogBody({
   const isBusy = stage === 'downloading' || stage === 'verifying' || stage === 'installing';
 
   const footer = (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+    <div
+      style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        width: '100%',
+      }}
+    >
       <Space size={8}>
         {updateInfo?.download_url && (
-          <Button size="small" type="link" icon={<LinkOutlined />} onClick={handleOpenBrowser} style={{ padding: 0 }}>
+          <Button
+            size="small"
+            type="link"
+            icon={<LinkOutlined />}
+            onClick={handleOpenBrowser}
+            style={{ padding: 0 }}
+          >
             {t('common.updateDialog.openInBrowser')}
           </Button>
         )}
@@ -284,7 +320,11 @@ function UpdateDialogBody({
           </Button>
         )}
         {updateInfo?.has_update && stage === 'idle' && hasMatchingPending ? (
-          <Button type="primary" icon={<ReloadOutlined />} onClick={() => void handleInstallPending()}>
+          <Button
+            type="primary"
+            icon={<ReloadOutlined />}
+            onClick={() => void handleInstallPending()}
+          >
             {t('common.updateDialog.restartToUpdate')}
           </Button>
         ) : (
@@ -339,7 +379,15 @@ function UpdateDialogBody({
         </div>
       ) : updateInfo ? (
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              marginBottom: 14,
+              flexWrap: 'wrap',
+            }}
+          >
             <div>
               <Text strong style={{ fontSize: 13 }}>
                 {t('common.updateDialog.currentVersion')}:
@@ -391,17 +439,29 @@ function UpdateDialogBody({
                     marginBottom: 14,
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, fontSize: 12 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      marginBottom: 6,
+                      fontSize: 12,
+                    }}
+                  >
                     <Text strong style={{ fontSize: 12 }}>
                       {stage === 'verifying'
                         ? t('common.updateDialog.verifying')
                         : t('common.updateDialog.downloading')}
                     </Text>
                     {stage === 'downloading' && progress && (
-                      <Text type="secondary" style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
+                      <Text
+                        type="secondary"
+                        style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
+                      >
                         {formatBytes(progress.downloaded)}
                         {progress.total > 0 ? ` / ${formatBytes(progress.total)}` : ''}
-                        {progress.speed_bytes > 0 ? ` · ${formatBytes(progress.speed_bytes)}/s` : ''}
+                        {progress.speed_bytes > 0
+                          ? ` · ${formatBytes(progress.speed_bytes)}/s`
+                          : ''}
                       </Text>
                     )}
                   </div>
@@ -510,10 +570,15 @@ function UpdateDialogBody({
                 >
                   <Space size={8}>
                     <CheckCircleOutlined style={{ color: 'var(--color-success)' }} />
-                    <Text style={{ fontSize: 13 }}>{t('common.updateDialog.newVersionAvailable')}</Text>
+                    <Text style={{ fontSize: 13 }}>
+                      {t('common.updateDialog.newVersionAvailable')}
+                    </Text>
                   </Space>
                   {updateInfo.asset_name && (
-                    <Text type="secondary" style={{ fontSize: 12, fontFamily: 'var(--font-family-code)' }}>
+                    <Text
+                      type="secondary"
+                      style={{ fontSize: 12, fontFamily: 'var(--font-family-code)' }}
+                    >
                       {updateInfo.asset_name}
                       {updateInfo.asset_size ? ` · ${formatBytes(updateInfo.asset_size)}` : ''}
                     </Text>
@@ -571,6 +636,8 @@ export function UpdateDialog({
   onClose,
   initialInfo,
   pendingUpdate,
+  externalStatus,
+  externalProgress,
   onUpdateChecked,
   onSkipVersion,
 }: UpdateDialogProps) {
@@ -579,6 +646,8 @@ export function UpdateDialog({
     <UpdateDialogBody
       initialInfo={initialInfo}
       pendingUpdate={pendingUpdate}
+      externalStatus={externalStatus}
+      externalProgress={externalProgress}
       onClose={onClose}
       onUpdateChecked={onUpdateChecked}
       onSkipVersion={onSkipVersion}

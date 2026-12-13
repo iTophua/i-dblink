@@ -1,11 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import { App, Button, Input, Select, Space, Tag, Tooltip } from 'antd';
-import {
-  ClearOutlined,
-  CodeOutlined,
-  CopyOutlined,
-  PlayCircleOutlined,
-} from '@ant-design/icons';
+import { ClearOutlined, CodeOutlined, CopyOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
@@ -152,7 +147,8 @@ export const ElasticsearchConsole: React.FC<ElasticsearchConsoleProps> = ({
           size="small"
           value={method}
           onChange={setMethod}
-          style={{ width: 96 }}
+          popupMatchSelectWidth={false}
+          style={{ width: 108, flexShrink: 0 }}
           options={METHODS.map((m) => ({ value: m, label: m }))}
         />
         <Input

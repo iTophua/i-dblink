@@ -104,8 +104,9 @@ export const MeilisearchConsole: React.FC<MeilisearchConsoleProps> = ({
           <Select
             value={method}
             onChange={setMethod}
+            popupMatchSelectWidth={false}
             options={METHODS.map((m) => ({ value: m, label: m }))}
-            style={{ width: 104 }}
+            style={{ width: 108 }}
             data-testid="meili-console-method"
           />
           <Input

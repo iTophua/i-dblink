@@ -31,6 +31,7 @@ import { api } from '../../api';
 import type { ESDocument, ESIndexInfo, ESMappingResponse } from '../../types/api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
 import { useNosqlRefresh } from '../../hooks/useNosqlRefresh';
+import { useResizableWidth } from '../../hooks/useResizableWidth';
 import { EnhancedEmptyState } from '../LoadingStates';
 import { ElasticsearchConsole } from './ElasticsearchConsole';
 
@@ -65,6 +66,12 @@ export const ElasticsearchBrowser: React.FC<ElasticsearchBrowserProps> = ({
 }) => {
   const { t } = useTranslation();
   const { message } = App.useApp();
+  const { width: leftWidth, resizerProps } = useResizableWidth({
+    storageKey: 'es-browser-left-width',
+    defaultWidth: 320,
+    minWidth: 240,
+    maxWidth: 560,
+  });
 
   const [indices, setIndices] = useState<ESIndexInfo[]>([]);
   const [loadingIndices, setLoadingIndices] = useState(false);
@@ -72,7 +79,12 @@ export const ElasticsearchBrowser: React.FC<ElasticsearchBrowserProps> = ({
   const [hideSystem, setHideSystem] = useState(true);
 
   const [selectedIndexOverride, setSelectedIndexOverride] = useState<string | null>(null);
-  const activeIndex = selectedIndexOverride ?? initialIndex ?? indices.find((i) => !i.is_system)?.index ?? indices[0]?.index ?? '';
+  const activeIndex =
+    selectedIndexOverride ??
+    initialIndex ??
+    indices.find((i) => !i.is_system)?.index ??
+    indices[0]?.index ??
+    '';
 
   const [tab, setTab] = useState<'docs' | 'mapping' | 'console'>('docs');
   const [docView, setDocView] = useState<'json' | 'table'>('json');
@@ -94,7 +106,9 @@ export const ElasticsearchBrowser: React.FC<ElasticsearchBrowserProps> = ({
   // 新建索引弹窗
   const [createIdxOpen, setCreateIdxOpen] = useState(false);
   const [newIdxName, setNewIdxName] = useState('');
-  const [newIdxBody, setNewIdxBody] = useState('{\n  "settings": {\n    "number_of_shards": 1,\n    "number_of_replicas": 0\n  }\n}');
+  const [newIdxBody, setNewIdxBody] = useState(
+    '{\n  "settings": {\n    "number_of_shards": 1,\n    "number_of_replicas": 0\n  }\n}'
+  );
   const [creatingIdx, setCreatingIdx] = useState(false);
 
   // 写入 / 编辑文档弹窗
@@ -361,10 +375,10 @@ export const ElasticsearchBrowser: React.FC<ElasticsearchBrowserProps> = ({
       {/* 左侧索引列表 */}
       <div
         style={{
-          width: 290,
+          width: leftWidth,
           minWidth: 240,
+          maxWidth: 560,
           flexShrink: 0,
-          borderRight: '1px solid var(--border)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
@@ -515,8 +529,19 @@ export const ElasticsearchBrowser: React.FC<ElasticsearchBrowserProps> = ({
         </div>
       </div>
 
+      {/* 左右分栏拖拽调节柄 */}
+      <div {...resizerProps} />
+
       {/* 右侧内容 */}
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <div
+        style={{
+          flex: 1,
+          minWidth: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+        }}
+      >
         <div
           style={{
             display: 'flex',
@@ -603,7 +628,10 @@ export const ElasticsearchBrowser: React.FC<ElasticsearchBrowserProps> = ({
         </div>
 
         {tab === 'console' ? (
-          <ElasticsearchConsole connectionId={connectionId} defaultIndex={activeIndex || undefined} />
+          <ElasticsearchConsole
+            connectionId={connectionId}
+            defaultIndex={activeIndex || undefined}
+          />
         ) : !activeIndex ? (
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <EnhancedEmptyState
@@ -612,7 +640,16 @@ export const ElasticsearchBrowser: React.FC<ElasticsearchBrowserProps> = ({
             />
           </div>
         ) : tab === 'mapping' ? (
-          <div style={{ flex: 1, overflow: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div
+            style={{
+              flex: 1,
+              overflow: 'auto',
+              padding: 12,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: 12, fontWeight: 600 }}>
                 {t('common.elasticsearch.fieldsSummary', { count: mapping?.fields.length ?? 0 })}
@@ -725,7 +762,12 @@ export const ElasticsearchBrowser: React.FC<ElasticsearchBrowserProps> = ({
                   size="small"
                   rowKey="__rowKey"
                   loading={loadingDocs}
-                  dataSource={hits.map((h) => ({ _id: h.id, ...h.source, __rowKey: h.id, __meta: h }))}
+                  dataSource={hits.map((h) => ({
+                    _id: h.id,
+                    ...h.source,
+                    __rowKey: h.id,
+                    __meta: h,
+                  }))}
                   columns={tableColumns}
                   pagination={false}
                   scroll={{ x: 'max-content' }}
@@ -750,17 +792,29 @@ export const ElasticsearchBrowser: React.FC<ElasticsearchBrowserProps> = ({
                       <div
                         style={{
                           display: 'flex',
-                          alignItems: 'center',
+                          alignItems: 'flex-start',
                           justifyContent: 'space-between',
-                          padding: '5px 10px',
+                          gap: 8,
+                          padding: '6px 10px',
                           borderBottom: '1px solid var(--border)',
                           background: 'var(--background-toolbar)',
                         }}
                       >
-                        <span style={{ fontFamily: 'var(--font-family-code)', fontSize: 11, color: 'var(--text-secondary)' }}>
+                        <span
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            fontFamily: 'var(--font-family-code)',
+                            fontSize: 11,
+                            lineHeight: 1.5,
+                            wordBreak: 'break-all',
+                            overflowWrap: 'anywhere',
+                            color: 'var(--text-secondary)',
+                          }}
+                        >
                           _id: {hit.id} · _score: {hit.score}
                         </span>
-                        <Space size={4}>
+                        <Space size={4} style={{ flexShrink: 0 }}>
                           <Tooltip title={t('common.copy')}>
                             <Button
                               size="small"

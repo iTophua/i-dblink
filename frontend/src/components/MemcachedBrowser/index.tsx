@@ -30,6 +30,7 @@ import { api } from '../../api';
 import type { MemcachedItem, MemcachedKeyMeta } from '../../types/api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
 import { useNosqlRefresh } from '../../hooks/useNosqlRefresh';
+import { useResizableWidth } from '../../hooks/useResizableWidth';
 import { EnhancedEmptyState } from '../LoadingStates';
 import { MemcachedConsole } from './MemcachedConsole';
 
@@ -45,6 +46,12 @@ function formatExp(exp: number, neverLabel: string): string {
 export const MemcachedBrowser: React.FC<MemcachedBrowserProps> = ({ connectionId }) => {
   const { t } = useTranslation();
   const { message } = App.useApp();
+  const { width: leftWidth, resizerProps } = useResizableWidth({
+    storageKey: 'memcached-browser-left-width',
+    defaultWidth: 340,
+    minWidth: 260,
+    maxWidth: 600,
+  });
 
   const [keys, setKeys] = useState<MemcachedKeyMeta[]>([]);
   const [totalItems, setTotalItems] = useState(0);
@@ -257,9 +264,10 @@ export const MemcachedBrowser: React.FC<MemcachedBrowserProps> = ({ connectionId
       {/* 左侧键列表 */}
       <div
         style={{
-          width: 280,
+          width: leftWidth,
+          minWidth: 260,
+          maxWidth: 600,
           flexShrink: 0,
-          borderRight: '1px solid var(--border)',
           display: 'flex',
           flexDirection: 'column',
           minHeight: 0,
@@ -378,6 +386,9 @@ export const MemcachedBrowser: React.FC<MemcachedBrowserProps> = ({ connectionId
         </div>
       </div>
 
+      {/* 左右分栏拖拽调节柄 */}
+      <div {...resizerProps} />
+
       {/* 右侧工作区：值查看/编辑 | 统计信息 | CLI 控制台 */}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <div
@@ -475,39 +486,41 @@ export const MemcachedBrowser: React.FC<MemcachedBrowserProps> = ({ connectionId
                 minHeight: 0,
                 display: 'flex',
                 flexDirection: 'column',
-                padding: 12,
-                gap: 10,
+                padding: 14,
+                gap: 12,
+                overflow: 'hidden',
               }}
             >
-              <Spin spinning={loadingItem}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {/* 键元信息卡片：两行布局避免长键名与操作按钮/元信息互相挤压 */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                  padding: '10px 12px',
+                  borderRadius: 8,
+                  border: '1px solid var(--border)',
+                  background: 'var(--background-toolbar)',
+                  flexShrink: 0,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
                   <span
                     style={{
+                      flex: 1,
+                      minWidth: 0,
                       fontFamily: 'var(--font-family-code)',
                       fontWeight: 600,
                       fontSize: 13,
+                      lineHeight: 1.45,
+                      wordBreak: 'break-all',
+                      overflowWrap: 'anywhere',
                       color: 'var(--text-primary)',
                     }}
                   >
                     {selectedKey}
                   </span>
-                  {item && (
-                    <>
-                      <Tag>{item.bytes} B</Tag>
-                      {item.cas ? <Tag>CAS: {item.cas}</Tag> : null}
-                      {(() => {
-                        const meta = keys.find((k) => k.key === selectedKey);
-                        return meta ? (
-                          <Tag>
-                            {t('common.memcached.expiresAt')}:{' '}
-                            {formatExp(meta.exp, t('common.memcached.neverExpire'))}
-                          </Tag>
-                        ) : null;
-                      })()}
-                    </>
-                  )}
-                  <span style={{ flex: 1 }} />
-                  <Space size={6}>
+                  <Space size={6} style={{ flexShrink: 0 }}>
                     <Segmented
                       size="small"
                       value={viewFmt}
@@ -541,61 +554,88 @@ export const MemcachedBrowser: React.FC<MemcachedBrowserProps> = ({ connectionId
                   </Space>
                 </div>
 
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {item && (
+                    <>
+                      <Tag style={{ margin: 0 }}>{item.bytes} B</Tag>
+                      {item.cas ? <Tag style={{ margin: 0 }}>CAS: {item.cas}</Tag> : null}
+                      {(() => {
+                        const meta = keys.find((k) => k.key === selectedKey);
+                        return meta ? (
+                          <Tag style={{ margin: 0 }}>
+                            {t('common.memcached.expiresAt')}:{' '}
+                            {formatExp(meta.exp, t('common.memcached.neverExpire'))}
+                          </Tag>
+                        ) : null;
+                      })()}
+                    </>
+                  )}
+                  <span style={{ flex: 1 }} />
+                  <Space size={8} wrap>
+                    <Space size={4}>
+                      <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Flags:</span>
+                      <InputNumber
+                        size="small"
+                        min={0}
+                        value={flagsDraft}
+                        onChange={(v) => setFlagsDraft(v ?? 0)}
+                        style={{ width: 90 }}
+                      />
+                    </Space>
+                    <Space size={4}>
+                      <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>TTL (s):</span>
+                      <InputNumber
+                        size="small"
+                        min={0}
+                        value={ttlDraft}
+                        onChange={(v) => setTtlDraft(v ?? 0)}
+                        style={{ width: 110 }}
+                      />
+                    </Space>
+                    <Button
+                      size="small"
+                      type="primary"
+                      icon={<SaveOutlined />}
+                      loading={saving}
+                      onClick={() => void handleSaveValue()}
+                      data-testid="memcached-save-btn"
+                    >
+                      {t('common.save')}
+                    </Button>
+                  </Space>
+                </div>
+              </div>
+
+              {loadingItem ? (
                 <div
                   style={{
+                    flex: 1,
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 12,
-                    marginTop: 10,
-                    flexWrap: 'wrap',
+                    justifyContent: 'center',
                   }}
                 >
-                  <Space size={4}>
-                    <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Flags:</span>
-                    <InputNumber
-                      size="small"
-                      min={0}
-                      value={flagsDraft}
-                      onChange={(v) => setFlagsDraft(v ?? 0)}
-                      style={{ width: 90 }}
-                    />
-                  </Space>
-                  <Space size={4}>
-                    <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>TTL (s):</span>
-                    <InputNumber
-                      size="small"
-                      min={0}
-                      value={ttlDraft}
-                      onChange={(v) => setTtlDraft(v ?? 0)}
-                      style={{ width: 110 }}
-                    />
-                  </Space>
-                  <Button
-                    size="small"
-                    type="primary"
-                    icon={<SaveOutlined />}
-                    loading={saving}
-                    onClick={() => void handleSaveValue()}
-                    data-testid="memcached-save-btn"
-                  >
-                    {t('common.save')}
-                  </Button>
+                  <Spin />
                 </div>
-
+              ) : (
                 <Input.TextArea
                   value={viewFmt === 'json' ? formattedJson : valueDraft}
                   onChange={(e) => {
                     setViewFmt('raw');
                     setValueDraft(e.target.value);
                   }}
-                  rows={14}
                   style={{
-                    marginTop: 10,
+                    flex: 1,
+                    minHeight: 0,
+                    resize: 'none',
                     fontFamily: 'var(--font-family-code)',
                     fontSize: 12,
+                    lineHeight: 1.55,
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
                   }}
                 />
-              </Spin>
+              )}
             </div>
           )}
         </div>
