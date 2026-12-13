@@ -10,7 +10,8 @@ import type { SqlApplyMode } from './MarkdownRenderer';
 interface CodeBlockProps {
   code: string;
   language: string;
-  isSQL: boolean;
+  /** 这个代码块能不能写入编辑器（SQL 代码块；NoSQL 工作台下是该库的命令代码块） */
+  applyable: boolean;
   onApplySQL?: (sql: string, mode: SqlApplyMode) => void;
   /** 提供哪些写入编辑器的方式；缺省只给「插入」 */
   applyModes?: SqlApplyMode[];
@@ -34,7 +35,7 @@ interface CodeBlockProps {
 export function CodeBlock({
   code,
   language,
-  isSQL,
+  applyable,
   onApplySQL,
   applyModes,
   streaming,
@@ -53,7 +54,7 @@ export function CodeBlock({
     );
   };
 
-  const modes = isSQL && onApplySQL ? (applyModes ?? ['append']) : [];
+  const modes = applyable && onApplySQL ? (applyModes ?? ['append']) : [];
 
   return (
     <div className="ai-code-block" data-testid="ai-code-block">

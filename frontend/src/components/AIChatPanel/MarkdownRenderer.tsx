@@ -9,12 +9,20 @@ import '../../styles/ai-chat.css';
 
 export type SqlApplyMode = 'append' | 'replace';
 
+/** 默认只有 SQL 代码块能写入编辑器 */
+const DEFAULT_APPLY_LANGUAGES = ['sql'];
+
 interface MarkdownRendererProps {
   content: string;
-  /** 把 SQL 代码块写入编辑器；传入后 SQL 代码块显示「插入 / 替换」 */
+  /** 把代码块写入编辑器；传入后可写入的代码块显示「插入 / 替换」 */
   onApplySQL?: (sql: string, mode: SqlApplyMode) => void;
-  /** SQL 代码块提供哪些写入方式，缺省只有「插入」 */
+  /** 可写入的代码块提供哪些写入方式，缺省只有「插入」 */
   sqlApplyModes?: SqlApplyMode[];
+  /**
+   * 哪些语言标记的代码块可以写入编辑器，缺省只有 sql。
+   * NoSQL 工作台下是各类库自己的命令标记（javascript / bash / http …），写入的是命令控制台。
+   */
+  applyLanguages?: string[];
   /** 内容仍在流式输出（禁用写入编辑器） */
   streaming?: boolean;
 }
@@ -35,7 +43,8 @@ function MarkdownPre({ children }: MarkedProps<'pre'>) {
 function MarkdownCode({ children, className }: MarkedProps<'code'>) {
   const { t } = useTranslation();
   const inBlock = useContext(BlockCodeContext);
-  const { onApplySQL, sqlApplyModes, streaming } = useContext(RendererOptionsContext);
+  const { onApplySQL, sqlApplyModes, streaming, applyLanguages } =
+    useContext(RendererOptionsContext);
 
   // 只取这两个字段：props 里还夹着 react-markdown 的 node（非 DOM 属性），不能整体透传
   if (!inBlock) {
@@ -47,7 +56,7 @@ function MarkdownCode({ children, className }: MarkedProps<'code'>) {
     <CodeBlock
       code={String(children).replace(/\n$/, '')}
       language={language}
-      isSQL={language === 'sql'}
+      applyable={(applyLanguages ?? DEFAULT_APPLY_LANGUAGES).includes(language)}
       onApplySQL={onApplySQL}
       applyModes={sqlApplyModes}
       streaming={streaming}
@@ -56,8 +65,11 @@ function MarkdownCode({ children, className }: MarkedProps<'code'>) {
         copied: t('common.aiChat.codeCopied'),
         insert: t('common.aiChat.insert'),
         replace: t('common.aiChat.replace'),
-        insertHint: t('common.aiChat.insertHint'),
-        replaceHint: t('common.aiChat.replaceHint'),
+        // 写入的是 SQL 编辑器还是 NoSQL 命令控制台，提示语不一样
+        insertHint:
+          language === 'sql' ? t('common.aiChat.insertHint') : t('common.aiChat.nosqlInsertHint'),
+        replaceHint:
+          language === 'sql' ? t('common.aiChat.replaceHint') : t('common.aiChat.nosqlReplaceHint'),
       }}
     />
   );

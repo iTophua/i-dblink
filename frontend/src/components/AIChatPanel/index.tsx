@@ -17,6 +17,12 @@ import {
   toRequestHistory,
 } from '../../utils/aiChat';
 import { getErrorMessage } from '../../utils/getErrorMessage';
+import { getNosqlProfile } from '../../utils/nosqlConsole';
+import {
+  buildNosqlContext,
+  buildNosqlSystemPrompt,
+  commandLabelFor,
+} from '../../utils/aiNosqlContext';
 import type { SqlInjectMode } from '../../utils/activeSqlRegistry';
 import { ContextBar } from './ContextBar';
 import { MessageList } from './MessageList';
@@ -201,7 +207,15 @@ export function AIChatPanel({
     [connectionId, connectionDatabases]
   );
 
-  const quickActions = useMemo(() => buildQuickActions(t, i18n.language), [t, i18n.language]);
+  // 上下文是 NoSQL 连接（Redis / MongoDB / ES …）：没有 SQL 和表结构，换成该库的命令语法和环境
+  const contextDbType = connections.find((c) => c.id === connectionId)?.db_type;
+  const nosqlProfile = useMemo(() => getNosqlProfile(contextDbType), [contextDbType]);
+  const nosqlProduct = nosqlProfile?.product;
+
+  const quickActions = useMemo(
+    () => buildQuickActions(t, i18n.language, nosqlProduct),
+    [t, i18n.language, nosqlProduct]
+  );
 
   const flushPending = useCallback(() => {
     if (flushTimerRef.current !== null) {
@@ -240,13 +254,17 @@ export function AIChatPanel({
       }
 
       const language = i18n.language;
-      const sqlLabel = sqlLabelFor(language);
+      const dbType = connectionsRef.current.find((c) => c.id === store.connectionId)?.db_type;
+      const profile = getNosqlProfile(dbType);
+      // 引用内容的说法和代码块标记跟着工作台走：SQL 编辑器是 sql，NoSQL 控制台是该库自己的命令
+      const attachLabel = profile ? commandLabelFor(language) : sqlLabelFor(language);
+      const fence = profile ? profile.fences[0] : 'sql';
       const source: ChatMessage[] = regenerate ? store.messages.slice(0, -1) : store.messages;
-      const history = toRequestHistory(source, sqlLabel);
+      const history = toRequestHistory(source, attachLabel, fence);
       if (regenerate && history[history.length - 1]?.role !== 'user') return;
       const userContent = regenerate
         ? history[history.length - 1].content
-        : composeUserContent(content, options?.attachedSql, sqlLabel);
+        : composeUserContent(content, options?.attachedSql, attachLabel, fence);
 
       // 面板被外部入口清空过（ER 图「发给 AI」）时，上一条回复的流可能还在跑：
       // 先中止它，它的内容不能再接进这次的回复
@@ -282,11 +300,19 @@ export function AIChatPanel({
       };
 
       try {
-        const schema = await buildSchemaContext({
-          connectionId: store.connectionId,
-          databases: store.selectedDatabases,
-          tables: store.selectedTables,
-        });
+        // NoSQL 工作台没有表结构可读，环境线索（库 / 索引 / 集合 / 字段样本）另取
+        const schema =
+          profile && store.connectionId
+            ? await buildNosqlContext({
+                connectionId: store.connectionId,
+                dbType: dbType ?? '',
+                scopes: store.selectedDatabases,
+              })
+            : await buildSchemaContext({
+                connectionId: store.connectionId,
+                databases: store.selectedDatabases,
+                tables: store.selectedTables,
+              });
         // 整理上下文期间点了停止：这条回复还没开始，直接撤掉占位
         if (controller.signal.aborted) {
           if (isCurrent()) {
@@ -303,11 +329,12 @@ export function AIChatPanel({
           );
           return;
         }
-        const dbType = connectionsRef.current.find((c) => c.id === store.connectionId)?.db_type;
         const requestMessages: AIChatMessage[] = [
           {
             role: 'system',
-            content: buildSystemPrompt({ dbType, schemaText: schema.text, language }),
+            content: profile
+              ? buildNosqlSystemPrompt({ profile, contextText: schema.text, language })
+              : buildSystemPrompt({ dbType, schemaText: schema.text, language }),
           },
           ...(regenerate ? history.slice(0, -1) : history),
           { role: 'user', content: userContent },
@@ -360,12 +387,14 @@ export function AIChatPanel({
   const handleAttachSql = useCallback(() => {
     const picked = pickActiveSql();
     if (!picked) {
-      message.info(t('common.aiChat.noSqlToAttach'));
+      message.info(
+        t(nosqlProfile ? 'common.aiChat.noCommandToAttach' : 'common.aiChat.noSqlToAttach')
+      );
       return;
     }
     setAttached({ sql: picked.sql, partial: !!picked.selection });
     composerRef.current?.focus();
-  }, [pickActiveSql, message, t]);
+  }, [pickActiveSql, message, t, nosqlProfile]);
 
   const runQuickAction = useCallback(
     (action: QuickAction, target?: string) => {
@@ -413,11 +442,13 @@ export function AIChatPanel({
   const handleApplySql = useCallback(
     (sql: string, mode: SqlInjectMode) => {
       onApplySQL(sql, mode);
+      // NoSQL 工作台：命令写进控制台，成功 / 失败的提示由写入的那一侧给（它知道有没有接住）
+      if (nosqlProfile) return;
       message.success(
         mode === 'replace' ? t('common.aiChat.replacedInEditor') : t('common.aiChat.applied')
       );
     },
-    [onApplySQL, message, t]
+    [onApplySQL, message, t, nosqlProfile]
   );
 
   /**
@@ -630,6 +661,7 @@ export function AIChatPanel({
               connections={connections}
               connectionId={connectionId}
               availableDatabases={availableDatabases}
+              nosql={!!nosqlProfile}
               onSelectConnection={syncConnection}
             />
             <MessageList
@@ -638,11 +670,14 @@ export function AIChatPanel({
               onCopy={handleCopy}
               onRegenerate={handleRegenerate}
               applySql={handleApplySql}
+              applyLanguages={nosqlProfile?.fences}
+              applyModes={nosqlProfile?.singleLine ? ['replace'] : undefined}
               empty={
                 <ChatEmptyState
                   actions={quickActions}
                   hasContext={!!connectionId}
                   contextName={connections.find((c) => c.id === connectionId)?.name}
+                  nosql={!!nosqlProfile}
                   onAction={runQuickAction}
                   recentSessions={sessions}
                   getConnectionName={getConnectionName}
@@ -661,6 +696,7 @@ export function AIChatPanel({
               onDetach={() => setAttached(null)}
               canAttachSql={!!getActiveSql?.()}
               onAttachSql={handleAttachSql}
+              nosql={!!nosqlProfile}
               quickActions={quickActions}
               onQuickAction={runQuickAction}
             />

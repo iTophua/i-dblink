@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { App, Button, Input, Select, Space, Tag, Tooltip } from 'antd';
 import { ClearOutlined, CodeOutlined, CopyOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
+import { joinCommand } from '../../utils/nosqlConsole';
+import { useNosqlConsoleBridge } from '../../hooks/useNosqlConsoleBridge';
 import { api } from '../../api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
 
@@ -9,6 +11,10 @@ export interface MongoConsoleProps {
   connectionId: string;
   database?: string;
   availableDatabases?: string[];
+  /** 查询页的 tab key：接上 AI 助手（引用当前命令、把生成的命令写回来） */
+  tabKey?: string;
+  /** 打开查询页时预填的命令（AI 助手新建查询页时带过来） */
+  initialCommand?: string;
 }
 
 interface MongoConsoleEntry {
@@ -27,18 +33,29 @@ export const MongoConsole: React.FC<MongoConsoleProps> = ({
   connectionId,
   database,
   availableDatabases,
+  tabKey,
+  initialCommand,
 }) => {
   const { t } = useTranslation();
   const { message } = App.useApp();
 
   const [dbOverride, setDbOverride] = useState<string | null>(null);
   const [dbs, setDbs] = useState<string[]>(availableDatabases ?? []);
-  const [command, setCommand] = useState('');
+  const [command, setCommand] = useState(initialCommand ?? '');
   const [running, setRunning] = useState(false);
   const [entries, setEntries] = useState<MongoConsoleEntry[]>([]);
   const endRef = useRef<HTMLDivElement>(null);
 
   const activeDb = dbOverride ?? database ?? dbs[0] ?? 'admin';
+
+  useNosqlConsoleBridge({
+    tabKey,
+    connectionId,
+    dbType: 'mongodb',
+    database: activeDb,
+    getText: () => command,
+    applyCommand: (cmd, mode) => setCommand((prev) => joinCommand(prev, cmd, mode)),
+  });
 
   useEffect(() => {
     if (availableDatabases && availableDatabases.length > 0) return;

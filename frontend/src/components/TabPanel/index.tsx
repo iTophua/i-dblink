@@ -280,6 +280,8 @@ export interface TabPanelRef {
     database: string
   ) => { dataTabCount: number; sqlTabCount: number };
   getActiveTabInfo: () => ActiveTabInfo;
+  /** 切到某个已打开的标签页（AI 助手往别的查询页写命令前先把那一页切过来） */
+  activateTab: (key: string) => void;
   openImportWizard: (filePath?: string) => void;
   getQueryStatus: () => { resultRows?: number; executionTime?: number };
 }
@@ -764,6 +766,9 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
       setWizardColumns([]);
       setWizardInitialFile(filePath);
       setImportWizardOpen(true);
+    },
+    activateTab: (key: string) => {
+      setActiveKey(key);
     },
     getActiveTabInfo: () => {
       if (activeKey === 'objects') {
@@ -2017,23 +2022,32 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
         ),
         children: (
           <div style={{ height: '100%' }} data-testid={`sql-tab-${sqlTab.key}`}>
+            {/* NoSQL 连接的查询页是各自的命令控制台：都带上 tabKey，接上 AI 助手（引用当前命令、写回命令） */}
             {isRedisType(getDbType(sqlTab.connectionId || selectedConnectionId)) ? (
               <RedisConsole
                 connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
+                tabKey={sqlTab.key}
+                initialCommand={sqlTab.defaultQuery}
                 database={sqlTab.database}
               />
             ) : isCouchDBType(getDbType(sqlTab.connectionId || selectedConnectionId)) ? (
               <CouchDBConsole
                 connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
+                tabKey={sqlTab.key}
+                initialCommand={sqlTab.defaultQuery}
                 defaultDatabase={sqlTab.database}
               />
             ) : isMemcachedType(getDbType(sqlTab.connectionId || selectedConnectionId)) ? (
               <MemcachedConsole
                 connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
+                tabKey={sqlTab.key}
+                initialCommand={sqlTab.defaultQuery}
               />
             ) : isMongoDBType(getDbType(sqlTab.connectionId || selectedConnectionId)) ? (
               <MongoConsole
                 connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
+                tabKey={sqlTab.key}
+                initialCommand={sqlTab.defaultQuery}
                 database={sqlTab.database}
                 availableDatabases={
                   availableDatabasesByConnection[
@@ -2044,16 +2058,22 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
             ) : isElasticsearchType(getDbType(sqlTab.connectionId || selectedConnectionId)) ? (
               <ElasticsearchConsole
                 connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
+                tabKey={sqlTab.key}
+                initialCommand={sqlTab.defaultQuery}
                 defaultIndex={sqlTab.database}
               />
             ) : isMeilisearchType(getDbType(sqlTab.connectionId || selectedConnectionId)) ? (
               <MeilisearchConsole
                 connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
+                tabKey={sqlTab.key}
+                initialCommand={sqlTab.defaultQuery}
                 defaultIndex={sqlTab.database}
               />
             ) : isInfluxDBType(getDbType(sqlTab.connectionId || selectedConnectionId)) ? (
               <InfluxBrowser
                 connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
+                tabKey={sqlTab.key}
+                initialCommand={sqlTab.defaultQuery}
                 initialBucket={sqlTab.database}
               />
             ) : (

@@ -4,6 +4,8 @@ import { ClearOutlined, SendOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
+import { parseRestRequest } from '../../utils/nosqlConsole';
+import { useRestConsoleBridge } from '../../hooks/useNosqlConsoleBridge';
 
 interface HistoryEntry {
   id: string;
@@ -19,6 +21,10 @@ export interface CouchDBConsoleProps {
   connectionId: string;
   /** 打开时预填的库（从连接树的库节点右键进入） */
   defaultDatabase?: string;
+  /** 查询页的 tab key：接上 AI 助手（引用当前命令、把生成的命令写回来） */
+  tabKey?: string;
+  /** 打开查询页时预填的请求（「方法 路径 + 请求体」的文本；AI 助手新建查询页时带过来） */
+  initialCommand?: string;
 }
 
 const METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'HEAD', 'COPY'];
@@ -26,13 +32,31 @@ const METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'HEAD', 'COPY'];
 export const CouchDBConsole: React.FC<CouchDBConsoleProps> = ({
   connectionId,
   defaultDatabase,
+  tabKey,
+  initialCommand,
 }) => {
   const { t } = useTranslation();
-  const [method, setMethod] = useState('GET');
+  const initial = parseRestRequest(initialCommand ?? '');
+  const [method, setMethod] = useState(initial?.method ?? 'GET');
   const [path, setPath] = useState(
-    defaultDatabase ? `${defaultDatabase}/_all_docs?include_docs=true&limit=20` : ''
+    initial?.path ??
+      (defaultDatabase ? `${defaultDatabase}/_all_docs?include_docs=true&limit=20` : '')
   );
-  const [body, setBody] = useState('');
+  const [body, setBody] = useState(initial?.body ?? '');
+  useRestConsoleBridge({
+    tabKey,
+    connectionId,
+    dbType: 'couchdb',
+    database: defaultDatabase,
+    method,
+    path,
+    body,
+    setMethod,
+    setPath,
+    setBody,
+    unrecognized: t('common.aiChat.nosql.unrecognizedRest'),
+  });
+
   const [running, setRunning] = useState(false);
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);

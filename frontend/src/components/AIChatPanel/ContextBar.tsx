@@ -34,6 +34,8 @@ interface DatabaseRowProps {
   expanded: boolean;
   /** 搜索词（已转小写），非空时只列出匹配的表 */
   query: string;
+  /** NoSQL 连接：只有「库 / 索引」一层，没有表可下钻，也不去读列信息 */
+  plain?: boolean;
   onToggleExpand: (db: string) => void;
   onToggleDatabase: (db: string, checked: boolean) => void;
   onToggleTable: (db: string, table: string) => void;
@@ -47,6 +49,7 @@ const DatabaseRow = memo(function DatabaseRow({
   filter,
   expanded,
   query,
+  plain = false,
   onToggleExpand,
   onToggleDatabase,
   onToggleTable,
@@ -54,7 +57,7 @@ const DatabaseRow = memo(function DatabaseRow({
   const { t } = useTranslation();
   const searching = query.length > 0;
   // 搜索态、展开态、已勾选（要显示张数）时才需要列表；其余情况不读缓存也不发请求
-  const needTables = searching || expanded || selected;
+  const needTables = !plain && (searching || expanded || selected);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [, bump] = useReducer((n: number) => n + 1, 0);
@@ -83,11 +86,15 @@ const DatabaseRow = memo(function DatabaseRow({
   const effective = selected ? pickTables(all, filter) : [];
   const effectiveSet = new Set(effective);
   // 搜索态只列匹配项；否则只在展开时列前一部分
-  const shown = searching
-    ? sorted.filter((name) => name.includes(query))
-    : expanded
-      ? sorted.slice(0, MAX_RENDERED_TABLES)
-      : [];
+  const shown = plain
+    ? []
+    : searching
+      ? sorted.filter((name) => name.includes(query))
+      : expanded
+        ? sorted.slice(0, MAX_RENDERED_TABLES)
+        : [];
+  // 搜索态只留名字匹配的；NoSQL 的「库」没有下层可搜，不匹配的直接不显示
+  if (plain && searching && !db.includes(query)) return null;
   if (searching && hit && shown.length === 0) return null;
 
   let meta: ReactNode = null;
@@ -124,16 +131,24 @@ const DatabaseRow = memo(function DatabaseRow({
           aria-label={db}
           onChange={(e) => onToggleDatabase(db, e.target.checked)}
         />
-        <button
-          type="button"
-          className="ai-ctx-db-name"
-          disabled={searching}
-          aria-expanded={shown.length > 0}
-          onClick={() => onToggleExpand(db)}
-        >
-          {!searching && <CaretRightOutlined className="ai-ctx-caret" />}
-          <span className="ai-ctx-db-text">{db}</span>
-        </button>
+        {plain ? (
+          <span className="ai-ctx-db-name is-plain">
+            {/* 占住箭头的位置，和能展开的行左侧对齐 */}
+            <CaretRightOutlined className="ai-ctx-caret" style={{ visibility: 'hidden' }} />
+            <span className="ai-ctx-db-text">{db}</span>
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="ai-ctx-db-name"
+            disabled={searching}
+            aria-expanded={shown.length > 0}
+            onClick={() => onToggleExpand(db)}
+          >
+            {!searching && <CaretRightOutlined className="ai-ctx-caret" />}
+            <span className="ai-ctx-db-text">{db}</span>
+          </button>
+        )}
         <span className="ai-ctx-db-meta">{meta}</span>
       </div>
       {shown.length > 0 && (
@@ -162,14 +177,17 @@ interface ContextPickerProps {
   connections: Connection[];
   connectionId: string;
   availableDatabases: string[];
+  /** 当前连接是 NoSQL 工作台：只勾「库 / 索引」，没有表这一层 */
+  nosql: boolean;
   onSelectConnection: (id: string) => void;
 }
 
-/** 上下文弹层内容：选连接 → 勾选库（可下钻到表、可搜索） */
+/** 上下文弹层内容：选连接 → 勾选库（可下钻到表、可搜索；NoSQL 只到库这一层） */
 function ContextPicker({
   connections,
   connectionId,
   availableDatabases,
+  nosql,
   onSelectConnection,
 }: ContextPickerProps) {
   const { t } = useTranslation();
@@ -219,15 +237,19 @@ function ContextPicker({
 
   const selectNone = () => useAIChatStore.getState().setSelectedDatabases([]);
 
-  const summary = summarizeSchema(connectionId, selectedDatabases, selectedTables);
-  const tooLarge = summary.complete && summary.chars > SCHEMA_WARN_CHARS;
+  const summary = nosql
+    ? { complete: true, tableCount: 0, chars: 0 }
+    : summarizeSchema(connectionId, selectedDatabases, selectedTables);
+  const tooLarge = !nosql && summary.complete && summary.chars > SCHEMA_WARN_CHARS;
   const tokens = estimateTokens(summary.chars);
 
   return (
     <div className="ai-ctx-panel" data-testid="ai-context-picker">
       <div className="ai-ctx-head">
         <span className="ai-ctx-title">{t('common.aiChat.context')}</span>
-        <span className="ai-ctx-sub">{t('common.aiChat.contextHint')}</span>
+        <span className="ai-ctx-sub">
+          {t(nosql ? 'common.aiChat.nosqlContextHint' : 'common.aiChat.contextHint')}
+        </span>
       </div>
       <Select
         showSearch
@@ -254,17 +276,19 @@ function ContextPicker({
         aria-label={t('common.aiChat.selectConnection')}
       />
       {availableDatabases.length === 0 ? (
-        <div className="ai-ctx-empty">{t('common.aiChat.noDatabasesLoaded')}</div>
+        <div className="ai-ctx-empty">
+          {t(nosql ? 'common.aiChat.nosqlNoScopes' : 'common.aiChat.noDatabasesLoaded')}
+        </div>
       ) : (
         <>
           <Input
             size="small"
             allowClear
             prefix={<SearchOutlined style={{ color: 'var(--text-tertiary)' }} />}
-            placeholder={t('common.aiChat.searchTables')}
+            placeholder={t(nosql ? 'common.aiChat.searchScopes' : 'common.aiChat.searchTables')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            aria-label={t('common.aiChat.searchTables')}
+            aria-label={t(nosql ? 'common.aiChat.searchScopes' : 'common.aiChat.searchTables')}
           />
           <div className="ai-ctx-list">
             {availableDatabases.map((db) => (
@@ -276,6 +300,7 @@ function ContextPicker({
                 filter={selectedTables[db]}
                 expanded={expanded.includes(db)}
                 query={q}
+                plain={nosql}
                 onToggleExpand={(name) =>
                   setExpanded((prev) =>
                     prev.includes(name) ? prev.filter((d) => d !== name) : [...prev, name]
@@ -298,12 +323,14 @@ function ContextPicker({
             <span className="ai-ctx-summary" data-testid="ai-context-summary">
               {selectedDatabases.length === 0
                 ? t('common.aiChat.noDatabaseSelected')
-                : summary.complete
-                  ? t('common.aiChat.contextSummary', {
-                      dbs: selectedDatabases.length,
-                      tables: summary.tableCount,
-                    })
-                  : t('common.aiChat.contextSummaryLoading', { dbs: selectedDatabases.length })}
+                : nosql
+                  ? t('common.aiChat.nosqlContextSummary', { dbs: selectedDatabases.length })
+                  : summary.complete
+                    ? t('common.aiChat.contextSummary', {
+                        dbs: selectedDatabases.length,
+                        tables: summary.tableCount,
+                      })
+                    : t('common.aiChat.contextSummaryLoading', { dbs: selectedDatabases.length })}
               {summary.complete && tokens >= 1000
                 ? ` · ${t('common.aiChat.tokensEstimate', { n: (tokens / 1000).toFixed(1) })}`
                 : ''}
@@ -325,6 +352,8 @@ interface ContextBarProps {
   connectionId: string | null;
   /** 该连接已加载（可在连接树里展开过）的库 */
   availableDatabases: string[];
+  /** 当前连接是 NoSQL 工作台（Redis / MongoDB / ES …）：没有表结构，只选库 / 索引 */
+  nosql: boolean;
   onSelectConnection: (id: string) => void;
 }
 
@@ -333,6 +362,7 @@ export function ContextBar({
   connections,
   connectionId,
   availableDatabases,
+  nosql,
   onSelectConnection,
 }: ContextBarProps) {
   const { t } = useTranslation();
@@ -343,7 +373,7 @@ export function ContextBar({
 
   // 已勾选的库在后台读一次列信息，用来显示张数与体积（结果缓存，发送时直接复用）
   useEffect(() => {
-    if (!connectionId) return;
+    if (!connectionId || nosql) return;
     let alive = true;
     selectedDatabases.forEach((db) => {
       const hit = peekAllColumns(connectionId, db);
@@ -356,16 +386,20 @@ export function ContextBar({
     return () => {
       alive = false;
     };
-  }, [connectionId, selectedDatabases]);
+  }, [connectionId, selectedDatabases, nosql]);
 
   const conn = connections.find((c) => c.id === connectionId);
-  const summary = summarizeSchema(connectionId, selectedDatabases, selectedTables);
-  const tooLarge = summary.complete && summary.chars > SCHEMA_WARN_CHARS;
+  const summary = nosql
+    ? { complete: true, tableCount: 0, chars: 0 }
+    : summarizeSchema(connectionId, selectedDatabases, selectedTables);
+  const tooLarge = !nosql && summary.complete && summary.chars > SCHEMA_WARN_CHARS;
 
   let meta = '';
   if (conn) {
     if (selectedDatabases.length === 0) {
       meta = t('common.aiChat.noDatabaseSelected');
+    } else if (nosql) {
+      meta = t('common.aiChat.nosqlContextSummary', { dbs: selectedDatabases.length });
     } else if (summary.complete) {
       const tokens = estimateTokens(summary.chars);
       meta =
@@ -393,6 +427,7 @@ export function ContextBar({
           connections={connections}
           connectionId={connectionId ?? ''}
           availableDatabases={availableDatabases}
+          nosql={nosql}
           onSelectConnection={onSelectConnection}
         />
       }

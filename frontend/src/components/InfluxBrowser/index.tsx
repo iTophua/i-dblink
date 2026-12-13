@@ -15,6 +15,8 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import type { InfluxBucketInfo, InfluxQueryResponse } from '../../types/api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
+import { joinCommand } from '../../utils/nosqlConsole';
+import { useNosqlConsoleBridge } from '../../hooks/useNosqlConsoleBridge';
 import { useNosqlRefresh } from '../../hooks/useNosqlRefresh';
 import { useResizableWidth } from '../../hooks/useResizableWidth';
 import { EnhancedEmptyState } from '../LoadingStates';
@@ -22,11 +24,20 @@ import { EnhancedEmptyState } from '../LoadingStates';
 export interface InfluxBrowserProps {
   connectionId: string;
   initialBucket?: string;
+  /** 查询页的 tab key：接上 AI 助手（引用当前查询、把生成的 Flux 写回来） */
+  tabKey?: string;
+  /** 打开查询页时预填的 Flux 查询（AI 助手新建查询页时带过来） */
+  initialCommand?: string;
 }
 
 const TIME_RANGES = ['-15m', '-1h', '-6h', '-24h', '-7d'] as const;
 
-export const InfluxBrowser: React.FC<InfluxBrowserProps> = ({ connectionId, initialBucket }) => {
+export const InfluxBrowser: React.FC<InfluxBrowserProps> = ({
+  connectionId,
+  initialBucket,
+  tabKey,
+  initialCommand,
+}) => {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const { width: leftWidth, resizerProps } = useResizableWidth({
@@ -46,7 +57,7 @@ export const InfluxBrowser: React.FC<InfluxBrowserProps> = ({ connectionId, init
   const [mode, setMode] = useState<'query' | 'write'>('query');
   const [resultView, setResultView] = useState<'table' | 'csv'>('table');
   const [rangeStart, setRangeStart] = useState<string>('-1h');
-  const [fluxText, setFluxText] = useState<string>('');
+  const [fluxText, setFluxText] = useState<string>(initialCommand ?? '');
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<InfluxQueryResponse | null>(null);
 
@@ -97,6 +108,17 @@ export const InfluxBrowser: React.FC<InfluxBrowserProps> = ({ connectionId, init
     (activeBucket
       ? `from(bucket: "${activeBucket}")\n  |> range(start: ${rangeStart})\n  |> limit(n: 100)`
       : '');
+
+  useNosqlConsoleBridge({
+    tabKey,
+    connectionId,
+    dbType: 'influxdb',
+    database: activeBucket,
+    // 没自己写过查询时输入框里显示的是按当前 bucket 生成的默认查询，「引用当前命令」引用的是看得见的那条
+    getText: () => effectiveFlux,
+    applyCommand: (cmd, mode) =>
+      setFluxText((prev) => joinCommand(prev || effectiveFlux, cmd, mode)),
+  });
 
   const runFlux = useCallback(
     async (overrideFlux?: string) => {

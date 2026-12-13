@@ -56,6 +56,15 @@ import { getErrorMessage } from '../utils/getErrorMessage';
 import { qualifiedTableName } from '../utils/qualifiedName';
 import { isLeafDatabaseNoSQLType } from '../utils/dbTypes';
 import { injectSqlToEditor, readSqlFromEditor } from '../utils/activeSqlRegistry';
+import {
+  getNosqlProfile,
+  injectCommandToConsole,
+  planNosqlApply,
+  readNosqlCommand,
+} from '../utils/nosqlConsole';
+import { isNoSQLType } from '../utils/dbTypes';
+import { useAIChatStore } from '../stores/aiChatStore';
+import { useWorkspaceStore } from '../stores/workspaceStore';
 import type { SqlInjectMode } from '../utils/activeSqlRegistry';
 import { useConnectionManager } from './MainLayout/hooks/useConnectionManager';
 import { useTabManager } from './MainLayout/hooks/useTabManager';
@@ -178,11 +187,60 @@ function MainLayoutComponent() {
     [connMgr.selectedConnectionId, connMgr.selectedDatabase]
   );
 
-  // AI 面板「引用当前 SQL」的数据源：活动 SQL tab 的全文与选区
+  // AI 面板写入内容：上下文是 NoSQL 连接（Redis / MongoDB / ES …）时写进该连接查询页的命令控制台，
+  // 其余情况走 SQL 编辑器。命令只能由已经挂载的控制台接住：先切到那一页，再发
+  const handleApplyFromAI = useCallback(
+    (command: string, mode: SqlInjectMode) => {
+      const aiConnId = useAIChatStore.getState().connectionId;
+      const aiDbType = connMgr.connections.find((c) => c.id === aiConnId)?.db_type;
+      if (!aiConnId || !getNosqlProfile(aiDbType)) {
+        handleInjectSQL(command, mode);
+        return;
+      }
+      const target = planNosqlApply({
+        aiConnectionId: aiConnId,
+        activeTab: tabPanelRef.current?.getActiveTabInfo(),
+        openTabs: useWorkspaceStore.getState().openedSqlTabs,
+      });
+      if (target.kind === 'new') {
+        // 还没有查询页：新建一个，命令作为初始内容带过去
+        tabPanelRef.current?.openSqlTab({
+          connectionId: aiConnId,
+          database: useAIChatStore.getState().selectedDatabases[0],
+          defaultQuery: command,
+        });
+        return;
+      }
+      const tabKey = target.tabKey!;
+      if (target.kind === 'existing') tabPanelRef.current?.activateTab(tabKey);
+      // 等标签页切过去、控制台挂载之后再发
+      window.setTimeout(() => {
+        const outcome = injectCommandToConsole({ tabKey, command, mode });
+        if (!outcome.handled) {
+          message.error(t('common.aiChat.nosql.noConsole'));
+        } else if (!outcome.applied) {
+          message.error(outcome.reason);
+        } else {
+          message.success(
+            mode === 'replace'
+              ? t('common.aiChat.replacedInConsole')
+              : t('common.aiChat.appliedToConsole')
+          );
+        }
+      }, 0);
+    },
+    [handleInjectSQL, connMgr.connections, message, t]
+  );
+
+  // AI 面板「引用当前内容」的数据源：活动 SQL tab 的全文与选区；
+  // NoSQL 连接的查询页是命令控制台，读控制台里的命令
   const getActiveSql = useCallback(() => {
     const info = tabPanelRef.current?.getActiveTabInfo();
-    return info?.type === 'sql' && info.key ? readSqlFromEditor(info.key) : null;
-  }, []);
+    if (info?.type !== 'sql' || !info.key) return null;
+    const dbType = connMgr.connections.find((c) => c.id === info.connectionId)?.db_type;
+    if (isNoSQLType(dbType)) return readNosqlCommand(info.key);
+    return readSqlFromEditor(info.key);
+  }, [connMgr.connections]);
 
   // ── ⌘K 全域命令面板数据（动作/连接/表/片段/历史 五类索引；快捷键由原生菜单与 useMenuShortcuts 统一管理）──
   const [paletteSnippets, setPaletteSnippets] = useState<
@@ -1020,7 +1078,7 @@ function MainLayoutComponent() {
         connections={connMgr.connections}
         selectedConnectionId={connMgr.selectedConnectionId}
         connectionDatabases={connMgr.connectionDatabases}
-        onApplySQL={handleInjectSQL}
+        onApplySQL={handleApplyFromAI}
         getActiveSql={getActiveSql}
         onOpenSettings={() =>
           window.dispatchEvent(new CustomEvent('menu-action', { detail: { action: 'options' } }))

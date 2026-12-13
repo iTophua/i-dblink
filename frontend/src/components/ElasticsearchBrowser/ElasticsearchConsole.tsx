@@ -4,10 +4,16 @@ import { ClearOutlined, CodeOutlined, CopyOutlined, PlayCircleOutlined } from '@
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
+import { parseRestRequest } from '../../utils/nosqlConsole';
+import { useRestConsoleBridge } from '../../hooks/useNosqlConsoleBridge';
 
 export interface ElasticsearchConsoleProps {
   connectionId: string;
   defaultIndex?: string;
+  /** 查询页的 tab key：接上 AI 助手（引用当前命令、把生成的命令写回来） */
+  tabKey?: string;
+  /** 打开查询页时预填的请求（「方法 路径 + 请求体」的文本；AI 助手新建查询页时带过来） */
+  initialCommand?: string;
 }
 
 const METHODS = ['GET', 'POST', 'PUT', 'DELETE'] as const;
@@ -15,17 +21,35 @@ const METHODS = ['GET', 'POST', 'PUT', 'DELETE'] as const;
 export const ElasticsearchConsole: React.FC<ElasticsearchConsoleProps> = ({
   connectionId,
   defaultIndex,
+  tabKey,
+  initialCommand,
 }) => {
   const { t } = useTranslation();
   const { message } = App.useApp();
 
-  const [method, setMethod] = useState<string>(defaultIndex ? 'POST' : 'GET');
+  const initial = parseRestRequest(initialCommand ?? '');
+
+  const [method, setMethod] = useState<string>(initial?.method ?? (defaultIndex ? 'POST' : 'GET'));
   const [path, setPath] = useState<string>(
-    defaultIndex ? `${defaultIndex}/_search` : '_cluster/health'
+    initial?.path ?? (defaultIndex ? `${defaultIndex}/_search` : '_cluster/health')
   );
   const [body, setBody] = useState<string>(
-    defaultIndex ? '{\n  "query": {\n    "match_all": {}\n  },\n  "size": 20\n}' : ''
+    initial?.body ??
+      (defaultIndex ? '{\n  "query": {\n    "match_all": {}\n  },\n  "size": 20\n}' : '')
   );
+  useRestConsoleBridge({
+    tabKey,
+    connectionId,
+    dbType: 'elasticsearch',
+    database: defaultIndex,
+    method,
+    path,
+    body,
+    setMethod,
+    setPath,
+    setBody,
+    unrecognized: t('common.aiChat.nosql.unrecognizedRest'),
+  });
   const [running, setRunning] = useState(false);
   const [response, setResponse] = useState<{
     statusCode: number;

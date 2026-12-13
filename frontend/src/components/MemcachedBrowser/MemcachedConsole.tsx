@@ -3,6 +3,7 @@ import { Button, Input, Space, Tag, Tooltip } from 'antd';
 import { ClearOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
+import { useNosqlConsoleBridge } from '../../hooks/useNosqlConsoleBridge';
 import { getErrorMessage } from '../../utils/getErrorMessage';
 
 interface ConsoleEntry {
@@ -15,6 +16,10 @@ interface ConsoleEntry {
 
 export interface MemcachedConsoleProps {
   connectionId: string;
+  /** 查询页的 tab key：接上 AI 助手（引用当前命令、把生成的命令写回来） */
+  tabKey?: string;
+  /** 打开查询页时预填的命令（AI 助手新建查询页时带过来） */
+  initialCommand?: string;
 }
 
 const QUICK_COMMANDS = [
@@ -25,9 +30,22 @@ const QUICK_COMMANDS = [
   'lru_crawler metadump all',
 ];
 
-export const MemcachedConsole: React.FC<MemcachedConsoleProps> = ({ connectionId }) => {
+export const MemcachedConsole: React.FC<MemcachedConsoleProps> = ({
+  connectionId,
+  tabKey,
+  initialCommand,
+}) => {
   const { t } = useTranslation();
-  const [command, setCommand] = useState('');
+  const [command, setCommand] = useState(initialCommand ?? '');
+
+  useNosqlConsoleBridge({
+    tabKey,
+    connectionId,
+    dbType: 'memcached',
+    getText: () => command,
+    // 输入框只有一行、一次执行一条命令：不论追加还是替换都是换掉
+    applyCommand: (cmd) => setCommand(cmd),
+  });
   const [running, setRunning] = useState(false);
   const [entries, setEntries] = useState<ConsoleEntry[]>([]);
   const [history, setHistory] = useState<string[]>([]);

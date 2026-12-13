@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import type { RedisDatabaseInfo } from '../../types/api';
 import { parseRedisDbIndex } from '../../utils/dbTypes';
+import { useNosqlConsoleBridge } from '../../hooks/useNosqlConsoleBridge';
 import { getErrorMessage } from '../../utils/getErrorMessage';
 
 export interface RedisConsoleProps {
@@ -13,6 +14,10 @@ export interface RedisConsoleProps {
   dbIndex?: number;
   databases?: RedisDatabaseInfo[];
   onDbChange?: (dbIndex: number) => void;
+  /** 查询页的 tab key：接上 AI 助手（引用当前命令、把生成的命令写回来） */
+  tabKey?: string;
+  /** 打开查询页时预填的命令（AI 助手新建查询页时带过来） */
+  initialCommand?: string;
 }
 
 interface ConsoleEntry {
@@ -33,6 +38,8 @@ export const RedisConsole: React.FC<RedisConsoleProps> = ({
   dbIndex: propDbIndex,
   databases: propDatabases,
   onDbChange,
+  tabKey,
+  initialCommand,
 }) => {
   const { t } = useTranslation();
   const { message } = App.useApp();
@@ -41,7 +48,7 @@ export const RedisConsole: React.FC<RedisConsoleProps> = ({
     propDbIndex !== undefined ? propDbIndex : parseRedisDbIndex(database)
   );
   const [dbs, setDbs] = useState<RedisDatabaseInfo[]>(propDatabases ?? []);
-  const [command, setCommand] = useState('');
+  const [command, setCommand] = useState(initialCommand ?? '');
   const [running, setRunning] = useState(false);
   const [entries, setEntries] = useState<ConsoleEntry[]>([]);
   const [cmdHistory, setCmdHistory] = useState<string[]>([]);
@@ -49,6 +56,16 @@ export const RedisConsole: React.FC<RedisConsoleProps> = ({
   const listEndRef = useRef<HTMLDivElement>(null);
 
   const activeDb = propDbIndex !== undefined ? propDbIndex : internalDbIndex;
+
+  useNosqlConsoleBridge({
+    tabKey,
+    connectionId,
+    dbType: 'redis',
+    database: `db${activeDb}`,
+    getText: () => command,
+    // 输入框只有一行、一次执行一条命令：不论追加还是替换都是换掉
+    applyCommand: (cmd) => setCommand(cmd),
+  });
 
   useEffect(() => {
     if (propDatabases) {

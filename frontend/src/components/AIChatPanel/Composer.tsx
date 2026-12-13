@@ -36,9 +36,11 @@ interface ComposerProps {
   streaming: boolean;
   attached: AttachedSql | null;
   onDetach: () => void;
-  /** 当前 SQL 标签页有可引用的内容 */
+  /** 当前 SQL 标签页（或 NoSQL 控制台）里有可引用的内容 */
   canAttachSql: boolean;
   onAttachSql: () => void;
+  /** 上下文是 NoSQL 工作台：引用的是控制台里的命令，文案跟着换 */
+  nosql?: boolean;
   quickActions: QuickAction[];
   onQuickAction: (action: QuickAction, target?: string) => void;
 }
@@ -55,6 +57,7 @@ export function Composer({
   onDetach,
   canAttachSql,
   onAttachSql,
+  nosql = false,
   quickActions,
   onQuickAction,
 }: ComposerProps) {
@@ -87,7 +90,9 @@ export function Composer({
           <div className="ai-composer-attach" data-testid="ai-composer-attach">
             <CodeOutlined />
             <span className="ai-composer-attach-text">
-              {t('common.aiChat.attachedSql', { n: lineCount })}
+              {t(nosql ? 'common.aiChat.attachedCommand' : 'common.aiChat.attachedSql', {
+                n: lineCount,
+              })}
               {attached.partial ? ` · ${t('common.aiChat.selectionOnly')}` : ''}
             </span>
             <Tooltip title={t('common.aiChat.removeAttachment')}>
@@ -105,7 +110,9 @@ export function Composer({
           <div className="ai-composer-tools">
             <Tooltip
               title={
-                canAttachSql ? t('common.aiChat.attachSqlHint') : t('common.aiChat.noSqlToAttach')
+                canAttachSql
+                  ? t(nosql ? 'common.aiChat.attachCommandHint' : 'common.aiChat.attachSqlHint')
+                  : t(nosql ? 'common.aiChat.noCommandToAttach' : 'common.aiChat.noSqlToAttach')
               }
             >
               <Button
@@ -113,7 +120,7 @@ export function Composer({
                 size="small"
                 icon={<PlusOutlined />}
                 disabled={!canAttachSql}
-                aria-label={t('common.aiChat.attachSql')}
+                aria-label={t(nosql ? 'common.aiChat.attachCommand' : 'common.aiChat.attachSql')}
                 onClick={onAttachSql}
                 data-testid="ai-attach-sql"
               />

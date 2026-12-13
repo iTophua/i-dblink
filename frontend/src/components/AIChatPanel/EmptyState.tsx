@@ -64,9 +64,11 @@ function QuickActionTile({ action, variant, onAction }: QuickActionTileProps) {
 
 interface ChatEmptyStateProps {
   actions: QuickAction[];
-  /** 已选择连接（表结构上下文可用） */
+  /** 已选择连接（表结构 / 环境上下文可用） */
   hasContext: boolean;
   contextName?: string;
+  /** 当前连接是 NoSQL 工作台：引导语从「表结构 / SQL」换成「库和字段样本 / 命令」 */
+  nosql?: boolean;
   onAction: (action: QuickAction, target?: string) => void;
   /** 历史会话：有则在快捷卡片下方列出最近几条，点击恢复 */
   recentSessions?: AIChatSessionSummary[];
@@ -79,6 +81,7 @@ export function ChatEmptyState({
   actions,
   hasContext,
   contextName,
+  nosql = false,
   onAction,
   recentSessions,
   getConnectionName,
@@ -95,8 +98,10 @@ export function ChatEmptyState({
       <div className="ai-chat-empty-title">{t('common.aiChat.emptyTitle')}</div>
       <div className="ai-chat-empty-hint">
         {hasContext
-          ? t('common.aiChat.emptyHint', { name: contextName ?? '' })
-          : t('common.aiChat.emptyHintNoContext')}
+          ? t(nosql ? 'common.aiChat.nosqlEmptyHint' : 'common.aiChat.emptyHint', {
+              name: contextName ?? '',
+            })
+          : t(nosql ? 'common.aiChat.nosqlEmptyHintNoContext' : 'common.aiChat.emptyHintNoContext')}
       </div>
       <div className="ai-quick-grid">
         {actions.map((action) => (

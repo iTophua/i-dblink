@@ -29,6 +29,10 @@ interface MessageListProps {
   onCopy: (text: string) => Promise<boolean>;
   onRegenerate: () => void;
   applySql: (sql: string, mode: SqlApplyMode) => void;
+  /** 哪些语言标记的代码块可以写入（缺省只有 sql；NoSQL 工作台下是该库的命令标记） */
+  applyLanguages?: string[];
+  /** 可写入的代码块提供哪些方式，缺省「插入 / 替换」都有（只能放一条命令的控制台只有「替换」） */
+  applyModes?: SqlApplyMode[];
   /** 无消息时的空态 */
   empty: React.ReactNode;
 }
@@ -79,12 +83,16 @@ const AssistantMessage = memo(function AssistantMessage({
   onCopy,
   onRegenerate,
   applySql,
+  applyLanguages,
+  applyModes,
 }: {
   msg: ChatMessage;
   canRegenerate: boolean;
   onCopy: (text: string) => Promise<boolean>;
   onRegenerate: () => void;
   applySql: (sql: string, mode: SqlApplyMode) => void;
+  applyLanguages?: string[];
+  applyModes?: SqlApplyMode[];
 }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
@@ -108,7 +116,8 @@ const AssistantMessage = memo(function AssistantMessage({
           <MarkdownRenderer
             content={msg.content}
             onApplySQL={applySql}
-            sqlApplyModes={SQL_APPLY_MODES}
+            sqlApplyModes={applyModes ?? SQL_APPLY_MODES}
+            applyLanguages={applyLanguages}
             streaming={streaming}
           />
         )}
@@ -189,6 +198,8 @@ export function MessageList({
   onCopy,
   onRegenerate,
   applySql,
+  applyLanguages,
+  applyModes,
   empty,
 }: MessageListProps) {
   const { t } = useTranslation();
@@ -252,6 +263,8 @@ export function MessageList({
                   onCopy={onCopy}
                   onRegenerate={onRegenerate}
                   applySql={applySql}
+                  applyLanguages={applyLanguages}
+                  applyModes={applyModes}
                 />
               )
             )}

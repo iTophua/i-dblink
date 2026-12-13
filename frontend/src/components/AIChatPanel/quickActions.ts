@@ -14,6 +14,42 @@ export interface QuickAction {
   prompt: string | ((target: string) => string);
 }
 
+/**
+ * NoSQL 工作台下的快捷动作：没有「转换方言」，其余三条的措辞从 SQL 换成命令。
+ * nosqlProduct 为空时是 SQL 版本。
+ */
+function buildNosqlActions(t: TFunction, language: string, product: string): QuickAction[] {
+  const zh = language.toLowerCase().startsWith('zh');
+  return [
+    {
+      key: 'generate',
+      title: t('common.aiChat.qaNosqlGenerateTitle'),
+      description: t('common.aiChat.qaNosqlGenerateDesc'),
+      prompt: zh ? `帮我写一条 ${product} 命令：` : `Write a ${product} command that `,
+    },
+    {
+      key: 'explain',
+      title: t('common.aiChat.qaNosqlExplainTitle'),
+      description: t('common.aiChat.qaExplainDesc'),
+      requiresSql: true,
+      autoSend: true,
+      prompt: zh
+        ? '请解释这条命令做了什么，并指出潜在的正确性或性能风险。'
+        : 'Explain what this command does and point out any correctness or performance risks.',
+    },
+    {
+      key: 'optimize',
+      title: t('common.aiChat.qaNosqlOptimizeTitle'),
+      description: t('common.aiChat.qaOptimizeDesc'),
+      requiresSql: true,
+      autoSend: true,
+      prompt: zh
+        ? '请分析这条命令的性能问题：先说明瓶颈在哪里，再给出语义等价的优化写法。'
+        : 'Analyze the performance of this command: explain the bottleneck, then give an equivalent, optimized version.',
+    },
+  ];
+}
+
 /** 「转换方言」可选的目标数据库 */
 export const CONVERT_TARGETS = [
   'MySQL',
@@ -25,8 +61,16 @@ export const CONVERT_TARGETS = [
   'ClickHouse',
 ];
 
-/** 空态快捷卡片与输入区「快捷指令」共用的动作定义；提示词语言跟随界面语言 */
-export function buildQuickActions(t: TFunction, language: string): QuickAction[] {
+/**
+ * 空态快捷卡片与输入区「快捷指令」共用的动作定义；提示词语言跟随界面语言。
+ * nosqlProduct 传了就是 NoSQL 工作台的版本（上下文是 Redis / MongoDB 这类连接时）。
+ */
+export function buildQuickActions(
+  t: TFunction,
+  language: string,
+  nosqlProduct?: string | null
+): QuickAction[] {
+  if (nosqlProduct) return buildNosqlActions(t, language, nosqlProduct);
   const zh = language.toLowerCase().startsWith('zh');
   return [
     {

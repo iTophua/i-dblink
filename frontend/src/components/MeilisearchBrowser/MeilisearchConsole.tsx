@@ -4,6 +4,8 @@ import { ClearOutlined, SendOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
+import { parseRestRequest } from '../../utils/nosqlConsole';
+import { useRestConsoleBridge } from '../../hooks/useNosqlConsoleBridge';
 
 interface ConsoleEntry {
   id: string;
@@ -18,6 +20,10 @@ interface ConsoleEntry {
 export interface MeilisearchConsoleProps {
   connectionId: string;
   defaultIndex?: string;
+  /** 查询页的 tab key：接上 AI 助手（引用当前命令、把生成的命令写回来） */
+  tabKey?: string;
+  /** 打开查询页时预填的请求（「方法 路径 + 请求体」的文本；AI 助手新建查询页时带过来） */
+  initialCommand?: string;
 }
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
@@ -25,11 +31,32 @@ const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 export const MeilisearchConsole: React.FC<MeilisearchConsoleProps> = ({
   connectionId,
   defaultIndex,
+  tabKey,
+  initialCommand,
 }) => {
   const { t } = useTranslation();
-  const [method, setMethod] = useState(defaultIndex ? 'POST' : 'GET');
-  const [path, setPath] = useState(defaultIndex ? `indexes/${defaultIndex}/search` : 'health');
-  const [body, setBody] = useState(defaultIndex ? '{\n  "q": "",\n  "limit": 20\n}' : '');
+  const initial = parseRestRequest(initialCommand ?? '');
+  const [method, setMethod] = useState(initial?.method ?? (defaultIndex ? 'POST' : 'GET'));
+  const [path, setPath] = useState(
+    initial?.path ?? (defaultIndex ? `indexes/${defaultIndex}/search` : 'health')
+  );
+  const [body, setBody] = useState(
+    initial?.body ?? (defaultIndex ? '{\n  "q": "",\n  "limit": 20\n}' : '')
+  );
+  useRestConsoleBridge({
+    tabKey,
+    connectionId,
+    dbType: 'meilisearch',
+    database: defaultIndex,
+    method,
+    path,
+    body,
+    setMethod,
+    setPath,
+    setBody,
+    unrecognized: t('common.aiChat.nosql.unrecognizedRest'),
+  });
+
   const [running, setRunning] = useState(false);
   const [entries, setEntries] = useState<ConsoleEntry[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);

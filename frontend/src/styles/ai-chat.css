@@ -260,6 +260,11 @@
   cursor: default;
 }
 
+/* NoSQL 的「库 / 索引」只有一层：名字不可点、不可展开 */
+.ai-ctx-db-name.is-plain {
+  cursor: default;
+}
+
 .ai-ctx-caret {
   flex-shrink: 0;
   font-size: 11px;

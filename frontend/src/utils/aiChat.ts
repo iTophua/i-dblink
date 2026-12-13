@@ -208,25 +208,33 @@ export function trimHistory(
 
 // ==================== 消息与提示词构建 ====================
 
-/** 用户消息 + 引用的编辑器 SQL → 实际发给模型的内容 */
+/**
+ * 用户消息 + 引用的编辑器内容 → 实际发给模型的内容。
+ * fence 是代码块的语言标记：SQL 编辑器是 sql，NoSQL 工作台是各类库自己的命令标记。
+ */
 export function composeUserContent(
   text: string,
   attachedSql: string | undefined,
-  sqlLabel: string
+  sqlLabel: string,
+  fence = 'sql'
 ): string {
   const body = text.trim();
   if (!attachedSql?.trim()) return body;
-  return `${body}\n\n${sqlLabel}\n\`\`\`sql\n${attachedSql.trim()}\n\`\`\``;
+  return `${body}\n\n${sqlLabel}\n\`\`\`${fence}\n${attachedSql.trim()}\n\`\`\``;
 }
 
 /** 界面消息 → 请求消息（引用的 SQL 并入正文），再按预算裁剪 */
-export function toRequestHistory(messages: ChatMessage[], sqlLabel: string): AIChatMessage[] {
+export function toRequestHistory(
+  messages: ChatMessage[],
+  sqlLabel: string,
+  fence = 'sql'
+): AIChatMessage[] {
   return trimHistory(
     messages
       .filter((m) => m.content.trim() || m.attachedSql?.trim())
       .map((m) => ({
         role: m.role,
-        content: composeUserContent(m.content, m.attachedSql, sqlLabel),
+        content: composeUserContent(m.content, m.attachedSql, sqlLabel, fence),
       }))
   );
 }
