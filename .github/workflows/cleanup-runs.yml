@@ -1,0 +1,120 @@
+name: Cleanup Workflow Runs
+
+# 每次 CI 或 Release 结束后自动清理历史运行记录，按 workflow 各自保留最近 3 次；
+# 另附每周定时兜底和手动触发入口（可调整保留条数或 dry-run 演练）。
+on:
+  workflow_run:
+    workflows:
+      - CI
+      - Release
+    types:
+      - completed
+  schedule:
+    # 每周日 UTC 02:00（北京时间 10:00）兜底清理一次
+    - cron: '0 2 * * 0'
+  workflow_dispatch:
+    inputs:
+      keep_count:
+        description: '每个 workflow 保留最近几次已完成记录'
+        required: false
+        default: '3'
+        type: string
+      dry_run:
+        description: '仅打印待删除记录，不实际删除'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: cleanup-workflow-runs
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  cleanup:
+    name: Keep Last 3 Runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Delete old workflow runs
+        uses: actions/github-script@v7
+        env:
+          KEEP_COUNT: ${{ inputs.keep_count || '3' }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        with:
+          script: |
+            const rawKeep = (process.env.KEEP_COUNT || '3').trim();
+            if (!/^\d+$/.test(rawKeep)) {
+              core.setFailed(`Invalid keep_count: ${rawKeep}`);
+              return;
+            }
+            const keepCount = Number.parseInt(rawKeep, 10);
+            if (keepCount < 1) {
+              core.setFailed(`Invalid keep_count (must be >= 1): ${rawKeep}`);
+              return;
+            }
+            const dryRun = process.env.DRY_RUN === 'true';
+            const { owner, repo } = context.repo;
+            const currentRunId = context.runId;
+
+            const workflows = await github.paginate(github.rest.actions.listRepoWorkflows, {
+              owner,
+              repo,
+              per_page: 100,
+            });
+
+            let totalDeleted = 0;
+            let totalFailed = 0;
+
+            for (const wf of workflows) {
+              const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
+                owner,
+                repo,
+                workflow_id: wf.id,
+                per_page: 100,
+              });
+
+              // 正在运行的任务（含当前清理任务本身）绝不删除；
+              // 对当前清理 workflow 自身，因为本轮结束后自己也会成为最新的一条，
+              // 所以已完成记录少保留 1 条，结束后总数正好是 keepCount。
+              const isSelfWorkflow =
+                wf.path === '.github/workflows/cleanup-runs.yml' ||
+                runs.some((r) => r.id === currentRunId);
+              const keepCompleted = isSelfWorkflow ? Math.max(0, keepCount - 1) : keepCount;
+
+              const completed = runs
+                .filter((r) => r.status === 'completed' && r.id !== currentRunId)
+                .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+              const toDelete = completed.slice(keepCompleted);
+              core.info(
+                `[${wf.name}] total=${runs.length}, completed=${completed.length}, keep=${keepCompleted}, delete=${toDelete.length}`
+              );
+
+              for (const run of toDelete) {
+                if (dryRun) {
+                  core.info(`  [dry-run] would delete run #${run.run_number} (id=${run.id}, ${run.conclusion}, ${run.created_at})`);
+                  continue;
+                }
+                try {
+                  await github.rest.actions.deleteWorkflowRun({
+                    owner,
+                    repo,
+                    run_id: run.id,
+                  });
+                  totalDeleted += 1;
+                  core.info(`  deleted run #${run.run_number} (id=${run.id}, ${run.conclusion}, ${run.created_at})`);
+                } catch (err) {
+                  totalFailed += 1;
+                  core.warning(`  failed to delete run #${run.run_number} (id=${run.id}): ${err.message}`);
+                }
+              }
+            }
+
+            core.info(`Cleanup finished: deleted=${totalDeleted}, failed=${totalFailed}, dryRun=${dryRun}`);
+            if (totalFailed > 0) {
+              core.setFailed(`Failed to delete ${totalFailed} workflow run(s)`);
+            }

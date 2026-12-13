@@ -472,7 +472,9 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
   写测试时踩过）。双语言对齐与监控词条现在由 `unit/i18nParity.test.ts` 管，不再靠提交前手工比
 - **antd `Segmented` 放在 flex / grid 列里会拉满整行**（选中底色铺成一条通栏的灰条）：要紧凑就包一层
   `width: 'fit-content'` 的 div。jsdom 里看不出来，预览里才发现
-- **CI 不跑测试**：`.github/workflows/` 仅 `release.yml`（打包发布），无 `test.yml`，以本地验证为准
+- **GitHub Actions 工作流**：`.github/workflows/ci.yml`（PR 合入 `main`、发版 `workflow_call`、手动触发时跑前端
+  typecheck/i18n/Vitest/Vite 构建与后端 vet/test/纯 Go 交叉编译）、`release.yml`（推送 `v*.*.*` tag 发布）、
+  `cleanup-runs.yml`（每次 CI/Release 结束与每周定时自动清理历史运行记录，按 workflow 各自保留最近 3 次）
 
 ## Test quirks
 
