@@ -4,6 +4,12 @@ import { CheckCircleOutlined, DownloadOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import type { Connection } from '../../stores/appStore';
 import { api, type PendingUpdateInfo, type UpdateInfo } from '../../api';
+import {
+  isElasticsearchType,
+  isInfluxDBType,
+  isMongoDBType,
+  isRedisType,
+} from '../../utils/dbTypes';
 
 type StatusBarProps = {
   selectedConnectionId: string | null;
@@ -116,13 +122,23 @@ export function StatusBar({
         </Text>
         {selectedDatabase && (
           <Text>
-            {t('common.database')}:{' '}
+            {isElasticsearchType(selectedConnection?.db_type)
+              ? t('common.statusBar.index')
+              : isInfluxDBType(selectedConnection?.db_type)
+                ? t('common.statusBar.bucket')
+                : isRedisType(selectedConnection?.db_type)
+                  ? t('common.statusBar.db')
+                  : t('common.database')}
+            :{' '}
             {<span style={{ fontFamily: 'var(--font-family-code)' }}>{selectedDatabase}</span>}
           </Text>
         )}
         {selectedTable && (
           <Text>
-            {t('common.table')}:{' '}
+            {isMongoDBType(selectedConnection?.db_type)
+              ? t('common.statusBar.collection')
+              : t('common.table')}
+            :{' '}
             {<span style={{ fontFamily: 'var(--font-family-code)' }}>{selectedTable}</span>}
           </Text>
         )}

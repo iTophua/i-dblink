@@ -9,7 +9,6 @@ import {
   EditOutlined,
   DeleteOutlined,
   ReloadOutlined,
-  SyncOutlined,
   PlayCircleOutlined,
   DisconnectOutlined,
   CopyOutlined,
@@ -20,19 +19,30 @@ import {
   DashboardOutlined,
   ExperimentOutlined,
   DownloadOutlined,
+  FolderOpenOutlined,
+  CloudServerOutlined,
 } from '@ant-design/icons';
 import React from 'react';
 import type { Connection, ConnectionGroup } from '../../../stores/appStore';
 import { api } from '../../../api';
 import { getErrorMessage } from '../../../utils/getErrorMessage';
 import {
+  canDropDatabase,
   isElasticsearchType,
   isInfluxDBType,
   isMongoDBType,
+  isNoSQLType,
   isRedisType,
+  isSystemDatabaseName,
   parseRedisDbIndex,
 } from '../../../utils/dbTypes';
 import { GroupIcon } from '../components/GroupIcon';
+import {
+  confirmDropESIndex,
+  promptCreateESIndex,
+  promptCreateMongoCollection,
+  promptRename,
+} from '../utils/nosqlPrompts';
 
 interface DialogSetters {
   setGroupDialogOpen: (open: boolean) => void;
@@ -74,7 +84,17 @@ interface ActionCallbacks {
   onExpand: (connectionId: string, expanded: boolean) => void;
   onEditConnection: (connection: Connection) => void;
   onDeleteConnection: (connectionId: string) => void;
-  onNewQuery: (connectionId: string) => void;
+  onNewQuery: (connectionId: string, database?: string) => void;
+  onBrowseDatabase?: (connectionId: string, database: string) => void;
+  /** 库被删掉之后：关掉它的标签页、从树上移除（不再弹「关闭相关标签页」确认） */
+  onDatabaseDropped?: (connectionId: string, database: string) => void;
+  /** 表 / 集合改名之后：关掉旧名字的数据页（没改过的才关） */
+  onTableRenamed?: (connectionId: string, database: string, oldName: string) => void;
+  /** 「表」目录上新建表：和对象页工具栏的入口同一个 */
+  onTableNew?: (database?: string) => void;
+  /** 「视图」目录上新建视图：开一个带模板的查询页 */
+  onViewCreate?: (database?: string) => void;
+  onLoadDatabases?: (connectionId: string) => void;
   onExpandKeys: (keys: string[]) => void;
   onDatabaseRefresh?: (connectionId: string, database: string) => void;
   onDatabaseClose?: (connectionId: string, database: string) => void;
@@ -102,8 +122,58 @@ export function useContextMenuMenus(
   const { message } = App.useApp();
   const closingDbModalRef = useRef(false);
 
+  const copyText = useCallback(
+    (text: string) => {
+      navigator.clipboard
+        .writeText(text)
+        .then(() => message.success(t('common.copiedToClipboard')))
+        .catch(() => message.error(t('common.copyFailed')));
+    },
+    [message, t]
+  );
+
+  // 新建 / 删除 NoSQL 对象后：重拉连接下的库列表，并通知右侧工作台
+  const afterNosqlStructureChange = useCallback(
+    (connId: string, database?: string) => {
+      callbacks.onLoadDatabases?.(connId);
+      window.dispatchEvent(new CustomEvent('nosql-refresh', { detail: { connectionId: connId, database } }));
+    },
+    [callbacks]
+  );
+
   const getConnectionMenu = useCallback(
-    (conn: Connection): MenuProps => ({
+    (conn: Connection): MenuProps => {
+      const dbType = conn.db_type;
+      const isNoSQL = isNoSQLType(dbType);
+      const queryLabel = isRedisType(dbType)
+        ? t('common.redis.openConsole')
+        : isMongoDBType(dbType)
+          ? t('common.mongodb.openConsole')
+          : isElasticsearchType(dbType)
+            ? t('common.elasticsearch.openConsole')
+            : isInfluxDBType(dbType)
+              ? t('common.influxdb.openFlux')
+              : t('common.sqlEditor.newQuery');
+
+      const createItem: MenuProps['items'] = isElasticsearchType(dbType)
+        ? [
+            {
+              key: 'es-create-index',
+              label: t('common.elasticsearch.createIndex'),
+              icon: <PlusOutlined />,
+            },
+          ]
+        : isNoSQL
+          ? []
+          : [
+              {
+                key: 'create-database',
+                label: t('common.createDatabase'),
+                icon: <DatabaseOutlined />,
+              },
+            ];
+
+      return {
       items:
         conn.status === 'connected'
           ? [
@@ -125,18 +195,14 @@ export function useContextMenuMenus(
               { type: 'divider' },
               {
                 key: 'new-query',
-                label: t('common.sqlEditor.newQuery'),
+                label: queryLabel,
                 icon: <PlayCircleOutlined />,
               },
-              {
-                key: 'create-database',
-                label: t('common.createDatabase'),
-                icon: <DatabaseOutlined />,
-              },
+              ...createItem,
               {
                 key: 'connection-monitor',
-                label: t('common.connectionMonitor'),
-                icon: <DashboardOutlined />,
+                label: isNoSQL ? t('common.serverStatus.title') : t('common.connectionMonitor'),
+                icon: isNoSQL ? <CloudServerOutlined /> : <DashboardOutlined />,
               },
               { type: 'divider' },
               {
@@ -229,9 +295,14 @@ export function useContextMenuMenus(
           callbacks.onDisconnect(conn.id);
         } else if (key === 'refresh') {
           callbacks.onExpandKeys(expandedKeys.filter((k) => !k.startsWith(`db::${conn.id}::`)));
+          callbacks.onLoadDatabases?.(conn.id);
           callbacks.onExpand(conn.id, true);
-        } else if (key === 'refresh-connections') {
-          callbacks.onRefreshConnections?.();
+          if (isNoSQL) {
+            window.dispatchEvent(
+              new CustomEvent('nosql-refresh', { detail: { connectionId: conn.id } })
+            );
+          }
+        } else if (key === 'refresh-connections') {          callbacks.onRefreshConnections?.();
         } else if (key === 'edit') {
           callbacks.onEditConnection(conn);
         } else if (key === 'delete') {
@@ -254,11 +325,22 @@ export function useContextMenuMenus(
             dbType: connInfo?.db_type,
           });
           dialogSetters.setCreateDatabaseOpen(true);
+        } else if (key === 'es-create-index') {
+          promptCreateESIndex({
+            connectionId: conn.id,
+            message,
+            t,
+            onDone: () => afterNosqlStructureChange(conn.id),
+          });
         } else if (key === 'connection-monitor') {
-          // 连接级入口：不指定 database，展示整个实例；Tab 内可切换库过滤
+          // 连接级入口：SQL 默认进进程管理，NoSQL 直接进服务器状态页
           window.dispatchEvent(
             new CustomEvent('tab-action', {
-              detail: { action: 'open-monitor-tab', connectionId: conn.id },
+              detail: {
+                action: 'open-monitor-tab',
+                connectionId: conn.id,
+                view: isNoSQL ? 'server' : 'process',
+              },
             })
           );
         } else if (key === 'connection-properties') {
@@ -276,13 +358,17 @@ export function useContextMenuMenus(
           callbacks.handleMoveConnection(conn.id, targetGroupId);
         }
       },
-    }),
+      };
+    },
     [
       groups,
       expandedKeys,
       connections,
       callbacks,
       dialogSetters,
+      afterNosqlStructureChange,
+      message,
+      t,
     ]
   );
 
@@ -358,22 +444,59 @@ export function useContextMenuMenus(
     [groupedConnections, callbacks, dialogSetters]
   );
 
+  // 删库：确认后执行，再由外层收尾（关标签页、从树上移除）
+  const promptDropDatabase = useCallback(
+    (connId: string, dbName: string) => {
+      appModal.confirm({
+        title: t('common.tree.confirmDropDatabaseTitle'),
+        content: t('common.tree.confirmDropDatabaseContent', { name: dbName }),
+        okText: t('common.delete'),
+        okType: 'danger',
+        cancelText: t('common.cancel'),
+        onOk: async () => {
+          try {
+            await api.dropDatabase(connId, dbName);
+            message.success(t('common.tree.databaseDropped', { name: dbName }));
+            callbacks.onDatabaseDropped?.(connId, dbName);
+          } catch (err: unknown) {
+            message.error(getErrorMessage(err));
+          }
+        },
+      });
+    },
+    [callbacks, message, t]
+  );
+
   const getDatabaseMenu = useCallback(
     (connId: string, dbName: string): MenuProps => {
       const conn = connections.find((c) => c.id === connId);
       if (isRedisType(conn?.db_type)) {
         return {
           items: [
+            { key: 'browse-db', label: t('common.tree.browseKeys'), icon: <FolderOpenOutlined /> },
             { key: 'new-query', label: t('common.redis.openConsole'), icon: <PlayCircleOutlined /> },
+            { type: 'divider' },
             { key: 'refresh-db', label: t('common.refresh'), icon: <ReloadOutlined /> },
+            { key: 'copy-name', label: t('common.tree.copyName'), icon: <CopyOutlined /> },
+            { key: 'server-status', label: t('common.serverStatus.title'), icon: <CloudServerOutlined /> },
             { type: 'divider' },
             { key: 'flush-redis-db', label: t('common.redis.flushDb'), icon: <DeleteOutlined />, danger: true },
           ],
           onClick: ({ key }) => {
-            if (key === 'new-query') {
-              callbacks.onNewQuery(connId);
+            if (key === 'browse-db') {
+              callbacks.onBrowseDatabase?.(connId, dbName);
+            } else if (key === 'new-query') {
+              callbacks.onNewQuery(connId, dbName);
             } else if (key === 'refresh-db') {
               callbacks.onDatabaseRefresh?.(connId, dbName);
+            } else if (key === 'copy-name') {
+              copyText(dbName);
+            } else if (key === 'server-status') {
+              window.dispatchEvent(
+                new CustomEvent('tab-action', {
+                  detail: { action: 'open-monitor-tab', connectionId: connId, view: 'server' },
+                })
+              );
             } else if (key === 'flush-redis-db') {
               appModal.confirm({
                 title: t('common.redis.confirmFlushTitle'),
@@ -397,23 +520,64 @@ export function useContextMenuMenus(
           },
         };
       }
-      if (isElasticsearchType(conn?.db_type) || isInfluxDBType(conn?.db_type)) {
+      if (isElasticsearchType(conn?.db_type)) {
         return {
           items: [
-            {
-              key: 'new-query',
-              label: isInfluxDBType(conn?.db_type)
-                ? t('common.influxdb.openFlux')
-                : t('common.elasticsearch.openConsole'),
-              icon: <PlayCircleOutlined />,
-            },
+            { key: 'browse-db', label: t('common.tree.browseIndex'), icon: <FolderOpenOutlined /> },
+            { key: 'new-query', label: t('common.elasticsearch.openConsole'), icon: <PlayCircleOutlined /> },
+            { type: 'divider' },
+            { key: 'es-create-index', label: t('common.elasticsearch.createIndex'), icon: <PlusOutlined /> },
             { key: 'refresh-db', label: t('common.refresh'), icon: <ReloadOutlined /> },
+            { key: 'copy-name', label: t('common.tree.copyName'), icon: <CopyOutlined /> },
+            { type: 'divider' },
+            { key: 'es-delete-index', label: t('common.elasticsearch.deleteIndex'), icon: <DeleteOutlined />, danger: true },
           ],
           onClick: ({ key }) => {
-            if (key === 'new-query') {
-              callbacks.onNewQuery(connId);
+            if (key === 'browse-db') {
+              callbacks.onBrowseDatabase?.(connId, dbName);
+            } else if (key === 'new-query') {
+              callbacks.onNewQuery(connId, dbName);
+            } else if (key === 'es-create-index') {
+              promptCreateESIndex({
+                connectionId: connId,
+                message,
+                t,
+                onDone: () => afterNosqlStructureChange(connId),
+              });
             } else if (key === 'refresh-db') {
               callbacks.onDatabaseRefresh?.(connId, dbName);
+            } else if (key === 'copy-name') {
+              copyText(dbName);
+            } else if (key === 'es-delete-index') {
+              confirmDropESIndex({
+                connectionId: connId,
+                index: dbName,
+                message,
+                t,
+                onDone: () => afterNosqlStructureChange(connId, dbName),
+              });
+            }
+          },
+        };
+      }
+      if (isInfluxDBType(conn?.db_type)) {
+        return {
+          items: [
+            { key: 'browse-db', label: t('common.tree.browseBucket'), icon: <FolderOpenOutlined /> },
+            { key: 'new-query', label: t('common.influxdb.openFlux'), icon: <PlayCircleOutlined /> },
+            { type: 'divider' },
+            { key: 'refresh-db', label: t('common.refresh'), icon: <ReloadOutlined /> },
+            { key: 'copy-name', label: t('common.tree.copyName'), icon: <CopyOutlined /> },
+          ],
+          onClick: ({ key }) => {
+            if (key === 'browse-db') {
+              callbacks.onBrowseDatabase?.(connId, dbName);
+            } else if (key === 'new-query') {
+              callbacks.onNewQuery(connId, dbName);
+            } else if (key === 'refresh-db') {
+              callbacks.onDatabaseRefresh?.(connId, dbName);
+            } else if (key === 'copy-name') {
+              copyText(dbName);
             }
           },
         };
@@ -423,63 +587,58 @@ export function useContextMenuMenus(
           items: [
             { key: 'new-query', label: t('common.mongodb.openConsole'), icon: <PlayCircleOutlined /> },
             { key: 'create-collection', label: t('common.mongodb.createCollection'), icon: <PlusOutlined /> },
+            { type: 'divider' },
             { key: 'refresh-db', label: t('common.refresh'), icon: <ReloadOutlined /> },
+            { key: 'copy-name', label: t('common.tree.copyName'), icon: <CopyOutlined /> },
+            { type: 'divider' },
+            {
+              key: 'drop-database',
+              label: t('common.tree.dropDatabase'),
+              icon: <DeleteOutlined />,
+              danger: true,
+              disabled: isSystemDatabaseName(dbName, conn?.db_type),
+            },
           ],
           onClick: ({ key }) => {
             if (key === 'new-query') {
-              callbacks.onNewQuery(connId);
+              callbacks.onNewQuery(connId, dbName);
             } else if (key === 'refresh-db') {
               callbacks.onDatabaseRefresh?.(connId, dbName);
+            } else if (key === 'copy-name') {
+              copyText(dbName);
             } else if (key === 'create-collection') {
-              let collName = '';
-              appModal.confirm({
-                title: t('common.mongodb.createCollection'),
-                content: (
-                  <div style={{ marginTop: 8 }}>
-                    <label style={{ display: 'block', marginBottom: 4, fontSize: 12 }}>
-                      {t('common.mongodb.collectionName')}
-                    </label>
-                    <input
-                      autoFocus
-                      placeholder="users"
-                      onChange={(e) => {
-                        collName = e.target.value;
-                      }}
-                      style={{
-                        width: '100%',
-                        padding: '6px 8px',
-                        border: '1px solid var(--border)',
-                        borderRadius: 6,
-                        background: 'var(--background)',
-                        color: 'var(--text-primary)',
-                      }}
-                    />
-                  </div>
-                ),
-                okText: t('common.confirm'),
-                cancelText: t('common.cancel'),
-                transitionName: '',
-                maskTransitionName: '',
-                onOk: async () => {
-                  if (!collName.trim()) return;
-                  try {
-                    await api.mongoCreateCollection(connId, dbName, collName.trim());
-                    message.success(t('common.mongodb.collectionCreated', { name: collName.trim() }));
-                    callbacks.onDatabaseRefresh?.(connId, dbName);
-                  } catch (err: unknown) {
-                    message.error(getErrorMessage(err));
-                  }
-                },
+              promptCreateMongoCollection({
+                connectionId: connId,
+                database: dbName,
+                message,
+                t,
+                onDone: () => callbacks.onDatabaseRefresh?.(connId, dbName),
               });
+            } else if (key === 'drop-database') {
+              promptDropDatabase(connId, dbName);
             }
           },
         };
       }
+      const dropDatabaseItem: MenuProps['items'] = canDropDatabase(conn?.db_type)
+        ? [
+            { type: 'divider' },
+            {
+              key: 'drop-database',
+              label: t('common.tree.dropDatabase'),
+              icon: <DeleteOutlined />,
+              danger: true,
+              // 连接配置里指定的库删掉后这个连接就打不开了
+              disabled: isSystemDatabaseName(dbName, conn?.db_type),
+            },
+          ]
+        : [];
       return {
       items: [
         { key: 'new-query', label: t('common.sqlEditor.newQuery'), icon: <PlayCircleOutlined /> },
         { type: 'divider' },
         { key: 'refresh-db', label: t('common.refreshDatabase'), icon: <ReloadOutlined /> },
+        { key: 'copy-name', label: t('common.tree.copyName'), icon: <CopyOutlined /> },
         { key: 'close-db', label: t('common.closeDatabase'), icon: <DisconnectOutlined /> },
         { type: 'divider' },
         {
@@ -503,12 +662,17 @@ export function useContextMenuMenus(
         { key: 'generate-doc', label: t('common.docGenerator.title') },
         { type: 'divider' },
         { key: 'db-properties', label: t('common.databasePropertiesMenu') },
+        ...dropDatabaseItem,
       ],
       onClick: ({ key }) => {
         if (key === 'new-query') {
-          callbacks.onNewQuery(connId);
+          callbacks.onNewQuery(connId, dbName);
         } else if (key === 'refresh-db') {
           callbacks.onDatabaseRefresh?.(connId, dbName);
+        } else if (key === 'copy-name') {
+          copyText(dbName);
+        } else if (key === 'drop-database') {
+          promptDropDatabase(connId, dbName);
         } else if (key === 'close-db') {
           if (closingDbModalRef.current) return;
           closingDbModalRef.current = true;
@@ -601,7 +765,7 @@ export function useContextMenuMenus(
       },
       };
     },
-    [callbacks, connections, dialogSetters, message, t]
+    [callbacks, connections, copyText, dialogSetters, message, promptDropDatabase, afterNosqlStructureChange, t]
   );
 
   const getSchemaMenu = useCallback(
@@ -610,15 +774,18 @@ export function useContextMenuMenus(
         { key: 'new-query', label: t('common.sqlEditor.newQuery'), icon: <PlayCircleOutlined /> },
         { type: 'divider' },
         { key: 'refresh-schema', label: t('common.refresh'), icon: <ReloadOutlined /> },
+        { key: 'copy-name', label: t('common.tree.copyName'), icon: <CopyOutlined /> },
         { type: 'divider' },
         { key: 'create-schema', label: t('common.createSchema'), icon: <PlusOutlined /> },
         { key: 'drop-schema', label: t('common.dropSchema'), icon: <DeleteOutlined />, danger: true },
       ],
       onClick: ({ key: action }) => {
         if (action === 'new-query') {
-          callbacks.onNewQuery(connId);
+          callbacks.onNewQuery(connId, database);
         } else if (action === 'refresh-schema') {
           callbacks.onDatabaseRefresh?.(connId, database);
+        } else if (action === 'copy-name') {
+          copyText(schemaName);
         } else if (action === 'create-schema') {
           let inputVal = '';
           appModal.confirm({
@@ -682,11 +849,108 @@ export function useContextMenuMenus(
   );
 
   const getTableMenu = useCallback(
-    (connId: string, tableName: string, database?: string): MenuProps => ({
+    (connId: string, tableName: string, database?: string): MenuProps => {
+      const conn = connections.find((c) => c.id === connId);
+      // PG / SQL Server 的 tableName 是 "schema.table"；改名弹窗预填裸表名，后端留在原 schema
+      const bareTableName = tableName.includes('.') ? tableName.split('.').slice(1).join('.') : tableName;
+      const runRename = (titleKey: string, labelKey: string, successKey: string) => {
+        promptRename({
+          title: t(titleKey),
+          label: t(labelKey),
+          value: bareTableName,
+          t,
+          onSubmit: async (next) => {
+            try {
+              await api.renameTable(connId, tableName, next, database);
+              message.success(t(successKey, { name: next }));
+              if (database) callbacks.onTableRenamed?.(connId, database, tableName);
+              callbacks.onDatabaseRefresh?.(connId, database || '');
+            } catch (err: unknown) {
+              message.error(getErrorMessage(err));
+            }
+          },
+        });
+      };
+
+      if (isMongoDBType(conn?.db_type)) {
+        return {
+          items: [
+            { key: 'open-table', label: t('common.mongodb.browseDocuments'), icon: <FolderOpenOutlined /> },
+            { key: 'new-query', label: t('common.mongodb.openConsole'), icon: <PlayCircleOutlined /> },
+            { type: 'divider' },
+            { key: 'rename-table', label: t('common.tree.renameCollection'), icon: <EditOutlined /> },
+            { key: 'copy-name', label: t('common.tree.copyName'), icon: <CopyOutlined /> },
+            { key: 'table-properties', label: t('common.mongodb.collectionProperties'), icon: <InfoCircleOutlined /> },
+            { type: 'divider' },
+            { key: 'truncate-table', label: t('common.mongodb.clearCollection'), icon: <DeleteOutlined />, danger: true },
+            { key: 'drop-table', label: t('common.mongodb.dropCollection'), icon: <DeleteOutlined />, danger: true },
+          ],
+          onClick: async ({ key }) => {
+            if (key === 'open-table') {
+              callbacks.onTableOpen(tableName, database);
+            } else if (key === 'new-query') {
+              callbacks.onNewQuery(connId, database);
+            } else if (key === 'rename-table') {
+              runRename('common.tree.renameCollection', 'common.mongodb.collectionName', 'common.tree.renamed');
+            } else if (key === 'copy-name') {
+              copyText(tableName);
+            } else if (key === 'table-properties') {
+              dialogSetters.setPropertiesType('table');
+              dialogSetters.setPropertiesTarget({ connId, name: tableName, database });
+              dialogSetters.setPropertiesOpen(true);
+            } else if (key === 'truncate-table') {
+              appModal.confirm({
+                title: t('common.mongodb.confirmClearCollectionTitle'),
+                content: t('common.mongodb.confirmClearCollectionContent', { name: tableName }),
+                okText: t('common.clearLabel'),
+                okType: 'danger',
+                cancelText: t('common.cancel'),
+                transitionName: '',
+                maskTransitionName: '',
+                onOk: async () => {
+                  try {
+                    await api.truncateTable(connId, tableName, database);
+                    message.success(t('common.mongodb.collectionCleared', { name: tableName }));
+                    callbacks.onDatabaseRefresh?.(connId, database || '');
+                    window.dispatchEvent(
+                      new CustomEvent('nosql-refresh', { detail: { connectionId: connId, database } })
+                    );
+                  } catch (err: unknown) {
+                    message.error(getErrorMessage(err));
+                  }
+                },
+              });
+            } else if (key === 'drop-table') {
+              appModal.confirm({
+                title: t('common.mongodb.confirmDropCollectionTitle'),
+                content: t('common.mongodb.confirmDropCollectionContent', { name: tableName }),
+                okText: t('common.delete'),
+                okType: 'danger',
+                cancelText: t('common.cancel'),
+                transitionName: '',
+                maskTransitionName: '',
+                onOk: async () => {
+                  try {
+                    await api.dropTable(connId, tableName, database);
+                    message.success(t('common.mongodb.collectionDropped', { name: tableName }));
+                    if (database) callbacks.onTableRenamed?.(connId, database, tableName);
+                    callbacks.onDatabaseRefresh?.(connId, database || '');
+                  } catch (err: unknown) {
+                    message.error(getErrorMessage(err));
+                  }
+                },
+              });
+            }
+          },
+        };
+      }
+      return {
       items: [
         { key: 'open-table', label: t('common.openTableBrowse') },
         { key: 'design-table', label: t('common.designTable') },
         { type: 'divider' },
+        { key: 'rename-table', label: t('common.tree.renameTable') },
+        { key: 'copy-name', label: t('common.tree.copyName') },
         { key: 'copy-table', label: t('common.copyTableStructure') },
         { key: 'copy-table-data', label: t('common.copyTableStructureAndData') },
         { type: 'divider' },
@@ -717,6 +981,10 @@ export function useContextMenuMenus(
           dialogSetters.setPropertiesOpen(true);
         } else if (key === 'open-table') {
           callbacks.onTableOpen(tableName, database);
+        } else if (key === 'rename-table') {
+          runRename('common.tree.renameTable', 'common.tableName', 'common.tree.renamed');
+        } else if (key === 'copy-name') {
+          copyText(tableName);
         } else if (key === 'design-table') {
           callbacks.onOpenDesigner?.(tableName, database);
         } else if (key === 'copy-table' || key === 'copy-table-data') {
@@ -791,8 +1059,9 @@ export function useContextMenuMenus(
           }
         }
       },
-    }),
-    [callbacks, dialogSetters]
+      };
+    },
+    [callbacks, connections, copyText, dialogSetters, message, t]
   );
 
   const getViewMenu = useCallback(
@@ -801,6 +1070,7 @@ export function useContextMenuMenus(
         { key: 'open-view', label: t('common.openViewBrowse') },
         { key: 'design-view', label: t('common.designView') },
         { type: 'divider' },
+        { key: 'copy-name', label: t('common.tree.copyName') },
         { key: 'drop-view', label: t('common.dropView'), danger: true },
         { type: 'divider' },
         { key: 'view-properties', label: t('common.viewProperties') },
@@ -823,6 +1093,8 @@ export function useContextMenuMenus(
           callbacks.onViewOpen?.(viewName, database);
         } else if (key === 'design-view') {
           callbacks.onOpenViewDefinition?.(viewName, database);
+        } else if (key === 'copy-name') {
+          copyText(viewName);
         } else if (key === 'drop-view') {
           appModal.confirm({
             title: t('common.confirmDeleteViewTitle'),
@@ -845,18 +1117,88 @@ export function useContextMenuMenus(
         }
       },
     }),
-    [callbacks, dialogSetters]
+    [callbacks, copyText, dialogSetters, message, t]
+  );
+
+  // 「表 / 集合 / 视图 / 存储过程 / 函数 / 触发器 / 序列」目录节点的右键菜单
+  const getFolderMenu = useCallback(
+    (
+      connId: string,
+      database: string,
+      folderType: 'tables' | 'views' | 'procedures' | 'functions' | 'triggers' | 'sequences'
+    ): MenuProps => {
+      const conn = connections.find((c) => c.id === connId);
+      const isMongo = isMongoDBType(conn?.db_type);
+      const items: MenuProps['items'] = [];
+
+      if (folderType === 'tables') {
+        items.push(
+          isMongo
+            ? { key: 'create-collection', label: t('common.mongodb.createCollection'), icon: <PlusOutlined /> }
+            : { key: 'new-table', label: t('common.createNewTable'), icon: <PlusOutlined /> }
+        );
+        items.push({ type: 'divider' });
+      } else if (folderType === 'views' && !isMongo) {
+        items.push({ key: 'new-view', label: t('common.tree.newView'), icon: <PlusOutlined /> });
+        items.push({ type: 'divider' });
+      }
+      items.push({ key: 'refresh', label: t('common.refresh'), icon: <ReloadOutlined /> });
+      items.push({
+        key: 'new-query',
+        label: isMongo ? t('common.mongodb.openConsole') : t('common.sqlEditor.newQuery'),
+        icon: <PlayCircleOutlined />,
+      });
+
+      return {
+        items,
+        onClick: ({ key }) => {
+          if (key === 'refresh') {
+            callbacks.onDatabaseRefresh?.(connId, database);
+          } else if (key === 'new-query') {
+            callbacks.onNewQuery(connId, database);
+          } else if (key === 'new-table') {
+            callbacks.onTableNew?.(database);
+          } else if (key === 'new-view') {
+            callbacks.onViewCreate?.(database);
+          } else if (key === 'create-collection') {
+            promptCreateMongoCollection({
+              connectionId: connId,
+              database,
+              message,
+              t,
+              onDone: () => callbacks.onDatabaseRefresh?.(connId, database),
+            });
+          }
+        },
+      };
+    },
+    [callbacks, connections, message, t]
+  );
+
+  const getSequenceMenu = useCallback(
+    (sequenceName: string): MenuProps => ({
+      items: [{ key: 'copy-name', label: t('common.tree.copyName'), icon: <CopyOutlined /> }],
+      onClick: ({ key }) => {
+        if (key === 'copy-name') copyText(sequenceName);
+      },
+    }),
+    [copyText, t]
   );
 
   const getProcedureMenu = useCallback(
     (connId: string, procedureName: string, database?: string): MenuProps => ({
       items: [
+        { key: 'copy-name', label: t('common.tree.copyName'), icon: <CopyOutlined /> },
         {
           key: 'procedure-properties',
           label: t('common.procedureProperties'),
         },
       ],
       onClick: async ({ key }) => {
+        if (key === 'copy-name') {
+          copyText(procedureName);
+          return;
+        }
         if (key === 'procedure-properties') {
           dialogSetters.setPropertiesType('procedure');
           dialogSetters.setPropertiesTarget({ connId, name: procedureName, database });
@@ -873,18 +1215,23 @@ export function useContextMenuMenus(
         }
       },
     }),
-    [t, dialogSetters]
+    [copyText, t, dialogSetters]
   );
 
   const getFunctionMenu = useCallback(
     (connId: string, functionName: string, database?: string): MenuProps => ({
       items: [
+        { key: 'copy-name', label: t('common.tree.copyName'), icon: <CopyOutlined /> },
         {
           key: 'function-properties',
           label: t('common.functionProperties'),
         },
       ],
       onClick: async ({ key }) => {
+        if (key === 'copy-name') {
+          copyText(functionName);
+          return;
+        }
         if (key === 'function-properties') {
           dialogSetters.setPropertiesType('function');
           dialogSetters.setPropertiesTarget({ connId, name: functionName, database });
@@ -901,26 +1248,29 @@ export function useContextMenuMenus(
         }
       },
     }),
-    [t, dialogSetters]
+    [copyText, t, dialogSetters]
   );
 
   const getTriggerMenu = useCallback(
     (connId: string, trigger: import('../../../types/api').TriggerInfo, database?: string): MenuProps => ({
       items: [
+        { key: 'copy-name', label: t('common.tree.copyName'), icon: <CopyOutlined /> },
         {
           key: 'trigger-properties',
           label: t('common.triggerProperties'),
         },
       ],
       onClick: ({ key }) => {
-        if (key === 'trigger-properties') {
+        if (key === 'copy-name') {
+          copyText(trigger.name);
+        } else if (key === 'trigger-properties') {
           dialogSetters.setPropertiesType('trigger');
           dialogSetters.setPropertiesTarget({ connId, name: trigger.name, database, data: trigger });
           dialogSetters.setPropertiesOpen(true);
         }
       },
     }),
-    [t, dialogSetters]
+    [copyText, t, dialogSetters]
   );
 
   // 空白区域右键菜单（没点中任何节点的空白处）
@@ -960,11 +1310,13 @@ export function useContextMenuMenus(
     getGroupMenu,
     getDatabaseMenu,
     getSchemaMenu,
+    getFolderMenu,
     getTableMenu,
     getViewMenu,
     getProcedureMenu,
     getFunctionMenu,
     getTriggerMenu,
+    getSequenceMenu,
     getEmptyAreaMenu,
   };
 }

@@ -51,6 +51,11 @@ export function EnhancedConnectionTree(props: ConnectionTreeProps) {
     onCopyConnection,
     onDeleteConnection,
     onNewQuery,
+    onBrowseDatabase,
+    onDatabaseDropped,
+    onTableRenamed,
+    onTableNew,
+    onViewCreate,
     onOpenRoutine,
     onOpenTrigger,
     onDatabaseExpand,
@@ -86,6 +91,19 @@ export function EnhancedConnectionTree(props: ConnectionTreeProps) {
   // 空白区域右键菜单（受控，不参与 contextmenu 事件竞争）
   const [emptyMenuOpen, setEmptyMenuOpen] = useState(false);
   const [emptyMenuPos, setEmptyMenuPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  // 记录用户在树上实际点击的节点 key（如 db::conn::db0 / table::...），让子节点也能高亮，
+  // 若选中连接切到另一个连接则自动回退到 selectedId
+  const [selectedNodeKey, setSelectedNodeKey] = useState<string | null>(null);
+  const effectiveSelectedKeys = useMemo(() => {
+    if (!selectedId) return [];
+    if (
+      selectedNodeKey &&
+      (selectedNodeKey === selectedId || selectedNodeKey.includes(`::${selectedId}::`))
+    ) {
+      return [selectedNodeKey];
+    }
+    return [selectedId];
+  }, [selectedId, selectedNodeKey]);
 
   // 容器挂载/尺寸变化时测量高度（树在空态与正常态间切换会重新挂载，ref callback 处理）
   const attachTreeContainer = useCallback((el: HTMLDivElement | null) => {
@@ -273,6 +291,12 @@ export function EnhancedConnectionTree(props: ConnectionTreeProps) {
       onEditConnection,
       onDeleteConnection,
       onNewQuery,
+      onBrowseDatabase,
+      onDatabaseDropped,
+      onTableRenamed,
+      onTableNew,
+      onViewCreate,
+      onLoadDatabases,
       onExpandKeys,
       onDatabaseRefresh,
       onDatabaseClose,
@@ -322,12 +346,22 @@ export function EnhancedConnectionTree(props: ConnectionTreeProps) {
       onLoadDatabases,
       onTableOpen,
       onViewOpen,
+      onBrowseDatabase,
       onSelect,
       onTableSelect,
       onObjectTypeSelect,
       onClearSearch: handleClearSearchWithScroll,
     },
     { expandedKeysRef, connectionDatabasesRef, connectionsRef }
+  );
+
+  const handleTreeSelect = useCallback(
+    (keys: React.Key[]) => {
+      const key = keys[0] ? String(keys[0]) : null;
+      if (key) setSelectedNodeKey(key);
+      treeHandlers.handleSelect(keys);
+    },
+    [treeHandlers]
   );
 
   const handleRenameCommit = (groupId: string) => {
@@ -595,10 +629,10 @@ export function EnhancedConnectionTree(props: ConnectionTreeProps) {
               <Tree
                 ref={treeRef}
                 showIcon={false}
-                selectedKeys={selectedId ? [selectedId] : []}
+                selectedKeys={effectiveSelectedKeys}
                 expandedKeys={expandedKeys}
                 onExpand={(keys, info) => treeHandlers.handleExpand(keys, info)}
-                onSelect={treeHandlers.handleSelect}
+                onSelect={handleTreeSelect}
                 treeData={treeData}
                 draggable={isDraggable}
                 onDrop={handleDrop}

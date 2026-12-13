@@ -23,7 +23,7 @@ interface ViewNodeProps {
   onTableOpen: (tableName: string, database: string) => void;
   onViewOpen?: (viewName: string, database: string) => void;
   onContextMenu: (connId: string, tableName: string, database?: string) => MenuProps;
-  onNewQuery: (connId: string) => void;
+  onNewQuery: (connId: string, database?: string) => void;
 }
 
 export const ViewNode = React.memo<ViewNodeProps>(
@@ -111,7 +111,7 @@ export const ViewNode = React.memo<ViewNodeProps>(
               visible={hovered}
               onClick={(e) => {
                 e.stopPropagation();
-                onNewQuery(connId);
+                onNewQuery(connId, database);
               }}
             />
           )}

@@ -4,6 +4,7 @@ import type { ObjectTypeFilter, RoutineKind } from '../../../types/api';
 import { parseTreeKey } from '../utils/treeKeyParser';
 import type { ParsedTreeKey, TreeKeyType } from '../utils/treeKeyParser';
 import { qualifiedTableName } from '../../../utils/qualifiedName';
+import { isLeafDatabaseNoSQLType } from '../../../utils/dbTypes';
 
 /** 过程 / 函数 / 触发器 / 序列的目录（和其中的项）：对象页里各有一张对应的列表 */
 const ROUTINE_KIND: Partial<Record<TreeKeyType, RoutineKind>> = {
@@ -36,6 +37,7 @@ interface TreeHandlerCallbacks {
   onClearSearch?: (connectionId?: string) => void;
   onTableOpen: (tableName: string, database?: string) => void;
   onViewOpen?: (viewName: string, database?: string) => void;
+  onBrowseDatabase?: (connectionId: string, database: string) => void;
   onSelect: (id: string | null) => void;
   onTableSelect: (table: string | null, database?: string) => void;
   onObjectTypeSelect?: (objectType: ObjectTypeFilter, database?: string, schema?: string) => void;
@@ -132,6 +134,16 @@ export function useTreeHandlers(
           callbacks.onTableOpen(objectName(parsed), parsed.database);
         }
       } else if (parsed.type === 'database' && parsed.connectionId && parsed.database) {
+        const conn = connections.find((c) => c.id === parsed.connectionId);
+        // NoSQL 叶子库节点（Redis DB / ES 索引 / InfluxDB Bucket 等）：双击直接选中并在右侧打开独立浏览 Tab
+        if (isLeafDatabaseNoSQLType(conn?.db_type)) {
+          callbacks.onSelect(parsed.connectionId);
+          callbacks.onTableSelect(null, parsed.database);
+          callbacks.onObjectTypeSelect?.('all', parsed.database);
+          callbacks.onBrowseDatabase?.(parsed.connectionId, parsed.database);
+          return;
+        }
+
         const dbKey = `db::${parsed.connectionId}::${parsed.database}`;
         const isExpanded = refs.expandedKeysRef.current.some((k) => k.startsWith(dbKey));
 
@@ -232,6 +244,8 @@ export function useTreeHandlers(
 
       // Handle database expand
       if (parsed.type === 'database' && info.expanded && parsed.connectionId && parsed.database) {
+        const conn = connections.find((c) => c.id === parsed.connectionId);
+        if (isLeafDatabaseNoSQLType(conn?.db_type)) return;
         const dbList = refs.connectionDatabasesRef.current[parsed.connectionId] || [];
         const db = dbList.find((d: any) => d.database === parsed.database);
         if (db?.loadFailed) return;
@@ -288,6 +302,10 @@ export function useTreeHandlers(
         callbacks.onSelect(parsed.connectionId);
         callbacks.onTableSelect(null, parsed.database);
         callbacks.onObjectTypeSelect?.('all', parsed.database, parsed.schema);
+      } else if (parsed.type === 'database' && parsed.connectionId && parsed.database) {
+        callbacks.onSelect(parsed.connectionId);
+        callbacks.onTableSelect(null, parsed.database);
+        callbacks.onObjectTypeSelect?.('all', parsed.database);
       } else if (parsed.type === 'database' && parsed.connectionId) {
         callbacks.onSelect(parsed.connectionId);
       } else if (parsed.type === 'tables-folder' && parsed.connectionId && parsed.database) {

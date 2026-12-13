@@ -20,6 +20,7 @@ import {
   DisconnectDatabase,
   DownloadUpdate,
   DumpDatabaseToFile,
+  DropDatabase,
   DropTable,
   DropUser,
   DropView,
@@ -734,6 +735,10 @@ export const api = {
 
   async dropTable(connectionId: string, tableName: string, database?: string): Promise<void> {
     await DropTable(connectionId, tableName, database ?? null);
+  },
+
+  async dropDatabase(connectionId: string, database: string): Promise<void> {
+    await DropDatabase(connectionId, database);
   },
 
   async dropView(connectionId: string, viewName: string, database?: string): Promise<void> {

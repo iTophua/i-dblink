@@ -43,6 +43,7 @@ import type {
 } from '../../types/api';
 import { parseRedisDbIndex } from '../../utils/dbTypes';
 import { getErrorMessage } from '../../utils/getErrorMessage';
+import { useNosqlRefresh } from '../../hooks/useNosqlRefresh';
 import { EnhancedEmptyState } from '../LoadingStates';
 import { RedisConsole } from './RedisConsole';
 
@@ -342,6 +343,11 @@ export const RedisBrowser: React.FC<RedisBrowserProps> = ({ connectionId, databa
       void loadKeyDetail(selectedKey);
     }
   };
+
+  useNosqlRefresh(connectionId, database, () => {
+    void loadDatabases();
+    void scanKeys(0, false);
+  });
 
   const handleSaveString = async () => {
     if (!keyDetail) return;

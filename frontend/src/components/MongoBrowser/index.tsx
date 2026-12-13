@@ -30,6 +30,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import type { IndexInfo, MongoDocument } from '../../types/api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
+import { useNosqlRefresh } from '../../hooks/useNosqlRefresh';
 import { EnhancedEmptyState } from '../LoadingStates';
 
 export interface MongoBrowserProps {
@@ -162,6 +163,11 @@ export const MongoBrowser: React.FC<MongoBrowserProps> = ({
       alive = false;
     };
   }, [collection, connectionId, database, message, viewMode]);
+
+  // 连接树上刷新库 / 清空 / 删除集合后跟着重拉文档
+  useNosqlRefresh(connectionId, database, () => {
+    setReloadTick((n) => n + 1);
+  });
 
   const handleApplyQuery = () => {
     setPage(1);

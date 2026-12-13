@@ -70,6 +70,7 @@ func RegisterRoutes(mux *http.ServeMux, manager *db.Manager) {
 	mux.HandleFunc("POST /execute-ddl", recoverMiddleware(h.ExecuteDDL))
 	mux.HandleFunc("POST /truncate-table", recoverMiddleware(h.TruncateTable))
 	mux.HandleFunc("POST /drop-table", recoverMiddleware(h.DropTable))
+	mux.HandleFunc("POST /drop-database", recoverMiddleware(h.DropDatabase))
 	mux.HandleFunc("POST /drop-view", recoverMiddleware(h.DropView))
 	mux.HandleFunc("POST /rename-table", recoverMiddleware(h.RenameTable))
 	mux.HandleFunc("POST /table-maintenance", recoverMiddleware(h.MaintainTable))

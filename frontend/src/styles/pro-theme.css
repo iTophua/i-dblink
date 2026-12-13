@@ -182,6 +182,26 @@
   background: linear-gradient(135deg, #0E7490, #0369A1);
 }
 
+.pro-db-mariadb {
+  background: linear-gradient(135deg, #0F766E, #0E7490);
+}
+
+.pro-db-tidb {
+  background: linear-gradient(135deg, #C2410C, #9A3412);
+}
+
+.pro-db-oceanbase {
+  background: linear-gradient(135deg, #1D4ED8, #1E40AF);
+}
+
+.pro-db-doris {
+  background: linear-gradient(135deg, #047857, #0F766E);
+}
+
+.pro-db-starrocks {
+  background: linear-gradient(135deg, #4338CA, #3730A3);
+}
+
 .pro-db-postgresql,
 .pro-db-kingbase,
 .pro-db-highgo,
@@ -189,9 +209,17 @@
   background: linear-gradient(135deg, #4F46E5, #7C3AED);
 }
 
-/* MariaDB 沿用 MySQL 的青蓝；此前没有这一类，徽标透明、白字在浅色模式下看不见 */
-.pro-db-mariadb {
-  background: linear-gradient(135deg, #0E7490, #0369A1);
+.pro-db-cockroachdb {
+  background: linear-gradient(135deg, #3730A3, #4F46E5);
+}
+
+.pro-db-opengauss,
+.pro-db-gaussdb {
+  background: linear-gradient(135deg, #BE123C, #9F1239);
+}
+
+.pro-db-redshift {
+  background: linear-gradient(135deg, #7E22CE, #581C87);
 }
 
 .pro-db-clickhouse {
@@ -216,6 +244,26 @@
 
 .pro-db-dameng {
   background: linear-gradient(135deg, #BE185D, #9D174D);
+}
+
+.pro-db-redis {
+  background: linear-gradient(135deg, #DC2626, #991B1B);
+}
+
+.pro-db-valkey {
+  background: linear-gradient(135deg, #4338CA, #6D28D9);
+}
+
+.pro-db-mongodb {
+  background: linear-gradient(135deg, #15803D, #166534);
+}
+
+.pro-db-elasticsearch {
+  background: linear-gradient(135deg, #0E7490, #155E75);
+}
+
+.pro-db-influxdb {
+  background: linear-gradient(135deg, #6D28D9, #4C1D95);
 }
 
 .pro-db-default {

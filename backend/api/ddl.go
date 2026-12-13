@@ -279,19 +279,9 @@ func (h *Handler) RenameTable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	oldRef := buildTableRef(req.OldName, req.Database, dbType)
-	newRef := quoteIdent(req.NewName, dbType)
+	sql := buildRenameTableSQL(dbType, req.Database, req.OldName, req.NewName)
 
-	var sql string
-	switch dbType {
-	case "mysql", "sqlite":
-		sql = fmt.Sprintf("ALTER TABLE %s RENAME TO %s", oldRef, newRef)
-	default:
-		// PostgreSQL, Kingbase, Highgo, VastBase, Dameng, etc
-		sql = fmt.Sprintf("ALTER TABLE %s RENAME TO %s", oldRef, newRef)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 
 	_, err = exec.ExecContext(ctx, sql)
@@ -302,6 +292,22 @@ func (h *Handler) RenameTable(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(models.GenericResponse{})
+}
+
+func buildRenameTableSQL(dbType, database, oldName, newName string) string {
+	oldRef := buildTableRef(oldName, database, dbType)
+	switch db.SQLFamily(dbType) {
+	case "mysql":
+		// MySQL 的 RENAME TO 要求同库时也带库名，否则会落到当前会话默认库
+		newRef := buildTableRef(newName, database, dbType)
+		return fmt.Sprintf("RENAME TABLE %s TO %s", oldRef, newRef)
+	case "sqlserver":
+		// SQL Server 不支持 ALTER TABLE RENAME TO，走 sp_rename（新名不能带 schema）
+		return fmt.Sprintf("EXEC sp_rename %s, %s", escapeStringLiteral(oldRef), escapeStringLiteral(newName))
+	default:
+		// PostgreSQL 系、SQLite、Oracle、达梦、ClickHouse 等：新名是裸表名，留在原 schema 里
+		return fmt.Sprintf("ALTER TABLE %s RENAME TO %s", oldRef, quoteIdent(newName, dbType))
+	}
 }
 
 // MaintainTable 表维护操作(OPTIMIZE/ANALYZE/REPAIR)

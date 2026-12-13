@@ -782,6 +782,37 @@ function MainLayoutComponent() {
               onCopyConnection={connMgr.handleCopyConnection}
               onDeleteConnection={connMgr.handleDeleteConnection}
               onNewQuery={connMgr.handleNewQuery}
+              onBrowseDatabase={(connectionId, database) => {
+                connMgr.setSelectedConnectionId(connectionId);
+                connMgr.setSelectedDatabase(database);
+                connMgr.setSelectedTable(null);
+                tabMgr.setTableToOpen(null);
+                setTimeout(() => {
+                  tabMgr.setTableToOpen({ name: database, database, connectionId });
+                }, 0);
+              }}
+              onDatabaseDropped={connMgr.handleDatabaseDropped}
+              onTableRenamed={(connectionId, database, oldName) => {
+                tabPanelRef.current?.closeTableTab(connectionId, database, oldName);
+                if (
+                  connMgr.selectedConnectionId === connectionId &&
+                  connMgr.selectedDatabase === database &&
+                  connMgr.selectedTable === oldName
+                ) {
+                  connMgr.setSelectedTable(null);
+                }
+              }}
+              onTableNew={(database) => {
+                tabPanelRef.current?.openDesignerTab(undefined, database);
+              }}
+              onViewCreate={(database) => {
+                tabPanelRef.current?.openSqlTab({
+                  connectionId: connMgr.selectedConnectionId ?? undefined,
+                  database: database ?? connMgr.selectedDatabase,
+                  title: t('common.tree.newView'),
+                  defaultQuery: 'CREATE VIEW new_view AS\nSELECT * FROM table_name;\n',
+                });
+              }}
               onDatabaseExpand={connMgr.handleDatabaseExpand}
               onDatabaseRefresh={connMgr.handleDatabaseRefresh}
               onDatabaseClose={connMgr.handleDatabaseClose}

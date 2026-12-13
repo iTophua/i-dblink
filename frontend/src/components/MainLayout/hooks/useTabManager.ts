@@ -13,11 +13,12 @@ interface UseTabManagerParams {
 export function useTabManager({ selectedConnectionId, connections }: UseTabManagerParams) {
   const { t } = useTranslation();
 
-  // 双击表时触发，用于在 TabPanel 中打开新 Tab
+  // 双击表或 NoSQL 库节点时触发，用于在 TabPanel 中打开新 Tab
   const [tableToOpen, setTableToOpen] = useState<{
     name: string;
     database?: string;
     isView?: boolean;
+    connectionId?: string;
   } | null>(null);
   const [sqlTabCount, setSqlTabCount] = useState(0);
   const [activeTabInfo, setActiveTabInfo] = useState<ActiveTabInfo>({

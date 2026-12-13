@@ -1255,7 +1255,8 @@
       "flushDb": "清空当前库 (FLUSHDB)",
       "confirmFlushTitle": "确认清空 Redis 逻辑库",
       "confirmFlushContent": "将执行 FLUSHDB 清空 {{name}} 中的所有 Key，此操作不可恢复。",
-      "flushed": "已清空 {{name}}"
+      "flushed": "已清空 {{name}}",
+      "consoleTabTitle": "Redis CLI"
     },
     "mongodb": {
       "selectDatabase": "选择数据库",
@@ -1285,7 +1286,22 @@
       "openConsole": "打开 MongoDB 控制台",
       "createCollection": "新建集合",
       "collectionName": "集合名称",
-      "collectionCreated": "集合 {{name}} 创建成功"
+      "collectionCreated": "集合 {{name}} 创建成功",
+      "consoleTabTitle": "Mongo Shell",
+      "browseDocuments": "浏览文档",
+      "collectionProperties": "集合属性与索引",
+      "clearCollection": "清空集合",
+      "dropCollection": "删除集合",
+      "confirmClearCollectionTitle": "确认清空集合",
+      "confirmClearCollectionContent": "确定要清空集合 \"{{name}}\" 中的所有文档吗？此操作不可撤销。",
+      "confirmDropCollectionTitle": "确认删除集合",
+      "confirmDropCollectionContent": "确定要删除集合 \"{{name}}\" 吗？此操作不可撤销。",
+      "collectionCleared": "集合 \"{{name}}\" 已清空",
+      "collectionDropped": "集合 \"{{name}}\" 已删除",
+      "collectionsCount": "集合 ({{count}})",
+      "collectionsLoading": "加载集合中...",
+      "clickToLoadCollections": "点击展开加载集合",
+      "noCollections": "暂无集合"
     },
     "elasticsearch": {
       "clearResponse": "清空响应",
@@ -1311,7 +1327,11 @@
       "indexDeleted": "索引 {{name}} 已删除",
       "indexNamePlaceholder": "索引名称（小写字母/数字/连字符），如 app-logs",
       "docIdOptional": "文档 _id（留空自动生成）",
-      "openConsole": "打开 REST 控制台"
+      "openConsole": "打开 REST 控制台",
+      "consoleTabTitle": "ES REST",
+      "indexName": "索引名称",
+      "deleteIndex": "删除索引",
+      "confirmDeleteIndex": "确认删除索引"
     },
     "influxdb": {
       "selectBucket": "选择 Bucket",
@@ -1325,7 +1345,8 @@
       "writePoints": "写入数据点",
       "writeSuccess": "数据点写入成功",
       "runFluxHint": "点击左侧 Measurement 或编写 Flux 脚本并执行",
-      "openFlux": "打开 Flux 查询"
+      "openFlux": "打开 Flux 查询",
+      "consoleTabTitle": "Flux 查询"
     },
     "dragToReorder": "拖动以重新排序",
     "columnName": "列名",
@@ -2754,6 +2775,26 @@
       "progRowsUnknown": "已导出 {{done}} 行",
       "progSpeed": "{{speed}} 行/秒",
       "progEta": "预计剩余 {{eta}}"
+    },
+    "statusBar": {
+      "db": "DB",
+      "index": "索引",
+      "bucket": "Bucket",
+      "collection": "集合"
+    },
+    "tree": {
+      "browseKeys": "浏览键空间",
+      "browseIndex": "浏览索引文档",
+      "browseBucket": "浏览 Bucket 数据",
+      "copyName": "复制名称",
+      "dropDatabase": "删除数据库",
+      "confirmDropDatabaseTitle": "确认删除数据库",
+      "confirmDropDatabaseContent": "确定要永久删除数据库 \"{{name}}\" 吗？所有数据将无法恢复。",
+      "databaseDropped": "数据库 \"{{name}}\" 已删除",
+      "renameTable": "重命名表",
+      "renameCollection": "重命名集合",
+      "renamed": "已重命名为 \"{{name}}\"",
+      "newView": "新建视图"
     }
   }
 }

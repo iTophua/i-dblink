@@ -25,9 +25,13 @@ import {
   CopyOutlined,
   CodeOutlined,
   InfoCircleOutlined,
+  FileTextOutlined,
 } from '@ant-design/icons';
 import { useAppStore } from '../stores/appStore';
 import { useDatabase } from '../hooks/useApi';
+import { isMongoDBType, isMySQLFamilyType, isPostgresFamilyType } from '../utils/dbTypes';
+import { isBaseTable, isView } from './ConnectionTree/utils/tableTypeHelpers';
+import { promptCreateMongoCollection } from './ConnectionTree/utils/nosqlPrompts';
 
 const VIEW_MODE_STORAGE_KEY = 'tablelist-viewmode';
 const COLUMN_WIDTHS_STORAGE_KEY = 'tablelist-col-widths';
@@ -550,20 +554,27 @@ function TableListComponent({
   const dbType = useAppStore(
     (state) => state.connections.find((c) => c.id === connectionId)?.db_type
   );
+  const isMongo = isMongoDBType(dbType);
 
   const columns = useMemo<ColumnDef[]>(() => {
-    const isMySQL = dbType === 'mysql' || dbType === 'mariadb';
+    const isMySQL = isMySQLFamilyType(dbType);
     const hasComment =
       !dbType ||
       isMySQL ||
-      ['postgresql', 'kingbase', 'highgo', 'vastbase', 'sqlserver', 'oracle'].includes(
-        dbType || ''
-      );
+      isPostgresFamilyType(dbType) ||
+      ['sqlserver', 'oracle', 'dameng'].includes(dbType || '');
     const showDetail = !dbType || isMySQL;
 
     // 表名下限 320px、注释 140px：打开右侧表详情面板缩窄列表时，不再把表名硬压到 160px 截断，
     // 列总宽超出视口后走横向滚动（表头与行同步）
     const cols: ColumnDef[] = [{ key: 'table_name', width: 'minmax(320px, 1.5fr)' }];
+    if (isMongo) {
+      cols.push(
+        { key: 'row_count', width: '96px', align: 'right' },
+        { key: 'data_size', width: '96px', align: 'right' }
+      );
+      return cols;
+    }
     if (hasComment) {
       cols.push({ key: 'comment', width: 'minmax(140px, 1fr)' });
     }
@@ -577,7 +588,7 @@ function TableListComponent({
       );
     }
     return cols;
-  }, [dbType]);
+  }, [dbType, isMongo]);
 
   // 用户拖动过的列宽覆盖（px），持久化到 localStorage；未覆盖的列用上面的弹性默认值
   const [colWidths, setColWidths] = useState<Record<string, number>>(() => {
@@ -760,8 +771,96 @@ function TableListComponent({
     [selectedRow]
   );
 
+  const openCreateCollection = useCallback(() => {
+    if (!database) return;
+    promptCreateMongoCollection({
+      connectionId,
+      database,
+      message,
+      t,
+      onDone: () => {
+        void refreshTablesRef();
+        window.dispatchEvent(
+          new CustomEvent('refresh-connection-tree', { detail: { connectionId, database } })
+        );
+      },
+    });
+  }, [connectionId, database, message, refreshTablesRef, t]);
+
   const contextMenu = useMemo(() => {
     const table = contextTarget;
+    if (isMongo) {
+      return {
+        items: [
+          {
+            key: 'open',
+            icon: <FolderOpenOutlined />,
+            label: t('common.mongodb.browseDocuments'),
+            disabled: !table,
+            onClick: () => table && onTableOpen?.(table, database),
+          },
+          { type: 'divider' as const, key: 'd1' },
+          {
+            key: 'newCollection',
+            icon: <PlusOutlined />,
+            label: t('common.mongodb.createCollection'),
+            disabled: !contextReady,
+            onClick: openCreateCollection,
+          },
+          {
+            key: 'copyName',
+            icon: <CopyOutlined />,
+            label: t('common.tree.copyName'),
+            disabled: !table,
+            onClick: () => {
+              if (table) navigator.clipboard.writeText(table).catch(() => {});
+            },
+          },
+          { type: 'divider' as const, key: 'd2' },
+          {
+            key: 'truncate',
+            icon: <ClearOutlined />,
+            danger: true,
+            label: t('common.mongodb.clearCollection'),
+            disabled: !table,
+            onClick: () => {
+              if (!table) return;
+              appModal.confirm({
+                title: t('common.mongodb.confirmClearCollectionTitle'),
+                content: t('common.mongodb.confirmClearCollectionContent', { name: table }),
+                okText: t('common.clearLabel'),
+                okType: 'danger',
+                onOk: () => onTableTruncate?.(table, database),
+              });
+            },
+          },
+          {
+            key: 'drop',
+            icon: <DeleteOutlined />,
+            danger: true,
+            label: t('common.mongodb.dropCollection'),
+            disabled: !table,
+            onClick: () => {
+              if (!table) return;
+              appModal.confirm({
+                title: t('common.mongodb.confirmDropCollectionTitle'),
+                content: t('common.mongodb.confirmDropCollectionContent', { name: table }),
+                okText: t('common.delete'),
+                okType: 'danger',
+                onOk: () => onTableDelete?.(table, database),
+              });
+            },
+          },
+          { type: 'divider' as const, key: 'd3' },
+          {
+            key: 'refresh',
+            icon: <ReloadOutlined />,
+            label: t('common.tableList.contextMenu.refresh'),
+            onClick: () => refreshTablesRef(),
+          },
+        ],
+      };
+    }
     return {
       items: [
         {
@@ -865,6 +964,8 @@ function TableListComponent({
   }, [
     contextTarget,
     contextReady,
+    isMongo,
+    openCreateCollection,
     t,
     database,
     onTableOpen,
@@ -928,10 +1029,10 @@ function TableListComponent({
     let viewCount = 0;
     const filtered = tables.filter((t) => {
       if (schema && t.schema && t.schema !== schema) return false;
-      if (t.table_type === 'BASE TABLE') {
+      if (isBaseTable(t.table_type)) {
         tableCount++;
         return objectType === 'table' || objectType === 'all';
-      } else if (t.table_type === 'VIEW') {
+      } else if (isView(t.table_type)) {
         viewCount++;
         return objectType === 'view' || objectType === 'all';
       }
@@ -1045,7 +1146,7 @@ function TableListComponent({
       >
         <Space size="small">
           <Tooltip
-            title={t('common.globalSearch.openTable')}
+            title={isMongo ? t('common.mongodb.browseDocuments') : t('common.globalSearch.openTable')}
             open={!selectedRow ? false : undefined}
           >
             <span>
@@ -1055,30 +1156,35 @@ function TableListComponent({
                 disabled={!selectedRow}
                 title={selectedRow ? '' : t('common.pleaseSelectATable')}
                 onClick={() => selectedRow && onTableOpen?.(selectedRow, database)}
-              aria-label={t('common.globalSearch.openTable')}
+                aria-label={isMongo ? t('common.mongodb.browseDocuments') : t('common.globalSearch.openTable')}
               />
             </span>
           </Tooltip>
-          <Tooltip title={t('common.designTable')} open={!selectedRow ? false : undefined}>
+          {!isMongo && (
+            <Tooltip title={t('common.designTable')} open={!selectedRow ? false : undefined}>
+              <span>
+                <Button
+                  icon={<EditOutlined />}
+                  size="small"
+                  disabled={!selectedRow}
+                  title={selectedRow ? '' : t('common.pleaseSelectATable')}
+                  onClick={() => selectedRow && onTableDesign?.(selectedRow, database)}
+                  aria-label={t('common.designTable')}
+                />
+              </span>
+            </Tooltip>
+          )}
+          <Tooltip title={isMongo ? t('common.mongodb.createCollection') : t('common.createNewTable')}>
             <span>
               <Button
-                icon={<EditOutlined />}
+                icon={<PlusOutlined />}
                 size="small"
-                disabled={!selectedRow}
-                title={selectedRow ? '' : t('common.pleaseSelectATable')}
-                onClick={() => selectedRow && onTableDesign?.(selectedRow, database)}
-              aria-label={t('common.designTable')}
+                onClick={isMongo ? openCreateCollection : onTableNew}
+                aria-label={isMongo ? t('common.mongodb.createCollection') : t('common.createNewTable')}
               />
             </span>
           </Tooltip>
-          <Tooltip title={t('common.createNewTable')}>
-            <span>
-              <Button icon={<PlusOutlined />} size="small" onClick={onTableNew}
-                aria-label={t('common.createNewTable')}
-              />
-            </span>
-          </Tooltip>
-          {onOpenER && (
+          {!isMongo && onOpenER && (
             <Tooltip title={t('common.mainLayout.viewERDiagram')}>
               <span>
                 <Button
@@ -1086,12 +1192,15 @@ function TableListComponent({
                   size="small"
                   onClick={onOpenER}
                   data-testid="table-list-open-er"
-                aria-label={t('common.mainLayout.viewERDiagram')}
+                  aria-label={t('common.mainLayout.viewERDiagram')}
                 />
               </span>
             </Tooltip>
           )}
-          <Tooltip title={t('common.truncateTable')} open={!selectedRow ? false : undefined}>
+          <Tooltip
+            title={isMongo ? t('common.mongodb.clearCollection') : t('common.truncateTable')}
+            open={!selectedRow ? false : undefined}
+          >
             <span>
               <Button
                 icon={<ClearOutlined />}
@@ -1102,74 +1211,85 @@ function TableListComponent({
                 onClick={() => {
                   if (selectedRow) {
                     appModal.confirm({
-                      title: t('common.confirmTruncateTable'),
-                      content: t('common.confirmTruncateTableContent', { tableName: selectedRow }),
-                      okText: t('common.truncate'),
+                      title: isMongo
+                        ? t('common.mongodb.confirmClearCollectionTitle')
+                        : t('common.confirmTruncateTable'),
+                      content: isMongo
+                        ? t('common.mongodb.confirmClearCollectionContent', { name: selectedRow })
+                        : t('common.confirmTruncateTableContent', { tableName: selectedRow }),
+                      okText: isMongo ? t('common.clearLabel') : t('common.truncate'),
                       okType: 'danger',
                       onOk: () => onTableTruncate?.(selectedRow, database),
                     });
                   }
                 }}
-              aria-label={t('common.truncateTable')}
+                aria-label={isMongo ? t('common.mongodb.clearCollection') : t('common.truncateTable')}
               />
             </span>
           </Tooltip>
-          <Tooltip title={t('common.copyTable.title')} open={!selectedRow ? false : undefined}>
-            <span>
-              <Button
-                icon={<CopyOutlined />}
-                size="small"
-                disabled={!selectedRow}
-                title={selectedRow ? '' : t('common.pleaseSelectATable')}
-                onClick={() => {
-                  if (selectedRow) {
-                    const newName = `${selectedRow}_copy`;
-                    const inputId = `copy-table-name-${++nextCopyIdRef.current}`;
-                    appModal.confirm({
-                      title: t('common.copyTable.title'),
-                      okText: t('common.copy'),
-                      content: (
-                        <div>
-                          <p>{t('common.willCopyTable', { tableName: selectedRow })}</p>
-                          <input
-                            id={inputId}
-                            autoFocus
-                            defaultValue={newName}
-                            style={{
-                              width: '100%',
-                              padding: 4,
-                              border: '1px solid var(--border)',
-                              borderRadius: 4,
-                              background: 'var(--background)',
-                              color: 'var(--text-primary)',
-                            }}
-                          />
-                        </div>
-                      ),
-                      getContainer: false,
-                      onOk: () => {
-                        onTableCopy?.(selectedRow, database);
-                      },
-                    });
-                  }
-                }}
-              aria-label={t('common.copyTable.title')}
-              />
-            </span>
-          </Tooltip>
-          <Tooltip title={t('common.dumpSql')} open={!selectedRow ? false : undefined}>
-            <span>
-              <Button
-                icon={<CodeOutlined />}
-                size="small"
-                disabled={!selectedRow}
-                title={selectedRow ? '' : t('common.pleaseSelectATable')}
-                onClick={() => selectedRow && onTableDump?.(selectedRow, database)}
-              aria-label={t('common.dumpSql')}
-              />
-            </span>
-          </Tooltip>
-          <Tooltip title={t('common.dropTable')} open={!selectedRow ? false : undefined}>
+          {!isMongo && (
+            <Tooltip title={t('common.copyTable.title')} open={!selectedRow ? false : undefined}>
+              <span>
+                <Button
+                  icon={<CopyOutlined />}
+                  size="small"
+                  disabled={!selectedRow}
+                  title={selectedRow ? '' : t('common.pleaseSelectATable')}
+                  onClick={() => {
+                    if (selectedRow) {
+                      const newName = `${selectedRow}_copy`;
+                      const inputId = `copy-table-name-${++nextCopyIdRef.current}`;
+                      appModal.confirm({
+                        title: t('common.copyTable.title'),
+                        okText: t('common.copy'),
+                        content: (
+                          <div>
+                            <p>{t('common.willCopyTable', { tableName: selectedRow })}</p>
+                            <input
+                              id={inputId}
+                              autoFocus
+                              defaultValue={newName}
+                              style={{
+                                width: '100%',
+                                padding: 4,
+                                border: '1px solid var(--border)',
+                                borderRadius: 4,
+                                background: 'var(--background)',
+                                color: 'var(--text-primary)',
+                              }}
+                            />
+                          </div>
+                        ),
+                        getContainer: false,
+                        onOk: () => {
+                          onTableCopy?.(selectedRow, database);
+                        },
+                      });
+                    }
+                  }}
+                  aria-label={t('common.copyTable.title')}
+                />
+              </span>
+            </Tooltip>
+          )}
+          {!isMongo && (
+            <Tooltip title={t('common.dumpSql')} open={!selectedRow ? false : undefined}>
+              <span>
+                <Button
+                  icon={<CodeOutlined />}
+                  size="small"
+                  disabled={!selectedRow}
+                  title={selectedRow ? '' : t('common.pleaseSelectATable')}
+                  onClick={() => selectedRow && onTableDump?.(selectedRow, database)}
+                  aria-label={t('common.dumpSql')}
+                />
+              </span>
+            </Tooltip>
+          )}
+          <Tooltip
+            title={isMongo ? t('common.mongodb.dropCollection') : t('common.dropTable')}
+            open={!selectedRow ? false : undefined}
+          >
             <span>
               <Button
                 icon={<DeleteOutlined />}
@@ -1180,39 +1300,47 @@ function TableListComponent({
                 onClick={() => {
                   if (selectedRow) {
                     appModal.confirm({
-                      title: t('common.confirmDelete'),
-                      content: t('common.confirmDropTable', { tableName: selectedRow }),
+                      title: isMongo
+                        ? t('common.mongodb.confirmDropCollectionTitle')
+                        : t('common.confirmDelete'),
+                      content: isMongo
+                        ? t('common.mongodb.confirmDropCollectionContent', { name: selectedRow })
+                        : t('common.confirmDropTable', { tableName: selectedRow }),
                       okText: t('common.delete'),
                       okType: 'danger',
                       onOk: () => onTableDelete?.(selectedRow, database),
                     });
                   }
                 }}
-              aria-label={t('common.dropTable')}
+                aria-label={isMongo ? t('common.mongodb.dropCollection') : t('common.dropTable')}
               />
             </span>
           </Tooltip>
-          <div style={{ width: 1, height: 20, background: 'var(--border)' }} />
-          <Tooltip title={t('common.importWizard')}>
-            <span>
-              <Button
-                icon={<ImportOutlined />}
-                size="small"
-                onClick={() => onImport?.(selectedRow || '', database)}
-              aria-label={t('common.importWizard')}
-              />
-            </span>
-          </Tooltip>
-          <Tooltip title={t('common.exportWizard')}>
-            <span>
-              <Button
-                icon={<ExportOutlined />}
-                size="small"
-                onClick={() => onExport?.(selectedRow || '', database)}
-              aria-label={t('common.exportWizard')}
-              />
-            </span>
-          </Tooltip>
+          {!isMongo && (
+            <>
+              <div style={{ width: 1, height: 20, background: 'var(--border)' }} />
+              <Tooltip title={t('common.importWizard')}>
+                <span>
+                  <Button
+                    icon={<ImportOutlined />}
+                    size="small"
+                    onClick={() => onImport?.(selectedRow || '', database)}
+                    aria-label={t('common.importWizard')}
+                  />
+                </span>
+              </Tooltip>
+              <Tooltip title={t('common.exportWizard')}>
+                <span>
+                  <Button
+                    icon={<ExportOutlined />}
+                    size="small"
+                    onClick={() => onExport?.(selectedRow || '', database)}
+                    aria-label={t('common.exportWizard')}
+                  />
+                </span>
+              </Tooltip>
+            </>
+          )}
           <Tooltip title={t('common.refresh')}>
             <span>
               <Button
@@ -1220,7 +1348,7 @@ function TableListComponent({
                 size="small"
                 onClick={refreshTablesRef}
                 loading={loading}
-              aria-label={t('common.refresh')}
+                aria-label={t('common.refresh')}
               />
             </span>
           </Tooltip>
@@ -1254,21 +1382,23 @@ function TableListComponent({
                   border: '1px solid var(--color-primary-alpha-30)',
                 }}
               >
-                {t('common.dumpDialog.tables')} {tableCount}
+                {isMongo ? t('common.statusBar.collection') : t('common.dumpDialog.tables')} {tableCount}
               </Tag>
-              <Tag
-                style={{
-                  margin: 0,
-                  padding: '0 7px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  background: 'var(--color-info-alpha-15)',
-                  color: 'var(--color-info)',
-                  border: '1px solid var(--color-info-alpha-30)',
-                }}
-              >
-                {t('common.databaseProperties.views')} {viewCount}
-              </Tag>
+              {(!isMongo || viewCount > 0) && (
+                <Tag
+                  style={{
+                    margin: 0,
+                    padding: '0 7px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    background: 'var(--color-info-alpha-15)',
+                    color: 'var(--color-info)',
+                    border: '1px solid var(--color-info-alpha-30)',
+                  }}
+                >
+                  {t('common.databaseProperties.views')} {viewCount}
+                </Tag>
+              )}
             </>
           ) : objectType === 'table' ? (
             <Tag
@@ -1282,7 +1412,7 @@ function TableListComponent({
                 border: '1px solid var(--color-primary-alpha-30)',
               }}
             >
-              {t('common.dumpDialog.tables')} {tableCount}
+              {isMongo ? t('common.statusBar.collection') : t('common.dumpDialog.tables')} {tableCount}
             </Tag>
           ) : (
             <Tag
@@ -1314,17 +1444,19 @@ function TableListComponent({
               />
             </span>
           </Tooltip>
-          <Tooltip title={showDetail ? t('common.hideDetail') : t('common.showDetail')}>
-            <span>
-              <Button
-                icon={<InfoCircleOutlined />}
-                size="small"
-                type={showDetail ? 'primary' : 'text'}
-                onClick={() => setShowDetail((prev) => !prev)}
-              aria-label={showDetail ? t('common.hideDetail') : t('common.showDetail')}
-              />
-            </span>
-          </Tooltip>
+          {!isMongo && (
+            <Tooltip title={showDetail ? t('common.hideDetail') : t('common.showDetail')}>
+              <span>
+                <Button
+                  icon={<InfoCircleOutlined />}
+                  size="small"
+                  type={showDetail ? 'primary' : 'text'}
+                  onClick={() => setShowDetail((prev) => !prev)}
+                  aria-label={showDetail ? t('common.hideDetail') : t('common.showDetail')}
+                />
+              </span>
+            </Tooltip>
+          )}
         </Space>
       </div>
 
@@ -1416,18 +1548,25 @@ function TableListComponent({
                     />
                   ) : (
                     <EnhancedEmptyState
-                      icon={<TableOutlined />}
-                      title={t('common.noTables')}
-                      description={t('common.tableList.emptyHint')}
+                      icon={isMongo ? <FileTextOutlined /> : <TableOutlined />}
+                      title={isMongo ? t('common.mongodb.noCollections') : t('common.noTables')}
+                      description={isMongo ? undefined : t('common.tableList.emptyHint')}
                       action={
-                        onTableNew
+                        isMongo
                           ? {
-                              label: t('common.tableList.contextMenu.newTable'),
-                              onClick: onTableNew,
+                              label: t('common.mongodb.createCollection'),
+                              onClick: openCreateCollection,
                               icon: <PlusOutlined />,
                               type: 'primary',
                             }
-                          : undefined
+                          : onTableNew
+                            ? {
+                                label: t('common.tableList.contextMenu.newTable'),
+                                onClick: onTableNew,
+                                icon: <PlusOutlined />,
+                                type: 'primary',
+                              }
+                            : undefined
                       }
                       secondaryAction={{
                         label: t('common.refresh'),
@@ -1460,7 +1599,7 @@ function TableListComponent({
             </div>
           </div>
         </Dropdown>
-        {showDetail && (
+        {!isMongo && showDetail && (
           <TableDetailSidebar
             connectionId={connectionId}
             database={database}

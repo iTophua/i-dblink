@@ -30,6 +30,58 @@ export function isNoSQLType(dbType?: string | null): boolean {
   );
 }
 
+/**
+ * 是否为「库/索引/Bucket 直接作为树叶子节点」的 NoSQL 数据库。
+ * 这类数据库的树子节点不再展开为 SQL 表/视图/例程，而是点击或双击直接打开对应原生工作台。
+ */
+export function isLeafDatabaseNoSQLType(dbType?: string | null): boolean {
+  return isRedisType(dbType) || isElasticsearchType(dbType) || isInfluxDBType(dbType);
+}
+
+/**
+ * 能否从连接树上直接删库（和后端 dropDatabaseSupported 保持一致）。
+ * SQLite 的库是本地文件，Oracle / 达梦的删库要走挂载等步骤，都不提供
+ */
+export function canDropDatabase(dbType?: string | null): boolean {
+  return (
+    isMySQLFamilyType(dbType) ||
+    isPostgresFamilyType(dbType) ||
+    isMongoDBType(dbType) ||
+    dbType === 'sqlserver' ||
+    dbType === 'clickhouse' ||
+    dbType === 'tdengine'
+  );
+}
+
+/**
+ * 是否为数据库实例自带的系统库 / 系统索引。树里置灰显示。
+ * 按库类型判断：「admin」在 MongoDB 里是系统库，在 MySQL / PG 里却经常是业务库。
+ */
+export function isSystemDatabaseName(database: string | undefined | null, dbType?: string | null): boolean {
+  if (!database) return false;
+  const name = database.toLowerCase();
+  if (isMySQLFamilyType(dbType)) {
+    return ['mysql', 'information_schema', 'performance_schema', 'sys', '__internal_schema'].includes(name);
+  }
+  if (isPostgresFamilyType(dbType)) {
+    if (name.startsWith('crdb_')) return true;
+    return ['template0', 'template1', 'information_schema', 'pg_catalog'].includes(name);
+  }
+  if (dbType === 'sqlserver') {
+    return ['master', 'tempdb', 'model', 'msdb'].includes(name);
+  }
+  if (isMongoDBType(dbType)) {
+    return ['admin', 'local', 'config'].includes(name);
+  }
+  if (isElasticsearchType(dbType)) {
+    return name.startsWith('.');
+  }
+  if (isInfluxDBType(dbType)) {
+    return name.startsWith('_');
+  }
+  return false;
+}
+
 /** 是否为 MySQL 协议家族 */
 export function isMySQLFamilyType(dbType?: string | null): boolean {
   return (

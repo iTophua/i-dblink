@@ -59,7 +59,17 @@ export type ConnectionTreeProps = {
   /** 复制连接：打开预填源数据的新增连接对话框，确认后才添加 */
   onCopyConnection?: (connection: Connection) => Promise<void> | void;
   onDeleteConnection: (connectionId: string) => void;
-  onNewQuery: (connectionId: string) => void;
+  onNewQuery: (connectionId: string, database?: string) => void;
+  /** 双击或右键 NoSQL 叶子库节点（Redis DB / ES 索引 / InfluxDB Bucket 等）时，在右侧打开独立浏览 Tab */
+  onBrowseDatabase?: (connectionId: string, database: string) => void;
+  /** 库删掉后收尾：关标签页并从树移除 */
+  onDatabaseDropped?: (connectionId: string, database: string) => void;
+  /** 表 / 集合改名或删掉后收尾：关掉旧名字的数据标签页 */
+  onTableRenamed?: (connectionId: string, database: string, oldName: string) => void;
+  /** 「表」目录右键新建表 */
+  onTableNew?: (database?: string) => void;
+  /** 「视图」目录右键新建视图 */
+  onViewCreate?: (database?: string) => void;
   onOpenRoutine?: (
     connectionId: string,
     database: string,

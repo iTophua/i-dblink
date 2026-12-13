@@ -32,6 +32,7 @@ export const mockCancelScriptBatch = vi.fn().mockResolvedValue(undefined);
 export const mockExecuteDDL = vi.fn().mockResolvedValue(undefined);
 export const mockTruncateTable = vi.fn().mockResolvedValue(undefined);
 export const mockDropTable = vi.fn().mockResolvedValue(undefined);
+export const mockDropDatabase = vi.fn().mockResolvedValue(undefined);
 export const mockDropView = vi.fn().mockResolvedValue(undefined);
 export const mockRenameTable = vi.fn().mockResolvedValue(undefined);
 export const mockMaintainTable = vi.fn().mockResolvedValue(undefined);
@@ -278,6 +279,7 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   ExecuteDDL: mockExecuteDDL,
   TruncateTable: mockTruncateTable,
   DropTable: mockDropTable,
+  DropDatabase: mockDropDatabase,
   DropView: mockDropView,
   RenameTable: mockRenameTable,
   MaintainTable: mockMaintainTable,

@@ -30,6 +30,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import type { ESDocument, ESIndexInfo, ESMappingResponse } from '../../types/api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
+import { useNosqlRefresh } from '../../hooks/useNosqlRefresh';
 import { EnhancedEmptyState } from '../LoadingStates';
 import { ElasticsearchConsole } from './ElasticsearchConsole';
 
@@ -173,6 +174,23 @@ export const ElasticsearchBrowser: React.FC<ElasticsearchBrowserProps> = ({
       alive = false;
     };
   }, [activeIndex, connectionId, message, tab]);
+
+  // 连接树上刷新 / 新建 / 删除索引后跟着重拉；被删的正好是当前索引时回到列表里的第一个
+  useNosqlRefresh(connectionId, initialIndex, () => {
+    void api
+      .esListIndices(connectionId)
+      .then((list) => {
+        setIndices(list);
+        setSelectedIndexOverride((prev) => {
+          const current = prev ?? initialIndex;
+          if (current && list.some((item) => item.index === current)) return prev;
+          return list.find((item) => !item.is_system)?.index ?? list[0]?.index ?? null;
+        });
+      })
+      .catch((err: unknown) => {
+        message.error(getErrorMessage(err));
+      });
+  });
 
   const reloadDocs = useCallback(async () => {
     if (!activeIndex) return;

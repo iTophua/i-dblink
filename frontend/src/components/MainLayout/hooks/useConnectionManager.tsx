@@ -12,6 +12,7 @@ import { useAppStore } from '../../../stores/appStore';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
 import { api } from '../../../api';
 import { EventsOn } from '../../../api';
+import { isLeafDatabaseNoSQLType, isMongoDBType } from '../../../utils/dbTypes';
 
 interface UseConnectionManagerParams {
   tabPanelRef: React.RefObject<TabPanelRef | null>;
@@ -431,6 +432,11 @@ export function useConnectionManager({ tabPanelRef }: UseConnectionManagerParams
         return;
       }
 
+      // 叶子节点型 NoSQL（Redis DB / ES 索引 / InfluxDB Bucket 等）没有子表与 SQL 例程
+      if (isLeafDatabaseNoSQLType(conn.db_type)) {
+        return;
+      }
+
       // 检查是否已加载失败，避免不断重试导致错误提示
       const dbList = connectionDatabases[connectionId] || [];
       const db = dbList.find((d) => d.database === database);
@@ -438,16 +444,35 @@ export function useConnectionManager({ tabPanelRef }: UseConnectionManagerParams
 
       // 始终强制刷新，因为展开数据库时需要最新数据
       await loadDatabaseTables(connectionId, database, true);
-      await loadDatabaseRoutines(connectionId, database);
+      if (!isMongoDBType(conn.db_type)) {
+        await loadDatabaseRoutines(connectionId, database);
+      }
     },
     [loadDatabaseTables, loadDatabaseRoutines, connectionDatabases]
   );
 
   const handleDatabaseRefresh = useCallback(
     async (connectionId: string, database: string) => {
+      const conn = useAppStore.getState().connections.find((c) => c.id === connectionId);
+      if (isLeafDatabaseNoSQLType(conn?.db_type)) {
+        // 刷新库/索引/Bucket 列表并通知右侧 NoSQL 工作台重拉数据
+        const databases = (await getDatabases(connectionId)) || [];
+        const filtered = filterDatabasesByConfig(databases, useAppStore.getState().connections, connectionId);
+        setConnectionDatabases((prev) => ({
+          ...prev,
+          [connectionId]: filtered.map((db) => ({ database: db, tables: [], loaded: false })),
+        }));
+        window.dispatchEvent(
+          new CustomEvent('nosql-refresh', { detail: { connectionId, database } })
+        );
+        return;
+      }
       await loadDatabaseTables(connectionId, database, true); // Force refresh
+      if (!isMongoDBType(conn?.db_type)) {
+        await loadDatabaseRoutines(connectionId, database);
+      }
     },
-    [loadDatabaseTables]
+    [getDatabases, loadDatabaseTables, loadDatabaseRoutines]
   );
 
   const handleDatabaseProperties = useCallback((connectionId: string, databaseName: string) => {
@@ -535,6 +560,37 @@ export function useConnectionManager({ tabPanelRef }: UseConnectionManagerParams
       }
     },
     [selectedConnectionId, selectedDatabase]
+  );
+
+  // 删库成功后的本地清理：这个库已经没了，不再弹「关闭相关标签页」确认，直接摘掉它的标签页和树节点
+  const handleDatabaseDropped = useCallback(
+    (connectionId: string, database: string) => {
+      tabPanelRef.current?.closeDatabaseTabs(connectionId, database);
+      setConnectionDatabases((prev) => {
+        const list = prev[connectionId];
+        if (!list) return prev;
+        return { ...prev, [connectionId]: list.filter((d) => d.database !== database) };
+      });
+      setExpandedKeys((prev) =>
+        prev.filter((key) => !key.includes(`::${connectionId}::${database}`))
+      );
+      setTableStructures((prev) => {
+        const prefix = `${connectionId}::${database}::`;
+        let changed = false;
+        const next: typeof prev = {};
+        for (const [k, v] of Object.entries(prev)) {
+          if (k.startsWith(prefix)) changed = true;
+          else next[k] = v;
+        }
+        return changed ? next : prev;
+      });
+      if (selectedConnectionId === connectionId && selectedDatabase === database) {
+        setSelectedTable(null);
+        setSelectedDatabase(undefined);
+        setSelectedSchema(undefined);
+      }
+    },
+    [selectedConnectionId, selectedDatabase, tabPanelRef]
   );
 
   const handleLoadDatabases = useCallback(
@@ -794,7 +850,7 @@ export function useConnectionManager({ tabPanelRef }: UseConnectionManagerParams
   );
 
   const handleNewQuery = useCallback(
-    async (connectionId: string) => {
+    async (connectionId: string, database?: string) => {
       const conn = connections.find((c) => c.id === connectionId);
       if (!conn) return;
 
@@ -808,15 +864,19 @@ export function useConnectionManager({ tabPanelRef }: UseConnectionManagerParams
         }
       }
 
+      const targetDatabase = database ?? (selectedConnectionId === connectionId ? selectedDatabase : conn.database);
       setSelectedConnectionId(connectionId);
+      if (targetDatabase !== undefined) {
+        setSelectedDatabase(targetDatabase);
+      }
       setActiveConnection(connectionId);
       window.dispatchEvent(
         new CustomEvent('tab-action', {
-          detail: { action: 'new-sql-tab', connectionId, database: selectedDatabase },
+          detail: { action: 'new-sql-tab', connectionId, database: targetDatabase },
         })
       );
     },
-    [connections, handleConnect, setActiveConnection]
+    [connections, handleConnect, selectedConnectionId, selectedDatabase, setActiveConnection]
   );
 
   const handleEditTab = useCallback((targetKey: string, action: string) => {
@@ -885,6 +945,7 @@ export function useConnectionManager({ tabPanelRef }: UseConnectionManagerParams
     handleDatabaseRefresh,
     handleDatabaseProperties,
     handleDatabaseClose,
+    handleDatabaseDropped,
     handleLoadDatabases,
     handleTableExpand,
     handleDisconnect,

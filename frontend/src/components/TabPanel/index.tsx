@@ -30,6 +30,10 @@ import {
   DashboardOutlined,
   SafetyOutlined,
   ApartmentOutlined,
+  KeyOutlined,
+  SearchOutlined,
+  LineChartOutlined,
+  FileTextOutlined,
 } from '@ant-design/icons';
 import { SQLEditor } from '../SQLEditor';
 import { DataTable } from '../DataTable';
@@ -80,8 +84,8 @@ interface TabPanelProps {
   selectedSchema?: string;
   /** 对象页列的是哪一类：表 / 视图，或过程 / 函数 / 触发器 / 序列 */
   selectedObjectType?: ObjectTypeFilter;
-  /** 双击表时设置此值，TabPanel 会打开新的数据浏览 Tab */
-  tableToOpen?: { name: string; database?: string; isView?: boolean } | null;
+  /** 双击表或 NoSQL 库节点时设置此值，TabPanel 会打开新的数据浏览 Tab */
+  tableToOpen?: { name: string; database?: string; isView?: boolean; connectionId?: string } | null;
   /** 当有 SQL 查询 Tab 打开时回调，用于控制日志面板显示 */
   onSqlTabCountChange?: (count: number) => void;
   /** 活跃 Tab 变化时回调 */
@@ -256,6 +260,8 @@ export interface TabPanelRef {
   /** 断开连接时静默关闭该连接的监控/权限 Tab */
   closeMonitorTabs: (connectionId: string) => void;
   closeDatabaseTabs: (connectionId: string, database: string) => void;
+  /** 关掉指定表 / 集合的数据页（改名 / 删除后调用；有未保存改动的保留给用户自己处理） */
+  closeTableTab: (connectionId: string, database: string | undefined, tableName: string) => void;
   getConnectionTabInfo: (connectionId: string) => { dataTabCount: number; sqlTabCount: number };
   getDatabaseTabInfo: (
     connectionId: string,
@@ -321,6 +327,17 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
       return connections.find((c) => c.id === connectionId)?.db_type as DatabaseType | undefined;
     },
     [connections]
+  );
+  const getDefaultQueryTitle = useCallback(
+    (connectionId: string | undefined | null): string => {
+      const dbType = getDbType(connectionId);
+      if (isRedisType(dbType)) return t('common.redis.consoleTabTitle');
+      if (isMongoDBType(dbType)) return t('common.mongodb.consoleTabTitle');
+      if (isElasticsearchType(dbType)) return t('common.elasticsearch.consoleTabTitle');
+      if (isInfluxDBType(dbType)) return t('common.influxdb.consoleTabTitle');
+      return t('common.sqlQuery');
+    },
+    [getDbType, t]
   );
   // 各连接的库名列表（查询 Tab 合并选择器用：跨连接切换连接+库）
   const availableDatabasesByConnection = useMemo(() => {
@@ -530,7 +547,7 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
         ...prev,
         {
           key: newSqlKey,
-          title: options.title || t('common.sqlQuery'),
+          title: options.title || getDefaultQueryTitle(options.connectionId),
           connectionId: options.connectionId,
           connectionName: connName,
           database: options.database,
@@ -611,6 +628,16 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
         prev.filter((t) => !(t.connectionId === connectionId && t.database === database))
       );
       setActiveKey((current) => (closedKeys.has(current) ? 'objects' : current));
+    },
+    closeTableTab: (connectionId: string, database: string | undefined, tableName: string) => {
+      const targetKey = getDataTabKey({ name: tableName, database, connectionId });
+      setOpenedTables((prev) =>
+        prev.filter((t) => {
+          if (getDataTabKey(t) !== targetKey) return true;
+          return !!t.isDirty;
+        })
+      );
+      setActiveKey((current) => (current === targetKey ? 'objects' : current));
     },
     getConnectionTabInfo: (connectionId: string) => ({
       dataTabCount: openedTables.filter((t) => t.connectionId === connectionId).length,
@@ -1002,7 +1029,7 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
           ...prev,
           {
             key: newSqlKey,
-            title: t('common.sqlQuery'),
+            title: getDefaultQueryTitle(connId),
             connectionId: connId || undefined,
             connectionName: connName,
             database: dbName,
@@ -1208,12 +1235,21 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
     [selectedConnectionId, selectedDatabase, openedViewDefTabs]
   );
 
-  // 监听 tableToOpen 变化，当双击树中的表时打开新 Tab
+  // 监听 tableToOpen 变化，当双击树中的表或 NoSQL 库节点时打开新 Tab
   useEffect(() => {
-    if (tableToOpen && selectedConnectionId) {
-      openTableTab(tableToOpen.name, tableToOpen.database, tableToOpen.isView);
+    const targetConnId = tableToOpen?.connectionId || selectedConnectionId;
+    if (tableToOpen && targetConnId) {
+      const targetConnName = connections.find((c) => c.id === targetConnId)?.name;
+      openTableTab(
+        tableToOpen.name,
+        tableToOpen.database,
+        tableToOpen.isView,
+        tableToOpen.connectionId
+          ? { connectionId: tableToOpen.connectionId, connectionName: targetConnName }
+          : undefined
+      );
     }
-  }, [tableToOpen, selectedConnectionId, openTableTab]);
+  }, [tableToOpen, selectedConnectionId, connections, openTableTab]);
 
   // 更新 Tab 的 dirty 状态
   const handleTableDirtyChange = useCallback(
@@ -1644,7 +1680,7 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
           ...prev,
           {
             key: newSqlKey,
-            title: t('common.sqlQuery'),
+            title: getDefaultQueryTitle(selectedConnectionId),
             connectionId: selectedConnectionId ?? undefined,
             connectionName: connName,
             database: selectedDatabase ?? undefined,
@@ -1663,7 +1699,7 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
         handleCloseTab(key);
       }
     },
-    [activeKey, openedTables, openedSqlTabs, handleCloseTab, splitMode, activePane]
+    [activeKey, openedTables, openedSqlTabs, handleCloseTab, splitMode, activePane, getDefaultQueryTitle]
   );
 
   // Secondary pane 的 onEdit 处理
@@ -1679,7 +1715,7 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
           ...prev,
           {
             key: newSqlKey,
-            title: t('common.sqlQuery'),
+            title: getDefaultQueryTitle(selectedConnectionId),
             connectionId: selectedConnectionId ?? undefined,
             connectionName: connName,
             database: selectedDatabase ?? undefined,
@@ -1700,16 +1736,31 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
         }
       }
     },
-    [handleCloseTab, secondaryActiveKey, secondaryTabKeys, selectedConnectionId, selectedDatabase]
+    [handleCloseTab, secondaryActiveKey, secondaryTabKeys, selectedConnectionId, selectedDatabase, getDefaultQueryTitle]
   );
 
   // 动态 Tab：合并并按 createdAt 排序（固定标签排前面）
   const dynamicTabItems: TabsProps['items'] = [
     ...openedTables.flatMap((table) => {
       const dataTabKey = getDataTabKey(table);
+      const tabDbType = getDbType(table.connectionId);
       const tooltipTitle = table.database
         ? `${table.database} @ ${table.connectionName}`
         : table.connectionName;
+
+      const tabIcon = isRedisType(tabDbType) ? (
+        <KeyOutlined style={{ marginRight: 4, flexShrink: 0, color: 'var(--color-primary)' }} />
+      ) : isElasticsearchType(tabDbType) ? (
+        <SearchOutlined style={{ marginRight: 4, flexShrink: 0, color: 'var(--color-info)' }} />
+      ) : isInfluxDBType(tabDbType) ? (
+        <LineChartOutlined style={{ marginRight: 4, flexShrink: 0, color: 'var(--color-primary)' }} />
+      ) : isMongoDBType(tabDbType) ? (
+        <FileTextOutlined style={{ marginRight: 4, flexShrink: 0, color: 'var(--color-success)' }} />
+      ) : table.isView ? (
+        <EyeOutlined style={{ marginRight: 4, flexShrink: 0, color: 'var(--color-warning)' }} />
+      ) : (
+        <TableOutlined style={{ marginRight: 4, flexShrink: 0, color: 'var(--color-info)' }} />
+      );
 
       return [
         {
@@ -1735,15 +1786,7 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
                     }}
                   />
                 )}
-                {table.isView ? (
-                  <EyeOutlined
-                    style={{ marginRight: 4, flexShrink: 0, color: 'var(--color-warning)' }}
-                  />
-                ) : (
-                  <TableOutlined
-                    style={{ marginRight: 4, flexShrink: 0, color: 'var(--color-info)' }}
-                  />
-                )}
+                {tabIcon}
                 <span
                   style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                 >
@@ -1755,7 +1798,22 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
               </span>
             </Tooltip>
           ),
-          children: isMongoDBType(getDbType(table.connectionId)) ? (
+          children: isRedisType(tabDbType) ? (
+            <RedisBrowser
+              connectionId={table.connectionId}
+              database={table.database || table.name}
+            />
+          ) : isElasticsearchType(tabDbType) ? (
+            <ElasticsearchBrowser
+              connectionId={table.connectionId}
+              initialIndex={table.name}
+            />
+          ) : isInfluxDBType(tabDbType) ? (
+            <InfluxBrowser
+              connectionId={table.connectionId}
+              initialBucket={table.name}
+            />
+          ) : isMongoDBType(tabDbType) ? (
             <MongoBrowser
               connectionId={table.connectionId}
               database={table.database || 'admin'}

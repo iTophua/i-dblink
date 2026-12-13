@@ -244,6 +244,24 @@ func (a *App) DropTable(connectionID string, tableName string, database *string)
 	return err
 }
 
+// DropDatabase 删除数据库
+func (a *App) DropDatabase(connectionID string, database string) error {
+	if err := a.ensureConnected(connectionID); err != nil {
+		return err
+	}
+
+	req := struct {
+		ConnectionID string `json:"connection_id"`
+		Database     string `json:"database"`
+	}{
+		ConnectionID: connectionID,
+		Database:     database,
+	}
+
+	_, err := callHandler(a.handler.DropDatabase, req)
+	return err
+}
+
 // DropView 删除视图
 func (a *App) DropView(connectionID string, viewName string, database *string) error {
 	if err := a.ensureConnected(connectionID); err != nil {

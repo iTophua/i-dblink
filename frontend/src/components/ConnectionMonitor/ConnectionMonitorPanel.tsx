@@ -5,6 +5,7 @@ import { DashboardOutlined, CloudServerOutlined } from '@ant-design/icons';
 import { ProcessListContent } from './ProcessListContent';
 import { ServerStatusContent } from './ServerStatusContent';
 import { useAppStore } from '../../stores/appStore';
+import { isNoSQLType } from '../../utils/dbTypes';
 
 const { Text } = Typography;
 
@@ -32,11 +33,12 @@ export const ConnectionMonitorPanel: React.FC<ConnectionMonitorPanelProps> = ({
   initialView = 'process',
 }) => {
   const { t } = useTranslation();
-  const [view, setView] = useState<'process' | 'server'>(initialView);
+  const conn = useAppStore((state) => state.connections.find((c) => c.id === connectionId));
+  const connected = conn?.status === 'connected';
+  const isNoSQL = isNoSQLType(conn?.db_type);
+  const [view, setView] = useState<'process' | 'server'>(isNoSQL ? 'server' : initialView);
+  const effectiveView = isNoSQL ? 'server' : view;
   const [dbFilter, setDbFilter] = useState<string | undefined>(database);
-  const connected = useAppStore(
-    (state) => state.connections.find((c) => c.id === connectionId)?.status === 'connected'
-  );
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
@@ -65,41 +67,43 @@ export const ConnectionMonitorPanel: React.FC<ConnectionMonitorPanelProps> = ({
         <Text strong style={{ fontSize: 13 }}>
           {connectionName || connectionId}
         </Text>
-        {view === 'process' && dbFilter && (
+        {effectiveView === 'process' && dbFilter && (
           <Tag color="blue" style={{ marginInlineEnd: 0 }}>
             {dbFilter}
           </Tag>
         )}
         <span style={{ flex: 1 }} />
-        <Segmented
-          size="small"
-          value={view}
-          onChange={(value) => setView(value as 'process' | 'server')}
-          options={[
-            {
-              value: 'process',
-              label: (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <DashboardOutlined />
-                  {t('common.processList.title')}
-                </span>
-              ),
-            },
-            {
-              value: 'server',
-              label: (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <CloudServerOutlined />
-                  {t('common.serverStatus.title')}
-                </span>
-              ),
-            },
-          ]}
-        />
+        {!isNoSQL && (
+          <Segmented
+            size="small"
+            value={effectiveView}
+            onChange={(value) => setView(value as 'process' | 'server')}
+            options={[
+              {
+                value: 'process',
+                label: (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <DashboardOutlined />
+                    {t('common.processList.title')}
+                  </span>
+                ),
+              },
+              {
+                value: 'server',
+                label: (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <CloudServerOutlined />
+                    {t('common.serverStatus.title')}
+                  </span>
+                ),
+              },
+            ]}
+          />
+        )}
       </div>
 
       <div style={{ flex: 1, minHeight: 0 }}>
-        {view === 'process' ? (
+        {effectiveView === 'process' ? (
           <ProcessListContent
             connectionId={connectionId}
             database={dbFilter}

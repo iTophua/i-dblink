@@ -575,6 +575,16 @@ func closePools(dbs []*sql.DB) {
 	}
 }
 
+// CloseDatabasePools 关闭并摘掉某个连接上按库打开的连接池。库被删掉之后必须调一次：
+// 这些池连着的库已经不存在了，留着的话之后按库的查询会一直报「库不存在」，
+// 直到重连才换上新池
+func (m *Manager) CloseDatabasePools(connectionID string) {
+	m.mu.Lock()
+	dbs := m.takeDatabasePools(connectionID)
+	m.mu.Unlock()
+	closePools(dbs)
+}
+
 // Disconnect 断开连接并释放连接池
 func (m *Manager) Disconnect(connectionID string) error {
 	m.mu.Lock()

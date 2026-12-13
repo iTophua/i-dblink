@@ -12,6 +12,10 @@ import {
   ThunderboltOutlined,
   SortAscendingOutlined,
   CloseOutlined,
+  KeyOutlined,
+  SearchOutlined,
+  LineChartOutlined,
+  FileTextOutlined,
 } from '@ant-design/icons';
 import type { Connection, ConnectionGroup } from '../../../stores/appStore';
 import type { TableInfo } from '../../../types/api';
@@ -30,8 +34,10 @@ import { badgeColorsFor, iconColorFor } from '../../../utils/colorContrast';
 import {
   isElasticsearchType,
   isInfluxDBType,
+  isLeafDatabaseNoSQLType,
   isMongoDBType,
   isRedisType,
+  isSystemDatabaseName,
 } from '../../../utils/dbTypes';
 import type { ChangeEvent, MouseEvent } from 'react';
 
@@ -42,16 +48,30 @@ function getConnIcon(dbType: string, connected = true) {
 // Pro 预设：数据库类型渐变徽标（18px 小尺寸，不撑高 24px 树行）
 const PRO_BADGE_TEXT: Record<string, string> = {
   mysql: 'My',
+  mariadb: 'Ma',
+  tidb: 'Ti',
+  oceanbase: 'OB',
+  doris: 'Do',
+  starrocks: 'SR',
   postgresql: 'Pg',
-  kingbase: 'Pg',
-  highgo: 'Pg',
-  vastbase: 'Pg',
+  kingbase: 'KB',
+  highgo: 'HG',
+  vastbase: 'VB',
+  cockroachdb: 'CR',
+  opengauss: 'OG',
+  gaussdb: 'GD',
+  redshift: 'RS',
   oracle: 'Or',
   sqlserver: 'Ms',
   sqlite: 'Lt',
   dameng: 'Dm',
   clickhouse: 'CH',
   tdengine: 'TD',
+  redis: 'Rd',
+  valkey: 'Vk',
+  mongodb: 'Mg',
+  elasticsearch: 'ES',
+  influxdb: 'Ix',
 };
 
 function getProBadgeClass(dbType: string): string {
@@ -80,11 +100,17 @@ interface MenuGetters {
   getGroupMenu: (group: ConnectionGroup) => MenuProps;
   getDatabaseMenu: (connId: string, dbName: string) => MenuProps;
   getSchemaMenu: (connId: string, database: string, schemaName: string) => MenuProps;
+  getFolderMenu: (
+    connId: string,
+    database: string,
+    folderType: 'tables' | 'views' | 'procedures' | 'functions' | 'triggers' | 'sequences'
+  ) => MenuProps;
   getTableMenu: (connId: string, tableName: string, database?: string) => MenuProps;
   getViewMenu: (connId: string, viewName: string, database?: string) => MenuProps;
   getProcedureMenu: (connId: string, procedureName: string, database?: string) => MenuProps;
   getFunctionMenu: (connId: string, functionName: string, database?: string) => MenuProps;
   getTriggerMenu: (connId: string, trigger: import('../../../types/api').TriggerInfo, database?: string) => MenuProps;
+  getSequenceMenu: (sequenceName: string) => MenuProps;
 }
 
 interface HandlerCallbacks {
@@ -93,7 +119,7 @@ interface HandlerCallbacks {
   handleRenameCommit: (groupId: string) => void;
   onTableOpen: (tableName: string, database?: string) => void;
   onViewOpen?: (viewName: string, database?: string) => void;
-  onNewQuery: (connectionId: string) => void;
+  onNewQuery: (connectionId: string, database?: string) => void;
   onOpenRoutine?: (
     connectionId: string,
     database: string,
@@ -266,10 +292,10 @@ export function useTreeData({
 
       const sq = searchText.trim().toLowerCase();
 
-      // 过程 / 函数 / 触发器 / 序列的目录：标题占满整行，双击和点箭头一样展开 / 收起
-      // （和表、视图目录一致；此前标题上没挂双击，`handleDoubleClick` 里也没有这几个类型）
-      const withFolderDoubleClick = <T extends { key: string; title: React.ReactNode }>(
-        node: T
+      // 过程 / 函数 / 触发器 / 序列的目录：标题占满整行，双击和点箭头一样展开 / 收起，右键出目录菜单
+      const withFolderInteraction = <T extends { key: string; title: React.ReactNode }>(
+        node: T,
+        folderType: 'tables' | 'views' | 'procedures' | 'functions' | 'triggers' | 'sequences'
       ) => ({
         ...node,
         title: (
@@ -280,7 +306,13 @@ export function useTreeData({
               handlers.handleDoubleClick(node.key);
             }}
           >
-            {node.title}
+            <Dropdown
+              menu={menus.getFolderMenu(connId, db.database, folderType)}
+              trigger={['contextMenu']}
+              align={CONTEXT_MENU_ALIGN}
+            >
+              <div>{node.title}</div>
+            </Dropdown>
           </div>
         ),
       });
@@ -353,7 +385,7 @@ export function useTreeData({
                   },
                 ],
         };
-        return withFolderDoubleClick(node);
+        return withFolderInteraction(node, 'procedures');
       })();
 
       const functionsNode = (() => {
@@ -423,7 +455,7 @@ export function useTreeData({
                   },
                 ],
         };
-        return withFolderDoubleClick(node);
+        return withFolderInteraction(node, 'functions');
       })();
 
       const triggersNode = (() => {
@@ -493,7 +525,7 @@ export function useTreeData({
                   },
                 ],
         };
-        return withFolderDoubleClick(node);
+        return withFolderInteraction(node, 'triggers');
       })();
 
       const sequencesNode = (() => {
@@ -536,12 +568,14 @@ export function useTreeData({
                     key: nextKey(`seq::${connId}::${db.database}::${seq.sequence_name}`),
                     isLeaf: true,
                     title: (
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <SortAscendingOutlined style={{ color: 'var(--color-warning)', fontSize: 12 }} />
-                        <span style={{ fontSize: 13, fontFamily: 'var(--font-family-code)' }}>
-                          <HighlightText text={seq.sequence_name} query={searchText} />
+                      <Dropdown menu={menus.getSequenceMenu(seq.sequence_name)} trigger={['contextMenu']} align={CONTEXT_MENU_ALIGN}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <SortAscendingOutlined style={{ color: 'var(--color-warning)', fontSize: 12 }} />
+                          <span style={{ fontSize: 13, fontFamily: 'var(--font-family-code)' }}>
+                            <HighlightText text={seq.sequence_name} query={searchText} />
+                          </span>
                         </span>
-                      </span>
+                      </Dropdown>
                     ),
                   }))
                 : []
@@ -558,10 +592,12 @@ export function useTreeData({
                   },
                 ],
         };
-        return withFolderDoubleClick(node);
+        return withFolderInteraction(node, 'sequences');
       })();
 
       // ── Unified database title node ──
+      const connDbType = connections.find((c) => c.id === connId)?.db_type;
+      const isMongo = isMongoDBType(connDbType);
       const dbNodeTitle = (
         <div
           style={{ width: '100%' }}
@@ -574,19 +610,20 @@ export function useTreeData({
           <Dropdown menu={menus.getDatabaseMenu(connId, db.database)} trigger={['contextMenu']} align={CONTEXT_MENU_ALIGN}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, userSelect: 'none' }}>
               {(() => {
-                const isSystemDb = [
-                  'mysql', 'information_schema', 'performance_schema', 'sys',
-                  'template0', 'template1',
-                  'master', 'tempdb', 'model', 'msdb',
-                ].includes(db.database.toLowerCase());
+                const isSystemDb = isSystemDatabaseName(db.database, connDbType);
+                const iconColor = isSystemDb ? 'var(--text-tertiary)' : 'var(--color-primary)';
+                const dbIcon = isRedisType(connDbType) ? (
+                  <KeyOutlined style={{ color: iconColor, fontSize: 12 }} />
+                ) : isElasticsearchType(connDbType) ? (
+                  <SearchOutlined style={{ color: isSystemDb ? 'var(--text-tertiary)' : 'var(--color-info)', fontSize: 12 }} />
+                ) : isInfluxDBType(connDbType) ? (
+                  <LineChartOutlined style={{ color: iconColor, fontSize: 12 }} />
+                ) : (
+                  <DatabaseOutlined style={{ color: iconColor, fontSize: 12 }} />
+                );
                 return (
                   <>
-                    <DatabaseOutlined
-                      style={{
-                        color: isSystemDb ? 'var(--text-tertiary)' : 'var(--color-primary)',
-                        fontSize: 12,
-                      }}
-                    />
+                    {dbIcon}
                     {/* 「已加载」只靠字重区分，不染色：此前用 success 绿，浅色模式下在侧栏底上
                         只有 2.2–3.2:1，而且绿字看起来像一种状态告警 */}
                     <span
@@ -608,9 +645,8 @@ export function useTreeData({
         </div>
       );
 
-      // ── Redis 逻辑库 / Elasticsearch 索引 / InfluxDB Bucket：直接作为叶子节点 ──
-      const connDbType = connections.find((c) => c.id === connId)?.db_type;
-      if (isRedisType(connDbType) || isElasticsearchType(connDbType) || isInfluxDBType(connDbType)) {
+      // ── Redis 逻辑库 / Elasticsearch 索引 / InfluxDB Bucket 等：直接作为叶子节点 ──
+      if (isLeafDatabaseNoSQLType(connDbType)) {
         return {
           key: `db::${connId}::${db.database}`,
           title: dbNodeTitle,
@@ -644,21 +680,13 @@ export function useTreeData({
           const filteredTables = sq ? items.tables.filter((t) => t.table_name.toLowerCase().includes(sq)) : items.tables;
           const filteredViews = sq ? items.views.filter((v) => v.table_name.toLowerCase().includes(sq)) : items.views;
 
-          const tablesNode = {
+          const tablesNode = withFolderInteraction({
             key: tfk,
             title: (
-              <div
-                style={{ width: '100%' }}
-                onDoubleClick={(e) => {
-                  e.stopPropagation();
-                  handlers.handleDoubleClick(tfk);
-                }}
-              >
-                <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <TableOutlined style={{ color: 'var(--color-info)', fontSize: 14 }} />
-                  <span>{t('common.tables', { count: items.tables.length })}</span>
-                </span>
-              </div>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <TableOutlined style={{ color: 'var(--color-info)', fontSize: 14 }} />
+                <span>{t('common.tables', { count: items.tables.length })}</span>
+              </span>
             ),
             isLeaf: false,
             children: db.loaded
@@ -675,23 +703,15 @@ export function useTreeData({
                     selectable: false,
                   },
                 ],
-          };
+          }, 'tables');
 
-          const viewsNode = {
+          const viewsNode = withFolderInteraction({
             key: vfk,
             title: (
-              <div
-                style={{ width: '100%' }}
-                onDoubleClick={(e) => {
-                  e.stopPropagation();
-                  handlers.handleDoubleClick(vfk);
-                }}
-              >
-                <span style={{ display: 'flex', alignItems: 'center', gap: 4, userSelect: 'none' }}>
-                  <EyeOutlined style={{ color: 'var(--color-warning)', fontSize: 14 }} />
-                  <span>{t('common.views', { count: items.views.length })}</span>
-                </span>
-              </div>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 4, userSelect: 'none' }}>
+                <EyeOutlined style={{ color: 'var(--color-warning)', fontSize: 14 }} />
+                <span>{t('common.views', { count: items.views.length })}</span>
+              </span>
             ),
             isLeaf: false,
             children: db.loaded
@@ -708,7 +728,7 @@ export function useTreeData({
                     selectable: false,
                   },
                 ],
-          };
+          }, 'views');
 
           schemaNodes.push({
             key: `schema::${prefix}`,
@@ -760,28 +780,26 @@ export function useTreeData({
         ? viewItems.filter((v) => v.table_name.toLowerCase().includes(sq))
         : viewItems;
 
-      const tablesNode = {
+      const tablesNode = withFolderInteraction({
         key: tablesFolderKey,
-        title: (
-          <div
-            style={{ width: '100%' }}
-            onDoubleClick={(e) => {
-              e.stopPropagation();
-              handlers.handleDoubleClick(tablesFolderKey);
-            }}
-          >
-            {isLoading ? (
-              <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-tertiary)' }}>
-                <Spin size="small" />
-                <span>{t('common.tablesLoading')}</span>
-              </span>
+        title: isLoading ? (
+          <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-tertiary)' }}>
+            <Spin size="small" />
+            <span>{isMongo ? t('common.mongodb.collectionsLoading') : t('common.tablesLoading')}</span>
+          </span>
+        ) : (
+          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            {isMongo ? (
+              <FileTextOutlined style={{ color: 'var(--color-success)', fontSize: 13 }} />
             ) : (
-              <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <TableOutlined style={{ color: 'var(--color-info)', fontSize: 14 }} />
-                <span>{t('common.tables', { count: tableItems.length })}</span>
-              </span>
+              <TableOutlined style={{ color: 'var(--color-info)', fontSize: 14 }} />
             )}
-          </div>
+            <span>
+              {isMongo
+                ? t('common.mongodb.collectionsCount', { count: tableItems.length })
+                : t('common.tables', { count: tableItems.length })}
+            </span>
+          </span>
         ),
         isLeaf: false,
         children: !db.loaded
@@ -790,7 +808,7 @@ export function useTreeData({
                 key: `init-tables::${connId}::${db.database}`,
                 title: (
                   <span style={{ color: 'var(--text-tertiary)', fontSize: 11 }}>
-                    {t('common.clickToLoadTables')}
+                    {isMongo ? t('common.mongodb.clickToLoadCollections') : t('common.clickToLoadTables')}
                   </span>
                 ),
                 isLeaf: true,
@@ -824,37 +842,27 @@ export function useTreeData({
                     key: `no-tables::${connId}::${db.database}`,
                     title: (
                       <span style={{ color: 'var(--text-tertiary)', fontSize: 11 }}>
-                        {t('common.noTables')}
+                        {isMongo ? t('common.mongodb.noCollections') : t('common.noTables')}
                       </span>
                     ),
                     isLeaf: true,
                     selectable: false,
                   },
                 ],
-      };
+      }, 'tables');
 
-      const viewsNode = {
+      const viewsNode = withFolderInteraction({
         key: viewsFolderKey,
-        title: (
-          <div
-            style={{ width: '100%' }}
-            onDoubleClick={(e) => {
-              e.stopPropagation();
-              handlers.handleDoubleClick(viewsFolderKey);
-            }}
-          >
-            {isLoading ? (
-              <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-tertiary)', userSelect: 'none' }}>
-                <Spin size="small" />
-                <span>{t('common.viewsLoading')}</span>
-              </span>
-            ) : (
-              <span style={{ display: 'flex', alignItems: 'center', gap: 4, userSelect: 'none' }}>
-                <EyeOutlined style={{ color: 'var(--color-warning)', fontSize: 14 }} />
-                <span>{t('common.views', { count: viewItems.length })}</span>
-              </span>
-            )}
-          </div>
+        title: isLoading ? (
+          <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-tertiary)', userSelect: 'none' }}>
+            <Spin size="small" />
+            <span>{t('common.viewsLoading')}</span>
+          </span>
+        ) : (
+          <span style={{ display: 'flex', alignItems: 'center', gap: 4, userSelect: 'none' }}>
+            <EyeOutlined style={{ color: 'var(--color-warning)', fontSize: 14 }} />
+            <span>{t('common.views', { count: viewItems.length })}</span>
+          </span>
         ),
         isLeaf: false,
         children: !db.loaded
@@ -905,16 +913,17 @@ export function useTreeData({
                     selectable: false,
                   },
                 ],
-      };
+      }, 'views');
 
-      const isMongo = isMongoDBType(connDbType);
       const dbChildren = isMongo
         ? sq
           ? [
               ...(filteredTables.length ? [tablesNode] : []),
               ...(filteredViews.length ? [viewsNode] : []),
             ]
-          : [tablesNode, viewsNode]
+          : viewItems.length > 0
+            ? [tablesNode, viewsNode]
+            : [tablesNode]
         : sq
           ? [
               ...(filteredTables.length ? [tablesNode] : []),

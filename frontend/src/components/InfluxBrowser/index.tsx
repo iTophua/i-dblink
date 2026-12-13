@@ -26,6 +26,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import type { InfluxBucketInfo, InfluxQueryResponse } from '../../types/api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
+import { useNosqlRefresh } from '../../hooks/useNosqlRefresh';
 import { EnhancedEmptyState } from '../LoadingStates';
 
 export interface InfluxBrowserProps {
@@ -148,6 +149,11 @@ export const InfluxBrowser: React.FC<InfluxBrowserProps> = ({
       setLoadingMeas(false);
     }
   };
+
+  // 连接树上刷新 Bucket 列表后跟着重拉
+  useNosqlRefresh(connectionId, initialBucket, () => {
+    void handleRefresh();
+  });
 
   const handleWrite = async () => {
     if (!activeBucket || !lineProtocol.trim()) return;
