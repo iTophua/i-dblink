@@ -478,27 +478,80 @@ func NewHistoryRepository(db *sql.DB) *HistoryRepository {
 	return &HistoryRepository{db: db}
 }
 
-// Record 记录操作历史
+// HistoryEntry 操作审计记录详情。
+type HistoryEntry struct {
+	ConnectionID   string
+	ConnectionName string
+	DbType         string
+	DatabaseName   string
+	Action         string
+	Detail         string
+	DurationMs     int64
+	AffectedRows   int64
+	Success        bool
+	ErrorMessage   string
+}
+
+const maxHistoryEntries = 5000
+
+// Record 记录操作历史（兼容旧调用签名）
 func (r *HistoryRepository) Record(connID, action string, success bool, errMsg string) error {
+	return r.RecordDetail(HistoryEntry{
+		ConnectionID: connID,
+		Action:       action,
+		Success:      success,
+		ErrorMessage: errMsg,
+	})
+}
+
+// RecordDetail 记录含完整上下文的操作审计历史
+func (r *HistoryRepository) RecordDetail(entry HistoryEntry) error {
 	id := uuid.New().String()
-	now := time.Now().UTC().Format(time.RFC3339)
+	now := time.Now().UTC().Format(time.RFC3339Nano)
 	_, err := r.db.Exec(
-		"INSERT INTO connection_history (id, connection_id, action, success, error_message, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-		id, connID, action, success, errMsg, now,
+		`INSERT INTO connection_history
+		 (id, connection_id, connection_name, db_type, database_name, action, detail, duration_ms, affected_rows, success, error_message, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, entry.ConnectionID, entry.ConnectionName, entry.DbType, entry.DatabaseName,
+		entry.Action, entry.Detail, entry.DurationMs, entry.AffectedRows, entry.Success, entry.ErrorMessage, now,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to record history: %w", err)
 	}
+	// 防止历史记录无限膨胀：超出上限时清理最旧记录
+	_, _ = r.db.Exec(
+		`DELETE FROM connection_history WHERE id IN (
+			SELECT id FROM connection_history ORDER BY created_at DESC LIMIT -1 OFFSET ?
+		)`,
+		maxHistoryEntries,
+	)
 	return nil
 }
 
-// GetRecent 获取最近的操作历史
+// GetRecent 获取最近的操作历史（回溯旧记录时通过 LEFT JOIN connections 兜底补全连接名与库类型）
 func (r *HistoryRepository) GetRecent(limit int) ([]map[string]interface{}, error) {
 	if limit <= 0 {
 		limit = 100
 	}
+	if limit > 2000 {
+		limit = 2000
+	}
 	rows, err := r.db.Query(
-		"SELECT id, connection_id, action, success, error_message, created_at FROM connection_history ORDER BY created_at DESC LIMIT ?",
+		`SELECT h.id, h.connection_id,
+		        COALESCE(NULLIF(h.connection_name, ''), c.name, '') AS connection_name,
+		        COALESCE(NULLIF(h.db_type, ''), c.db_type, '') AS db_type,
+		        COALESCE(h.database_name, '') AS database_name,
+		        h.action,
+		        COALESCE(h.detail, '') AS detail,
+		        COALESCE(h.duration_ms, 0) AS duration_ms,
+		        COALESCE(h.affected_rows, 0) AS affected_rows,
+		        h.success,
+		        COALESCE(h.error_message, '') AS error_message,
+		        h.created_at
+		 FROM connection_history h
+		 LEFT JOIN connections c ON c.id = h.connection_id
+		 ORDER BY h.created_at DESC
+		 LIMIT ?`,
 		limit,
 	)
 	if err != nil {
@@ -506,16 +559,31 @@ func (r *HistoryRepository) GetRecent(limit int) ([]map[string]interface{}, erro
 	}
 	defer rows.Close()
 
-	var result []map[string]interface{}
+	result := make([]map[string]interface{}, 0)
 	for rows.Next() {
-		var id, connID, action, errMsg, createdAt string
+		var id, connID, connName, dbType, dbName, action, detail, errMsg, createdAt string
+		var durationMs, affectedRows int64
 		var success bool
-		if err := rows.Scan(&id, &connID, &action, &success, &errMsg, &createdAt); err != nil {
+		if err := rows.Scan(
+			&id, &connID, &connName, &dbType, &dbName,
+			&action, &detail, &durationMs, &affectedRows,
+			&success, &errMsg, &createdAt,
+		); err != nil {
 			return nil, fmt.Errorf("failed to scan history: %w", err)
 		}
 		result = append(result, map[string]interface{}{
-			"id": id, "connection_id": connID, "action": action,
-			"success": success, "error_message": errMsg, "created_at": createdAt,
+			"id":              id,
+			"connection_id":   connID,
+			"connection_name": connName,
+			"db_type":         dbType,
+			"database_name":   dbName,
+			"action":          action,
+			"detail":          detail,
+			"duration_ms":     durationMs,
+			"affected_rows":   affectedRows,
+			"success":         success,
+			"error_message":   errMsg,
+			"created_at":      createdAt,
 		})
 	}
 	return result, rows.Err()

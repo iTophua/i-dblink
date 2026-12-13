@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"idblink/backend/api"
 )
@@ -150,18 +151,22 @@ func (a *App) MeiliRequestCtx(ctx context.Context, connectionID, method, path, b
 	if err := a.ensureConnected(connectionID); err != nil {
 		return nil, err
 	}
+	start := time.Now()
 	respBytes, err := callHandlerCtx(ctx, a.handler.MeiliRequest, api.MeiliRequestPayload{
 		ConnectionID: connectionID,
 		Method:       method,
 		Path:         path,
 		Body:         body,
 	})
+	detail := fmt.Sprintf("%s %s", method, path)
 	if err != nil {
+		a.recordOpHistory(connectionID, "", "nosql", detail, time.Since(start).Milliseconds(), 0, false, err.Error())
 		return nil, err
 	}
 	var resp api.MeiliRequestResponse
 	if err := json.Unmarshal(respBytes, &resp); err != nil {
 		return nil, err
 	}
+	a.recordOpHistory(connectionID, "", "nosql", detail, time.Since(start).Milliseconds(), 0, resp.StatusCode < 400, "")
 	return &resp, nil
 }

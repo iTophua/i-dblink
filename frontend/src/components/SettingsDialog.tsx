@@ -74,20 +74,35 @@ function DiagnosticsRow({ active }: { active: boolean }) {
   const { t } = useTranslation();
   const [logPath, setLogPath] = useState('');
   const [opening, setOpening] = useState(false);
+  const [debugEnabled, setDebugEnabled] = useState(false);
 
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
-    api
-      .getLogFolderPath()
-      .then((p) => {
-        if (!cancelled) setLogPath(p);
+    Promise.all([api.getLogFolderPath(), api.getLogLevel()])
+      .then(([p, lv]) => {
+        if (!cancelled) {
+          setLogPath(p);
+          setDebugEnabled(lv === 'debug');
+        }
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [active]);
+
+  const toggleDebug = async (checked: boolean) => {
+    try {
+      await api.setLogLevel(checked ? 'debug' : 'info');
+      setDebugEnabled(checked);
+      message.success(
+        checked ? t('common.operationLog.debugEnabled') : t('common.operationLog.debugDisabled')
+      );
+    } catch (err) {
+      message.error(getErrorMessage(err));
+    }
+  };
 
   const openFolder = async () => {
     setOpening(true);
@@ -125,9 +140,22 @@ function DiagnosticsRow({ active }: { active: boolean }) {
         </>
       }
       control={
-        <Button size="small" icon={<FolderOutlined />} loading={opening} onClick={openFolder}>
-          {t('common.diagnostics.openFolder')}
-        </Button>
+        <Space size={10}>
+          <Space size={6}>
+            <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              {t('common.operationLog.debugMode')}
+            </span>
+            <Switch
+              size="small"
+              checked={debugEnabled}
+              onChange={(checked) => void toggleDebug(checked)}
+              aria-label={t('common.operationLog.debugMode')}
+            />
+          </Space>
+          <Button size="small" icon={<FolderOutlined />} loading={opening} onClick={openFolder}>
+            {t('common.diagnostics.openFolder')}
+          </Button>
+        </Space>
       }
     />
   );

@@ -10,6 +10,7 @@ import {
   CheckBackupTool,
   CheckForUpdate,
   ClearConnectionHistory,
+  ClearOldLogFiles,
   CommitTransaction,
   CompareSchema,
   ConnectDatabase,
@@ -43,6 +44,10 @@ import {
   GetEvents,
   GetForeignKeys,
   GetFunctionBody,
+  GetLogLevel,
+  ListLogFiles,
+  ReadLogFile,
+  SetLogLevel,
   GetFunctions,
   GetGroups,
   GetIndexes,
@@ -2008,6 +2013,31 @@ export const api = {
   async openLogFolder(): Promise<void> {
     const { OpenLogFolder } = await import('../../bindings/idblink/backend/app');
     await OpenLogFolder();
+  },
+
+  async getLogLevel(): Promise<'info' | 'debug'> {
+    const lv = (await GetLogLevel()) ?? 'info';
+    return lv === 'debug' ? 'debug' : 'info';
+  },
+
+  async setLogLevel(level: 'info' | 'debug'): Promise<void> {
+    await SetLogLevel(level);
+  },
+
+  async listLogFiles(): Promise<import('../types/api').LogFileInfo[]> {
+    return ((await ListLogFiles()) ?? []) as unknown as import('../types/api').LogFileInfo[];
+  },
+
+  async readLogFile(
+    req: import('../types/api').ReadLogFileRequest
+  ): Promise<import('../types/api').ReadLogFileResult> {
+    return (await ReadLogFile(
+      req as unknown as Parameters<typeof ReadLogFile>[0]
+    )) as unknown as import('../types/api').ReadLogFileResult;
+  },
+
+  async clearOldLogFiles(): Promise<number> {
+    return (await ClearOldLogFiles()) ?? 0;
   },
 
   /**

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"idblink/backend/api"
 )
@@ -155,18 +156,22 @@ func (a *App) ESRequestCtx(ctx context.Context, connectionID, method, path, body
 	if err := a.ensureConnected(connectionID); err != nil {
 		return nil, err
 	}
+	start := time.Now()
 	respBytes, err := callHandlerCtx(ctx, a.handler.ESRequest, api.ESRequestPayload{
 		ConnectionID: connectionID,
 		Method:       method,
 		Path:         path,
 		Body:         body,
 	})
+	detail := fmt.Sprintf("%s %s", method, path)
 	if err != nil {
+		a.recordOpHistory(connectionID, "", "nosql", detail, time.Since(start).Milliseconds(), 0, false, err.Error())
 		return nil, err
 	}
 	var resp api.ESRequestResponse
 	if err := json.Unmarshal(respBytes, &resp); err != nil {
 		return nil, err
 	}
+	a.recordOpHistory(connectionID, "", "nosql", detail, time.Since(start).Milliseconds(), 0, resp.StatusCode < 400, "")
 	return &resp, nil
 }

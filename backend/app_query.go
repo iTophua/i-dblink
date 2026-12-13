@@ -3,6 +3,7 @@ package backend
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -46,15 +47,29 @@ func (a *App) executeQuery(ctx context.Context, connectionID string, sql string,
 	// 调用方的 ctx 先到期就按它的（MCP 的 timeout_seconds），再长也由 LongOpTimeout 兜底
 	ctx, cancel := context.WithTimeout(ctx, api.LongOpTimeout)
 	defer cancel()
+	start := time.Now()
 	result, err := a.executeQueryCore(ctx, connectionID, sql, database, useTransaction, sessionID, maxRows)
+	dbName := ""
+	if database != nil {
+		dbName = *database
+	}
 	if err != nil {
+		a.recordOpHistory(connectionID, dbName, "query", sql, time.Since(start).Milliseconds(), 0, false, err.Error())
 		return result, err
 	}
 	errMsg := ""
 	if result.Error != "" {
 		errMsg = result.Error
 	}
-	_ = a.storage.RecordHistory(connectionID, "query", result.Error == "", errMsg)
+	rowsCount := int64(len(result.Rows))
+	if result.RowsAffected != nil && *result.RowsAffected > 0 {
+		rowsCount = int64(*result.RowsAffected)
+	}
+	durationMs := result.ExecutionTimeMs
+	if durationMs <= 0 {
+		durationMs = time.Since(start).Milliseconds()
+	}
+	a.recordOpHistory(connectionID, dbName, "query", sql, durationMs, rowsCount, result.Error == "", errMsg)
 	return result, nil
 }
 
@@ -154,7 +169,23 @@ func (a *App) ExecuteScriptBatch(connectionID string, statements []string, datab
 	}
 
 	result.TotalTimeMs = time.Since(start).Milliseconds()
-	_ = a.storage.RecordHistory(connectionID, "query", allOK && !stopped, firstErr)
+	dbName := ""
+	if database != nil {
+		dbName = *database
+	}
+	var totalRows int64
+	for _, r := range result.Results {
+		if r.RowsAffected != nil && *r.RowsAffected > 0 {
+			totalRows += int64(*r.RowsAffected)
+		} else {
+			totalRows += int64(len(r.Rows))
+		}
+	}
+	detail := strings.Join(statements, ";\n")
+	if len(statements) > 1 {
+		detail = fmt.Sprintf("[%d statements] %s", len(statements), detail)
+	}
+	a.recordOpHistory(connectionID, dbName, "query", detail, result.TotalTimeMs, totalRows, allOK && !stopped, firstErr)
 	return result, nil
 }
 
@@ -204,7 +235,13 @@ func (a *App) ExecuteDDLCtx(ctx context.Context, connectionID string, sql string
 		req.Database = *database
 	}
 
+	start := time.Now()
 	_, err := callHandlerCtx(ctx, a.handler.ExecuteDDL, req)
+	errMsg := ""
+	if err != nil {
+		errMsg = err.Error()
+	}
+	a.recordOpHistory(connectionID, req.Database, "ddl", sql, time.Since(start).Milliseconds(), 0, err == nil, errMsg)
 	return err
 }
 
@@ -222,7 +259,13 @@ func (a *App) TruncateTable(connectionID string, tableName string, database *str
 		req.Database = *database
 	}
 
+	start := time.Now()
 	_, err := callHandler(a.handler.TruncateTable, req)
+	errMsg := ""
+	if err != nil {
+		errMsg = err.Error()
+	}
+	a.recordOpHistory(connectionID, req.Database, "ddl", "TRUNCATE TABLE "+tableName, time.Since(start).Milliseconds(), 0, err == nil, errMsg)
 	return err
 }
 
@@ -240,7 +283,13 @@ func (a *App) DropTable(connectionID string, tableName string, database *string)
 		req.Database = *database
 	}
 
+	start := time.Now()
 	_, err := callHandler(a.handler.DropTable, req)
+	errMsg := ""
+	if err != nil {
+		errMsg = err.Error()
+	}
+	a.recordOpHistory(connectionID, req.Database, "ddl", "DROP TABLE "+tableName, time.Since(start).Milliseconds(), 0, err == nil, errMsg)
 	return err
 }
 
@@ -258,7 +307,13 @@ func (a *App) DropDatabase(connectionID string, database string) error {
 		Database:     database,
 	}
 
+	start := time.Now()
 	_, err := callHandler(a.handler.DropDatabase, req)
+	errMsg := ""
+	if err != nil {
+		errMsg = err.Error()
+	}
+	a.recordOpHistory(connectionID, database, "ddl", "DROP DATABASE "+database, time.Since(start).Milliseconds(), 0, err == nil, errMsg)
 	return err
 }
 

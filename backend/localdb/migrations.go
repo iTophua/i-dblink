@@ -142,6 +142,13 @@ func RunMigrations(db *sql.DB) error {
 	}
 
 	db.Exec("ALTER TABLE connections ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+	db.Exec("ALTER TABLE connection_history ADD COLUMN connection_name TEXT NOT NULL DEFAULT ''")
+	db.Exec("ALTER TABLE connection_history ADD COLUMN db_type TEXT NOT NULL DEFAULT ''")
+	db.Exec("ALTER TABLE connection_history ADD COLUMN database_name TEXT NOT NULL DEFAULT ''")
+	db.Exec("ALTER TABLE connection_history ADD COLUMN detail TEXT NOT NULL DEFAULT ''")
+	db.Exec("ALTER TABLE connection_history ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0")
+	db.Exec("ALTER TABLE connection_history ADD COLUMN affected_rows INTEGER NOT NULL DEFAULT 0")
+	db.Exec("CREATE INDEX IF NOT EXISTS idx_connection_history_created_at ON connection_history(created_at DESC)")
 
 	return nil
 }

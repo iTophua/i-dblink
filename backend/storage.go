@@ -62,6 +62,11 @@ func (s *Storage) GetConnections() ([]*localdb.DbConnection, error) {
 	return s.connectionRepo.GetAll()
 }
 
+// GetConnection 获取单个连接元信息（不解密密码）
+func (s *Storage) GetConnection(id string) (*localdb.DbConnection, error) {
+	return s.connectionRepo.GetByID(id)
+}
+
 // GetConnectionWithPassword 获取连接详情（包含密码）
 func (s *Storage) GetConnectionWithPassword(id string) (*localdb.DbConnection, *string, error) {
 	conn, err := s.connectionRepo.GetByID(id)
@@ -222,6 +227,11 @@ func (s *Storage) DeleteSnippet(id string) error {
 // RecordHistory 记录操作历史
 func (s *Storage) RecordHistory(connID, action string, success bool, errMsg string) error {
 	return s.historyRepo.Record(connID, action, success, errMsg)
+}
+
+// RecordHistoryDetail 记录含完整上下文的操作历史
+func (s *Storage) RecordHistoryDetail(entry localdb.HistoryEntry) error {
+	return s.historyRepo.RecordDetail(entry)
 }
 
 // GetRecentHistory 获取最近的操作历史

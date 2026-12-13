@@ -319,3 +319,121 @@ func TestWriteAppLogLimitsAndLevels(t *testing.T) {
 		t.Fatalf("message not truncated: %d runes over the limit", got-maxAppLogMessage)
 	}
 }
+
+func TestDynamicLogLevelAndLogFileViewer(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("IDBLINK_LOG_LEVEL", "")
+
+	app := NewApp()
+	storage, err := NewStorage(app.getDataDir())
+	if err != nil {
+		t.Fatalf("NewStorage: %v", err)
+	}
+	defer storage.Close()
+	app.storage = storage
+
+	// 动态切换日志级别并持久化
+	prevLevel := appLogLevel.Level()
+	t.Cleanup(func() { appLogLevel.Set(prevLevel) })
+
+	if err := app.SetLogLevel("debug"); err != nil {
+		t.Fatalf("SetLogLevel(debug): %v", err)
+	}
+	if got := app.GetLogLevel(); got != "debug" {
+		t.Fatalf("expected debug, got %q", got)
+	}
+	appLogLevel.Set(slog.LevelInfo)
+	applyStoredLogLevel(storage)
+	if got := app.GetLogLevel(); got != "debug" {
+		t.Fatalf("expected stored level debug restored, got %q", got)
+	}
+	if err := app.SetLogLevel("info"); err != nil {
+		t.Fatalf("SetLogLevel(info): %v", err)
+	}
+	if err := app.SetLogLevel("invalid"); err == nil {
+		t.Fatalf("expected error for invalid log level")
+	}
+
+	// 写入两个诊断日志文件，校验列表、筛选、路径穿越防护和清理
+	logDir := app.GetLogFolderPath()
+	if err := os.MkdirAll(logDir, 0o755); err != nil {
+		t.Fatalf("mkdir logDir: %v", err)
+	}
+	oldFile := filepath.Join(logDir, "idblink-2026-12-01.log")
+	newFile := filepath.Join(logDir, "idblink-2026-12-13.log")
+	sample := strings.Join([]string{
+		`time=2026-12-13T10:00:00Z level=INFO msg="iDBLink starting" version=0.1.3`,
+		`time=2026-12-13T10:00:01Z level=WARN msg="api handler failed" handler=ExecuteQuery error="dial timeout"`,
+		`time=2026-12-13T10:00:02Z level=ERROR msg="frontend: uncaught error" source=frontend.window`,
+		`time=2026-12-13T10:00:03Z level=DEBUG msg="api call" handler=GetTables duration_ms=12`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(oldFile, []byte("time=2026-12-01T00:00:00Z level=INFO msg=old\n"), 0o644); err != nil {
+		t.Fatalf("write oldFile: %v", err)
+	}
+	oldTime := time.Now().Add(-48 * time.Hour)
+	_ = os.Chtimes(oldFile, oldTime, oldTime)
+	if err := os.WriteFile(newFile, []byte(sample), 0o644); err != nil {
+		t.Fatalf("write newFile: %v", err)
+	}
+
+	files, err := app.ListLogFiles()
+	if err != nil {
+		t.Fatalf("ListLogFiles: %v", err)
+	}
+	if len(files) != 2 || files[0].Name != "idblink-2026-12-13.log" {
+		t.Fatalf("unexpected log files order: %+v", files)
+	}
+
+	// 路径穿越必须被拒绝
+	for _, bad := range []string{"../secret.log", "/etc/passwd", "other.txt", "idblink-..\\bad.log"} {
+		if _, err := app.ReadLogFile(ReadLogFileRequest{Filename: bad}); err == nil {
+			t.Fatalf("expected path traversal/invalid filename rejected for %q", bad)
+		}
+	}
+
+	// 级别与关键词筛选
+	res, err := app.ReadLogFile(ReadLogFileRequest{
+		Filename: "idblink-2026-12-13.log",
+		Level:    "WARN",
+		Keyword:  "timeout",
+		Limit:    100,
+	})
+	if err != nil {
+		t.Fatalf("ReadLogFile: %v", err)
+	}
+	if res.MatchedLines != 1 || len(res.Entries) != 1 || res.Entries[0].Level != "WARN" {
+		t.Fatalf("unexpected filtered result: %+v", res)
+	}
+	if !strings.Contains(res.Entries[0].Message, "api handler failed") {
+		t.Fatalf("unexpected parsed message: %q", res.Entries[0].Message)
+	}
+
+	// 操作审计记录带连接名、库名、摘要、耗时与行数，且旧记录通过 LEFT JOIN 补齐连接名
+	conn, err := app.SaveConnection(ConnectionInput{
+		Name:   "Prod MySQL",
+		DbType: "mysql",
+		Host:   "127.0.0.1",
+		Port:   3306,
+	})
+	if err != nil {
+		t.Fatalf("SaveConnection: %v", err)
+	}
+	app.recordOpHistory(conn.ID, "orders_db", "query", "SELECT * FROM orders LIMIT 10", 42, 10, true, "")
+	_ = app.storage.RecordHistory(conn.ID, "connect", true, "")
+	history, err := app.GetConnectionHistory(50)
+	if err != nil {
+		t.Fatalf("GetConnectionHistory: %v", err)
+	}
+	if len(history) != 2 {
+		t.Fatalf("expected 2 history entries, got %d", len(history))
+	}
+	// 最新一条是 RecordHistory（无显式 connection_name，应由 LEFT JOIN 补齐）
+	if history[0]["connection_name"] != "Prod MySQL" || history[0]["db_type"] != "mysql" {
+		t.Fatalf("expected LEFT JOIN fallback for legacy record, got %+v", history[0])
+	}
+	if history[1]["database_name"] != "orders_db" || history[1]["duration_ms"].(int64) != 42 || history[1]["affected_rows"].(int64) != 10 {
+		t.Fatalf("expected detailed audit fields, got %+v", history[1])
+	}
+}

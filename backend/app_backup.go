@@ -3,6 +3,8 @@ package backend
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"path/filepath"
 	"time"
 
 	"idblink/backend/api"
@@ -83,7 +85,23 @@ func (a *App) BackupDatabaseWithOptions(opts BackupOptions) (BackupResult, error
 			wApp.Event.Emit("backup-progress", p)
 		}
 	}
-	return api.BackupToFile(ctx, a.dbManager, opts, emit)
+	start := time.Now()
+	res, err := api.BackupToFile(ctx, a.dbManager, opts, emit)
+	errMsg := ""
+	if err != nil {
+		errMsg = err.Error()
+	}
+	a.recordOpHistory(
+		opts.ConnectionID,
+		opts.Database,
+		"backup",
+		fmt.Sprintf("%s (%s)", filepath.Base(opts.FilePath), res.EngineUsed),
+		time.Since(start).Milliseconds(),
+		res.RowsWritten,
+		err == nil,
+		errMsg,
+	)
+	return res, err
 }
 
 // RestoreDatabase 恢复数据库（保留旧签名兼容）
@@ -133,7 +151,27 @@ func (a *App) RestoreDatabaseWithOptions(opts RestoreOptions) (RestoreResult, er
 			wApp.Event.Emit("restore-progress", p)
 		}
 	}
-	return api.RestoreFromFile(ctx, a.dbManager, opts, emit)
+	start := time.Now()
+	res, err := api.RestoreFromFile(ctx, a.dbManager, opts, emit)
+	errMsg := ""
+	if err != nil {
+		errMsg = err.Error()
+	}
+	affected := res.StatementsExecuted
+	if res.DocumentsRestored > 0 {
+		affected = res.DocumentsRestored
+	}
+	a.recordOpHistory(
+		opts.ConnectionID,
+		opts.Database,
+		"restore",
+		fmt.Sprintf("%s (%s)", filepath.Base(opts.FilePath), res.EngineUsed),
+		time.Since(start).Milliseconds(),
+		affected,
+		err == nil,
+		errMsg,
+	)
+	return res, err
 }
 
 // CancelBackupRestore 取消当前正在进行的备份或恢复任务。

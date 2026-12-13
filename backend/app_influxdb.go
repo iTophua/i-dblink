@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"idblink/backend/api"
 )
@@ -96,11 +97,17 @@ func (a *App) InfluxWriteCtx(ctx context.Context, connectionID, bucket, lineProt
 	if err := a.ensureConnected(connectionID); err != nil {
 		return err
 	}
+	start := time.Now()
 	_, err := callHandlerCtx(ctx, a.handler.InfluxWrite, api.InfluxWriteRequest{
 		ConnectionID: connectionID,
 		Bucket:       bucket,
 		LineProtocol: lineProtocol,
 		Precision:    precision,
 	})
+	errMsg := ""
+	if err != nil {
+		errMsg = err.Error()
+	}
+	a.recordOpHistory(connectionID, bucket, "nosql", lineProtocol, time.Since(start).Milliseconds(), 0, err == nil, errMsg)
 	return err
 }

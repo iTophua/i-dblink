@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"io"
@@ -172,13 +173,17 @@ func (w *rollingWriter) cleanupLocked() {
 	}
 }
 
+// appLogLevel 动态诊断日志级别（默认 Info，支持运行时切换为 Debug 且无需重启）。
+var appLogLevel = new(slog.LevelVar)
+
 // InitAppLogging 在创建 Wails 应用之前调用一次（GUI 模式）。
 // 初始化诊断日志并返回应交给 application.Options.Logger 的 logger。
 // 任何失败都只降级为「仅 stderr」，绝不阻塞启动。
 func InitAppLogging(dataDir string) *slog.Logger {
-	level := slog.LevelInfo
 	if strings.EqualFold(os.Getenv("IDBLINK_LOG_LEVEL"), "debug") {
-		level = slog.LevelDebug
+		appLogLevel.Set(slog.LevelDebug)
+	} else {
+		appLogLevel.Set(slog.LevelInfo)
 	}
 	out := io.Writer(os.Stderr)
 	logDir := LogDirFor(dataDir)
@@ -188,7 +193,7 @@ func InitAppLogging(dataDir string) *slog.Logger {
 	} else {
 		out = io.MultiWriter(os.Stderr, sink)
 	}
-	logger := slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: level}))
+	logger := slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: appLogLevel}))
 	slog.SetDefault(logger)
 	// 标准库 log（net/http 等运行时组件的错误走这里）同样落盘，保持原始行格式
 	log.SetOutput(out)
@@ -203,6 +208,366 @@ func InitAppLogging(dataDir string) *slog.Logger {
 		"version", AppVersion, "mode", mode, "os", runtime.GOOS, "arch", runtime.GOARCH,
 		"go", runtime.Version(), "pid", os.Getpid(), "data_dir", dataDir, "log_dir", logDir)
 	return logger
+}
+
+// applyStoredLogLevel 启动打开存储后恢复用户持久化的日志级别（环境变量优先）。
+func applyStoredLogLevel(storage *Storage) {
+	if storage == nil || os.Getenv("IDBLINK_LOG_LEVEL") != "" {
+		return
+	}
+	val, found, err := storage.GetAppConfig("log_level")
+	if err != nil || !found {
+		return
+	}
+	if strings.EqualFold(strings.TrimSpace(val), "debug") {
+		appLogLevel.Set(slog.LevelDebug)
+	} else {
+		appLogLevel.Set(slog.LevelInfo)
+	}
+}
+
+// GetLogLevel 返回当前诊断日志级别（"info" 或 "debug"）。
+func (a *App) GetLogLevel() string {
+	if appLogLevel.Level() <= slog.LevelDebug {
+		return "debug"
+	}
+	return "info"
+}
+
+// SetLogLevel 运行时动态切换诊断日志级别并持久化。
+func (a *App) SetLogLevel(level string) error {
+	normalized := strings.ToLower(strings.TrimSpace(level))
+	switch normalized {
+	case "debug":
+		appLogLevel.Set(slog.LevelDebug)
+	case "info", "":
+		normalized = "info"
+		appLogLevel.Set(slog.LevelInfo)
+	default:
+		return fmt.Errorf("unsupported log level: %s", level)
+	}
+	if a.storage != nil {
+		if err := a.storage.SetAppConfig("log_level", normalized); err != nil {
+			return err
+		}
+	}
+	slog.Info("diagnostic log level changed", "level", normalized)
+	return nil
+}
+
+// LogFileInfo 日志目录中的单个日志文件元信息。
+type LogFileInfo struct {
+	Name    string `json:"name"`
+	Size    int64  `json:"size"`
+	ModTime string `json:"mod_time"`
+	Active  bool   `json:"active"`
+}
+
+// ReadLogFileRequest 读取诊断日志文件的筛选参数。
+type ReadLogFileRequest struct {
+	Filename string `json:"filename,omitempty"`
+	Level    string `json:"level,omitempty"`   // all | ERROR | WARN | INFO | DEBUG
+	Keyword  string `json:"keyword,omitempty"` // 不区分大小写关键字
+	Limit    int    `json:"limit,omitempty"`   // 返回最新匹配条数（默认 300，上限 2000）
+}
+
+// LogLineEntry 解析后的单行诊断日志。
+type LogLineEntry struct {
+	LineNo    int    `json:"line_no"`
+	Timestamp string `json:"timestamp"`
+	Level     string `json:"level"`
+	Message   string `json:"message"`
+	Raw       string `json:"raw"`
+}
+
+// ReadLogFileResult 读取诊断日志文件的响应。
+type ReadLogFileResult struct {
+	Filename     string         `json:"filename"`
+	FileSize     int64          `json:"file_size"`
+	TotalLines   int            `json:"total_lines"`
+	MatchedLines int            `json:"matched_lines"`
+	Truncated    bool           `json:"truncated"`
+	Entries      []LogLineEntry `json:"entries"`
+}
+
+func isValidLogFilename(name string) bool {
+	if name == "" || strings.ContainsAny(name, `/\`) || strings.Contains(name, "..") {
+		return false
+	}
+	if filepath.Base(name) != name {
+		return false
+	}
+	return strings.HasPrefix(name, logBaseName+"-") && strings.HasSuffix(name, ".log")
+}
+
+func activeLogFileName() string {
+	sink := appLogSink
+	if sink == nil {
+		return ""
+	}
+	sink.mu.Lock()
+	defer sink.mu.Unlock()
+	if sink.f == nil {
+		return ""
+	}
+	return filepath.Base(sink.f.Name())
+}
+
+// ListLogFiles 列出诊断日志目录中全部日志文件（最新在前）。仅限前端 Wails 绑定。
+func (a *App) ListLogFiles() ([]LogFileInfo, error) {
+	dir := a.GetLogFolderPath()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return []LogFileInfo{}, nil
+		}
+		return nil, err
+	}
+	activeName := activeLogFileName()
+	type item struct {
+		info    LogFileInfo
+		modTime time.Time
+	}
+	var items []item
+	for _, e := range entries {
+		if e.IsDir() || !isValidLogFilename(e.Name()) {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil {
+			continue
+		}
+		items = append(items, item{
+			info: LogFileInfo{
+				Name:    e.Name(),
+				Size:    fi.Size(),
+				ModTime: fi.ModTime().UTC().Format(time.RFC3339),
+				Active:  e.Name() == activeName,
+			},
+			modTime: fi.ModTime(),
+		})
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].info.Active != items[j].info.Active {
+			return items[i].info.Active
+		}
+		return items[i].modTime.After(items[j].modTime)
+	})
+	out := make([]LogFileInfo, 0, len(items))
+	for _, it := range items {
+		out = append(out, it.info)
+	}
+	return out, nil
+}
+
+// ReadLogFile 按级别与关键字筛选读取诊断日志文件尾部记录。仅限前端 Wails 绑定（严禁暴露给 MCP）。
+func (a *App) ReadLogFile(req ReadLogFileRequest) (ReadLogFileResult, error) {
+	dir := a.GetLogFolderPath()
+	filename := strings.TrimSpace(req.Filename)
+	if filename == "" {
+		files, err := a.ListLogFiles()
+		if err != nil {
+			return ReadLogFileResult{}, err
+		}
+		if len(files) == 0 {
+			return ReadLogFileResult{Entries: []LogLineEntry{}}, nil
+		}
+		filename = files[0].Name
+	}
+	if !isValidLogFilename(filename) {
+		return ReadLogFileResult{}, fmt.Errorf("invalid log filename: %q", filename)
+	}
+	fullPath := filepath.Join(dir, filename)
+	fi, err := os.Stat(fullPath)
+	if err != nil {
+		return ReadLogFileResult{}, err
+	}
+
+	limit := req.Limit
+	if limit <= 0 {
+		limit = 300
+	}
+	if limit > 2000 {
+		limit = 2000
+	}
+	levelFilter := strings.ToUpper(strings.TrimSpace(req.Level))
+	if levelFilter == "ALL" {
+		levelFilter = ""
+	}
+	keyword := strings.ToLower(strings.TrimSpace(req.Keyword))
+
+	f, err := os.Open(fullPath)
+	if err != nil {
+		return ReadLogFileResult{}, err
+	}
+	defer f.Close()
+
+	scanner := bufio.NewScanner(f)
+	// 单行诊断日志可能携带前端堆栈（上限 8KB+），提高 scanner 缓冲区避免 ErrTooLong
+	scanner.Buffer(make([]byte, 64*1024), 512*1024)
+
+	ring := make([]LogLineEntry, 0, limit)
+	totalLines := 0
+	matchedLines := 0
+	for scanner.Scan() {
+		raw := scanner.Text()
+		totalLines++
+		if strings.TrimSpace(raw) == "" {
+			continue
+		}
+		entry := parseLogLine(totalLines, raw)
+		if levelFilter != "" && entry.Level != levelFilter {
+			continue
+		}
+		if keyword != "" && !strings.Contains(strings.ToLower(raw), keyword) {
+			continue
+		}
+		matchedLines++
+		if len(ring) < limit {
+			ring = append(ring, entry)
+		} else {
+			copy(ring, ring[1:])
+			ring[limit-1] = entry
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return ReadLogFileResult{}, err
+	}
+	return ReadLogFileResult{
+		Filename:     filename,
+		FileSize:     fi.Size(),
+		TotalLines:   totalLines,
+		MatchedLines: matchedLines,
+		Truncated:    matchedLines > limit,
+		Entries:      ring,
+	}, nil
+}
+
+// ClearOldLogFiles 清理除当前活跃文件外的历史诊断日志文件，返回清理数量。
+func (a *App) ClearOldLogFiles() (int, error) {
+	dir := a.GetLogFolderPath()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	activeName := activeLogFileName()
+	removed := 0
+	for _, e := range entries {
+		if e.IsDir() || !isValidLogFilename(e.Name()) || e.Name() == activeName {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, e.Name())); err == nil {
+			removed++
+		}
+	}
+	return removed, nil
+}
+
+// parseLogLine 解析 slog TextHandler（time=... level=... msg=...）和标准库 log 行。
+func parseLogLine(lineNo int, raw string) LogLineEntry {
+	entry := LogLineEntry{
+		LineNo:  lineNo,
+		Level:   "INFO",
+		Message: raw,
+		Raw:     raw,
+	}
+	if strings.HasPrefix(raw, "time=") {
+		if ts, rest, ok := cutSlogValue(raw[len("time="):]); ok {
+			entry.Timestamp = ts
+			if strings.HasPrefix(rest, "level=") {
+				if lv, rest2, ok2 := cutSlogValue(rest[len("level="):]); ok2 {
+					entry.Level = normalizeParsedLevel(lv)
+					if strings.HasPrefix(rest2, "msg=") {
+						if msg, attrs, ok3 := cutSlogValue(rest2[len("msg="):]); ok3 {
+							if attrs != "" {
+								entry.Message = msg + "  " + attrs
+							} else {
+								entry.Message = msg
+							}
+							return entry
+						}
+					}
+					entry.Message = rest2
+					return entry
+				}
+			}
+		}
+	}
+	// 标准库 log 格式：2006/01/02 15:04:05.000000 message
+	if len(raw) >= 19 && raw[4] == '/' && raw[7] == '/' && raw[10] == ' ' {
+		parts := strings.SplitN(raw, " ", 3)
+		if len(parts) == 3 {
+			entry.Timestamp = parts[0] + " " + parts[1]
+			entry.Message = parts[2]
+		}
+	}
+	upper := strings.ToUpper(raw)
+	switch {
+	case strings.Contains(upper, "ERROR") || strings.Contains(upper, "FATAL") || strings.Contains(upper, "PANIC"):
+		entry.Level = "ERROR"
+	case strings.Contains(upper, "WARN"):
+		entry.Level = "WARN"
+	case strings.Contains(upper, "DEBUG"):
+		entry.Level = "DEBUG"
+	}
+	return entry
+}
+
+func normalizeParsedLevel(lv string) string {
+	switch strings.ToUpper(strings.TrimSpace(lv)) {
+	case "ERROR":
+		return "ERROR"
+	case "WARN", "WARNING":
+		return "WARN"
+	case "DEBUG":
+		return "DEBUG"
+	default:
+		return "INFO"
+	}
+}
+
+// cutSlogValue 提取 slog TextHandler 的单个字段值（支持双引号转义与普通非空白值）。
+func cutSlogValue(s string) (val string, rest string, ok bool) {
+	if s == "" {
+		return "", "", false
+	}
+	if s[0] == '"' {
+		var b strings.Builder
+		escaped := false
+		for i := 1; i < len(s); i++ {
+			c := s[i]
+			if escaped {
+				switch c {
+				case 'n':
+					b.WriteByte('\n')
+				case 't':
+					b.WriteByte('\t')
+				case 'r':
+					b.WriteByte('\r')
+				default:
+					b.WriteByte(c)
+				}
+				escaped = false
+				continue
+			}
+			if c == '\\' {
+				escaped = true
+				continue
+			}
+			if c == '"' {
+				return b.String(), strings.TrimLeft(s[i+1:], " "), true
+			}
+			b.WriteByte(c)
+		}
+		return b.String(), "", true
+	}
+	if idx := strings.IndexByte(s, ' '); idx >= 0 {
+		return s[:idx], strings.TrimLeft(s[idx+1:], " "), true
+	}
+	return s, "", true
 }
 
 // appLogSink 当前滚动文件（nil = 文件日志未启用）

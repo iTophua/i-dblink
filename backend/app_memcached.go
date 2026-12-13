@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"idblink/backend/api"
 	"idblink/backend/db"
@@ -161,16 +162,19 @@ func (a *App) MemcachedExecuteCommandCtx(ctx context.Context, connectionID, comm
 	if err := a.ensureConnected(connectionID); err != nil {
 		return nil, err
 	}
+	start := time.Now()
 	respBytes, err := callHandlerCtx(ctx, a.handler.MemcachedExecuteCommand, api.MemcachedCommandRequest{
 		ConnectionID: connectionID,
 		Command:      command,
 	})
 	if err != nil {
+		a.recordOpHistory(connectionID, "", "nosql", command, time.Since(start).Milliseconds(), 0, false, err.Error())
 		return nil, err
 	}
 	var resp api.MemcachedCommandResponse
 	if err := json.Unmarshal(respBytes, &resp); err != nil {
 		return nil, err
 	}
+	a.recordOpHistory(connectionID, "", "nosql", command, time.Since(start).Milliseconds(), 0, resp.Error == "", resp.Error)
 	return &resp, nil
 }

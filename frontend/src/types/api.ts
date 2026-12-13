@@ -742,3 +742,49 @@ export interface RestoreResult {
   warnings?: string[];
   errors?: string[];
 }
+
+export interface OperationHistoryRecord {
+  id: string;
+  connection_id: string;
+  connection_name?: string;
+  db_type?: string;
+  database_name?: string;
+  action: string;
+  detail?: string;
+  duration_ms?: number;
+  affected_rows?: number;
+  success: boolean;
+  error_message: string;
+  created_at: string;
+}
+
+export interface LogFileInfo {
+  name: string;
+  size: number;
+  mod_time: string;
+  active: boolean;
+}
+
+export interface ReadLogFileRequest {
+  filename?: string;
+  level?: string;
+  keyword?: string;
+  limit?: number;
+}
+
+export interface LogLineEntry {
+  line_no: number;
+  timestamp: string;
+  level: string;
+  message: string;
+  raw: string;
+}
+
+export interface ReadLogFileResult {
+  filename: string;
+  file_size: number;
+  total_lines: number;
+  matched_lines: number;
+  truncated: boolean;
+  entries: LogLineEntry[];
+}

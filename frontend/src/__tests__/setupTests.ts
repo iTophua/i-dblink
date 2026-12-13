@@ -276,6 +276,20 @@ export const mockGetConnectionPassword = vi.fn().mockResolvedValue('');
 export const mockWriteAppLog = vi.fn().mockResolvedValue(undefined);
 export const mockGetLogFolderPath = vi.fn().mockResolvedValue('/tmp/idblink-logs');
 export const mockOpenLogFolder = vi.fn().mockResolvedValue(undefined);
+export const mockGetLogLevel = vi.fn().mockResolvedValue('info');
+export const mockSetLogLevel = vi.fn().mockResolvedValue(undefined);
+export const mockListLogFiles = vi.fn().mockResolvedValue([]);
+export const mockReadLogFile = vi.fn().mockResolvedValue({
+  filename: '',
+  file_size: 0,
+  total_lines: 0,
+  matched_lines: 0,
+  truncated: false,
+  entries: [],
+});
+export const mockClearOldLogFiles = vi.fn().mockResolvedValue(0);
+export const mockGetConnectionHistory = vi.fn().mockResolvedValue([]);
+export const mockClearConnectionHistory = vi.fn().mockResolvedValue(undefined);
 export const mockAIChatListSessions = vi.fn().mockResolvedValue([]);
 export const mockAIChatCreateSession = vi.fn().mockResolvedValue({
   id: 'session-1',
@@ -317,6 +331,13 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   WriteAppLog: mockWriteAppLog,
   GetLogFolderPath: mockGetLogFolderPath,
   OpenLogFolder: mockOpenLogFolder,
+  GetLogLevel: mockGetLogLevel,
+  SetLogLevel: mockSetLogLevel,
+  ListLogFiles: mockListLogFiles,
+  ReadLogFile: mockReadLogFile,
+  ClearOldLogFiles: mockClearOldLogFiles,
+  GetConnectionHistory: mockGetConnectionHistory,
+  ClearConnectionHistory: mockClearConnectionHistory,
   AIChatListSessions: mockAIChatListSessions,
   AIChatCreateSession: mockAIChatCreateSession,
   AIChatRenameSession: mockAIChatRenameSession,

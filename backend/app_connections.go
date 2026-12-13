@@ -227,8 +227,8 @@ func (a *App) doConnectDatabase(connectionID string) error {
 		}
 		slog.Warn("database connect failed", append(logConn, "ssh", sshTunnelStarted,
 			"duration_ms", time.Since(start).Milliseconds(), "error", err)...)
-		// 记录失败原因到操作日志（含错误信息），便于排查"首次连接失败"类问题
-		_ = a.storage.RecordHistory(connectionID, "connect", false, err.Error())
+		// 记录失败原因到操作日志（含错误信息与耗时），便于排查"首次连接失败"类问题
+		a.recordOpHistory(connectionID, strVal(conn.Database), "connect", fmt.Sprintf("%s:%d", conn.Host, conn.Port), time.Since(start).Milliseconds(), 0, false, err.Error())
 		// 检测密码错误
 		errStr := err.Error()
 		if strings.Contains(strings.ToLower(errStr), "password") ||
@@ -241,7 +241,7 @@ func (a *App) doConnectDatabase(connectionID string) error {
 	}
 
 	a.setActiveConn(connectionID, true)
-	_ = a.storage.RecordHistory(connectionID, "connect", true, "")
+	a.recordOpHistory(connectionID, strVal(conn.Database), "connect", fmt.Sprintf("%s:%d", conn.Host, conn.Port), time.Since(start).Milliseconds(), 0, true, "")
 	slog.Info("database connected", append(logConn, "ssh", sshTunnelStarted,
 		"duration_ms", time.Since(start).Milliseconds())...)
 	return nil
@@ -249,11 +249,16 @@ func (a *App) doConnectDatabase(connectionID string) error {
 
 // DisconnectDatabase 断开数据库连接
 func (a *App) DisconnectDatabase(connectionID string) error {
+	start := time.Now()
 	_ = a.tunnel.StopTunnel(connectionID)
 	err := a.dbManager.Disconnect(connectionID)
 	a.setActiveConn(connectionID, false)
 	defer a.fireConnectionsChanged()
-	_ = a.storage.RecordHistory(connectionID, "disconnect", err == nil, "")
+	errMsg := ""
+	if err != nil {
+		errMsg = err.Error()
+	}
+	a.recordOpHistory(connectionID, "", "disconnect", "", time.Since(start).Milliseconds(), 0, err == nil, errMsg)
 	if err != nil {
 		return fmt.Errorf("connection %s not found or already disconnected", connectionID)
 	}

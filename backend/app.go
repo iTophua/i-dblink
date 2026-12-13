@@ -22,6 +22,7 @@ import (
 	"idblink/backend/ai"
 	"idblink/backend/api"
 	"idblink/backend/db"
+	"idblink/backend/localdb"
 )
 
 // ConnectionInput 前端传输的连接对象（包含密码字段）
@@ -270,6 +271,7 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 		return err
 	}
 	a.storage = storage
+	applyStoredLogLevel(storage)
 	if a.storageReady != nil {
 		a.storageReady(storage)
 	}
@@ -589,7 +591,7 @@ func (a *App) QuitApp() {
 // GetConnectionHistory 获取操作历史
 func (a *App) GetConnectionHistory(limit int) ([]map[string]interface{}, error) {
 	if limit <= 0 {
-		limit = 100
+		limit = 200
 	}
 	return a.storage.GetRecentHistory(limit)
 }
@@ -597,4 +599,30 @@ func (a *App) GetConnectionHistory(limit int) ([]map[string]interface{}, error) 
 // ClearConnectionHistory 清空操作历史
 func (a *App) ClearConnectionHistory() error {
 	return a.storage.ClearHistory()
+}
+
+// recordOpHistory 记录带连接名称、库名、摘要、耗时与影响行数的操作审计日志。
+func (a *App) recordOpHistory(connID, database, action, detail string, durationMs, affectedRows int64, success bool, errMsg string) {
+	if a.storage == nil {
+		return
+	}
+	var connName, dbType string
+	if connID != "" {
+		if conn, err := a.storage.GetConnection(connID); err == nil && conn != nil {
+			connName = conn.Name
+			dbType = conn.DbType
+		}
+	}
+	_ = a.storage.RecordHistoryDetail(localdb.HistoryEntry{
+		ConnectionID:   connID,
+		ConnectionName: connName,
+		DbType:         dbType,
+		DatabaseName:   strings.TrimSpace(database),
+		Action:         action,
+		Detail:         truncateRunes(strings.TrimSpace(detail), 2000),
+		DurationMs:     durationMs,
+		AffectedRows:   affectedRows,
+		Success:        success,
+		ErrorMessage:   truncateRunes(strings.TrimSpace(errMsg), 1000),
+	})
 }
