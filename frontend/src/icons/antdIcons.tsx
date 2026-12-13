@@ -31,7 +31,10 @@ import {
   CirclePlay,
   CircleStop,
   CircleX,
+  ClipboardList,
   Clock,
+  CloudDownload,
+  CloudUpload,
   Code,
   Command,
   Copy,
@@ -66,6 +69,8 @@ import {
   Link,
   List,
   LoaderCircle,
+  Lock,
+  LockOpen,
   Maximize,
   Maximize2,
   MessageSquare,
@@ -164,6 +169,7 @@ export const ArrowRightOutlined = icon(ArrowRight);
 export const ApartmentOutlined = icon(Network);
 export const ReadOutlined = icon(BookOpenText);
 export const ArrowUpOutlined = icon(ArrowUp);
+export const AuditOutlined = icon(ClipboardList);
 export const BarChartOutlined = icon(ChartColumn);
 export const BellOutlined = icon(Bell);
 export const BgColorsOutlined = icon(PaintBucket);
@@ -178,7 +184,9 @@ export const ClockCircleOutlined = icon(Clock);
 export const CloseCircleFilled = icon(CircleX);
 export const CloseCircleOutlined = icon(CircleX);
 export const CloseOutlined = icon(X);
+export const CloudDownloadOutlined = icon(CloudDownload);
 export const CloudServerOutlined = icon(Server);
+export const CloudUploadOutlined = icon(CloudUpload);
 export const CodeOutlined = icon(Code);
 export const ColumnHeightOutlined = icon(Maximize2);
 export const ColumnWidthOutlined = icon(PanelLeft);
@@ -220,6 +228,7 @@ export const LayoutOutlined = icon(PanelLeft);
 export const LineChartOutlined = icon(ChartLine);
 export const LinkOutlined = icon(Link);
 export const LoadingOutlined = icon(LoaderCircle);
+export const LockOutlined = icon(Lock);
 export const MacCommandOutlined = icon(Command);
 export const MinusOutlined = icon(Minus);
 export const MoonOutlined = icon(Moon);
@@ -252,6 +261,7 @@ export const ThunderboltOutlined = icon(Zap);
 export const ToolOutlined = icon(Wrench);
 export const TranslationOutlined = icon(Languages);
 export const UndoOutlined = icon(Undo2);
+export const UnlockOutlined = icon(LockOpen);
 export const UnorderedListOutlined = icon(List);
 export const UpOutlined = icon(ChevronUp);
 export const UploadOutlined = icon(Upload);
