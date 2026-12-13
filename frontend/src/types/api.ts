@@ -23,7 +23,8 @@ export type DatabaseType =
   | 'elasticsearch'
   | 'influxdb'
   | 'gaussdb'
-  | 'redshift';
+  | 'redshift'
+  | 'greenplum';
 
 export type ConnectionStatus = 'connected' | 'disconnected' | 'loading';
 

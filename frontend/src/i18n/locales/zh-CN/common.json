@@ -2795,6 +2795,7 @@
       "renameCollection": "重命名集合",
       "renamed": "已重命名为 \"{{name}}\"",
       "newView": "新建视图"
-    }
+    },
+    "dbDescGreenplum": "开源 MPP 分布式数据仓库（PostgreSQL 兼容）"
   }
 }

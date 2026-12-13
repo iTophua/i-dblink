@@ -432,6 +432,7 @@ export const DB_VERSIONS: Partial<Record<DatabaseType, string[]>> = {
   opengauss: ['3.0', '5.0', '6.0'],
   gaussdb: ['2.0', '3.0', '505'],
   redshift: ['1.0', 'Serverless'],
+  greenplum: ['6.x', '7.x'],
   clickhouse: ['23.3', '23.8', '24.3', '24.8'],
   tdengine: ['3.0', '3.1', '3.3'],
   doris: ['2.0', '2.1', '3.0'],

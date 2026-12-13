@@ -127,6 +127,7 @@ export const DB_TYPE_COLORS: Record<string, string> = {
   influxdb: '#22ADF6', // InfluxDB 品牌天蓝
   gaussdb: '#C8102E', // GaussDB 品牌红
   redshift: '#8C4FFF', // Amazon Redshift 品牌紫
+  greenplum: '#008774', // Greenplum 品牌绿
   default: '#4479A1',
 };
 

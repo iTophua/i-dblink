@@ -37,7 +37,7 @@ var _ db.Executor = (*recordingExecutor)(nil)
 func TestDropDatabaseSupported(t *testing.T) {
 	supported := []string{
 		"mysql", "mariadb", "tidb", "oceanbase", "doris", "starrocks",
-		"postgresql", "kingbase", "highgo", "vastbase", "cockroachdb", "opengauss", "gaussdb", "redshift",
+		"postgresql", "kingbase", "highgo", "vastbase", "cockroachdb", "opengauss", "gaussdb", "redshift", "greenplum",
 		"mongodb", "sqlserver", "clickhouse", "tdengine",
 	}
 	for _, dbType := range supported {

@@ -222,6 +222,10 @@
   background: linear-gradient(135deg, #7E22CE, #581C87);
 }
 
+.pro-db-greenplum {
+  background: linear-gradient(135deg, #047857, #115E59);
+}
+
 .pro-db-clickhouse {
   background: linear-gradient(135deg, #B45309, #9A3412);
 }

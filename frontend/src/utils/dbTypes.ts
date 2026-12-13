@@ -104,7 +104,8 @@ export function isPostgresFamilyType(dbType?: string | null): boolean {
     dbType === 'cockroachdb' ||
     dbType === 'opengauss' ||
     dbType === 'gaussdb' ||
-    dbType === 'redshift'
+    dbType === 'redshift' ||
+    dbType === 'greenplum'
   );
 }
 
@@ -153,4 +154,5 @@ export const DB_DEFAULT_PORTS: Record<DatabaseType, number> = {
   influxdb: 8086,
   gaussdb: 8000,
   redshift: 5439,
+  greenplum: 5432,
 };

@@ -1120,7 +1120,7 @@ func openDB(args ConnectArgs) (*sql.DB, error) {
 		return openMySQL(args)
 	}
 	switch args.DbType {
-	case "postgresql", "cockroachdb", "opengauss", "gaussdb", "redshift":
+	case "postgresql", "cockroachdb", "opengauss", "gaussdb", "redshift", "greenplum":
 		return openPostgres(args)
 	case "sqlite":
 		return openSQLite(args)

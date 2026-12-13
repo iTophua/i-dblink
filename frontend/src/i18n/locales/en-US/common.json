@@ -2795,6 +2795,7 @@
       "renameCollection": "Rename Collection",
       "renamed": "Renamed to \"{{name}}\"",
       "newView": "New View"
-    }
+    },
+    "dbDescGreenplum": "Open-source MPP analytical data warehouse (PostgreSQL compatible)"
   }
 }
