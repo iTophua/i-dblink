@@ -1,12 +1,13 @@
 /**
- * 单元格检视器在两个宿主里的接线：
+ * 网格旁边的面板在两个宿主里的接线：
+ * 单元格检视器：
  * 1. 默认关闭、开关状态记在 localStorage；打开后跟随网格上报的活动单元格
  * 2. 检视器里改值走和内联编辑同一条路（待提交编辑 → SQL 预览 / 脏状态），不直接写库
  * 3. 只读结果集没有编辑入口；活动单元格越界（换了结果集）回到空态
  * Glide 是画布网格，这里换成记录 props 的桩，通过回调驱动。
  */
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
-import { render, screen, waitFor, act, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, act, cleanup, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 interface CapturedGlideProps {
@@ -257,6 +258,76 @@ describe('ResultGrid 的检视器', () => {
       />
     );
     expect(screen.getByTestId('inspector-empty')).toBeInTheDocument();
+  });
+});
+
+describe('ResultGrid 的结果图表', () => {
+  const rows: unknown[][] = [
+    ['苹果', 12],
+    ['梨', 30],
+    ['橙子', 7],
+  ];
+  const chartResult = {
+    columns: ['name', 'amount'],
+    rows,
+    executedSql: 'SELECT name, amount FROM fruits',
+  };
+
+  it('点工具栏的图表按钮在网格上方展开图表面板，数据就是结果集；再点收起，开关状态记在 localStorage', async () => {
+    localStorage.setItem('idblink-result-chart-open', '0');
+    render(
+      <ResultGrid
+        isDark={false}
+        connectionId="c1"
+        database="hr"
+        dbType="mysql"
+        queryResult={chartResult}
+      />
+    );
+    await waitFor(() => expect(screen.getByTestId('glide-grid')).toBeInTheDocument());
+    expect(screen.queryByTestId('result-chart-pane')).toBeNull();
+
+    await userEvent.click(screen.getByTestId('result-chart-toggle'));
+    const pane = screen.getByTestId('result-chart-pane');
+    expect(within(pane).getByTestId('quick-chart')).toBeInTheDocument();
+    // 默认配置：维度取第一个字符串列，指标取数值列
+    expect(within(pane).getByText('name')).toBeInTheDocument();
+    expect(within(pane).getByText('amount')).toBeInTheDocument();
+    expect(screen.getByTestId('result-chart-toggle').getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem('idblink-result-chart-open')).toBe('1');
+    // 网格还在
+    expect(screen.getByTestId('glide-grid')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId('result-chart-toggle'));
+    expect(screen.queryByTestId('result-chart-pane')).toBeNull();
+    expect(localStorage.getItem('idblink-result-chart-open')).toBe('0');
+  });
+
+  it('上次开着图表：下次直接展开；没有结果列（只有影响行数）时不画', async () => {
+    localStorage.setItem('idblink-result-chart-open', '1');
+    render(
+      <ResultGrid
+        isDark={false}
+        connectionId="c1"
+        database="hr"
+        dbType="mysql"
+        queryResult={chartResult}
+      />
+    );
+    await waitFor(() => expect(screen.getByTestId('result-chart-pane')).toBeInTheDocument());
+
+    cleanup();
+    render(
+      <ResultGrid
+        isDark={false}
+        connectionId="c1"
+        database="hr"
+        dbType="mysql"
+        queryResult={{ columns: [], rows: [], rows_affected: 3 }}
+      />
+    );
+    await waitFor(() => expect(screen.getByTestId('result-chart-toggle')).toBeInTheDocument());
+    expect(screen.queryByTestId('result-chart-pane')).toBeNull();
   });
 });
 

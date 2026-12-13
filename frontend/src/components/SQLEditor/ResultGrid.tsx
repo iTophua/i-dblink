@@ -13,6 +13,7 @@ import {
   PlusOutlined,
   DownloadOutlined,
   ExclamationCircleOutlined,
+  BarChartOutlined,
   BgColorsOutlined,
   CopyOutlined,
   EyeOutlined,
@@ -45,6 +46,7 @@ import {
 } from '../DataTable/ConditionalFormattingPanel';
 import { getErrorMessage } from '../../utils/getErrorMessage';
 import { ValueInspector } from '../DataTable/ValueInspector';
+import { QuickChart } from './QuickChart';
 import { useValueInspectorPane } from '../../hooks/useValueInspectorPane';
 
 // ── Types ──
@@ -72,6 +74,7 @@ export const ResultGrid = memo(function ResultGrid({
   database,
   originalSql,
   dbType,
+  isDark,
   onDirtyChange,
   dirtyScope,
   onDiagnoseError,
@@ -151,6 +154,28 @@ export const ResultGrid = memo(function ResultGrid({
   const [newRows, setNewRows] = useState<unknown[][]>([]);
   const [operationSql, setOperationSql] = useState('');
   const [scrollToRowIndex, setScrollToRowIndex] = useState<number | undefined>(undefined);
+  // 结果图表（工具栏的柱状图按钮开关，记在 localStorage 里）
+  const [chartOpen, setChartOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('idblink-result-chart-open') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleChart = useCallback(() => {
+    setChartOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('idblink-result-chart-open', next ? '1' : '0');
+      } catch {
+        // 存不下也不影响本次使用
+      }
+      return next;
+    });
+  }, []);
+  const [chartExportName] = useState(
+    () => `chart-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}`
+  );
   // 右侧检视器跟随的活动单元格（网格坐标：col 是结果列下标，row 含新增行）
   const inspectorPane = useValueInspectorPane();
   const [activeCell, setActiveCell] = useState<{ col: number; row: number } | null>(null);
@@ -249,6 +274,12 @@ export const ResultGrid = memo(function ResultGrid({
     const type = tableColumns.find((c) => c.column_name === name)?.data_type;
     return { hasCell: true as const, value: row[id] as unknown, name, type };
   }, [activeCell, glideRows, columnIds, queryResult.columns, tableColumns]);
+
+  // 图表的数据：和网格里看到的一致（带着未提交的编辑），按列序排的值数组
+  const chartRows = useMemo(
+    () => allRows.map((row) => columnIds.map((id) => row[id] as unknown)),
+    [allRows, columnIds]
+  );
 
   // 选中（存储 allRows 中的索引；已有行 __id=数字=原始索引，新增行 = qLen + k）
   const qLen = queryResult.rows.length;
@@ -758,6 +789,18 @@ export const ResultGrid = memo(function ResultGrid({
           </Tag>
         )}
         <div style={{ flex: 1 }} />
+        <Tooltip title={t('common.quickChart.toggle')}>
+          <Button
+            size="small"
+            icon={<BarChartOutlined />}
+            onClick={toggleChart}
+            type={chartOpen ? 'primary' : 'default'}
+            aria-pressed={chartOpen}
+            aria-label={t('common.quickChart.toggle')}
+            data-testid="result-chart-toggle"
+            style={{ fontSize: 12, height: 26 }}
+          />
+        </Tooltip>
         <Tooltip title={t('common.inspector.toggle')}>
           <Button
             size="small"
@@ -821,46 +864,67 @@ export const ResultGrid = memo(function ResultGrid({
 
       {/* Grid + 右侧检视器（共用一行宽度） */}
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row' }}>
-        <div style={{ flex: 1, minWidth: 0, position: 'relative' }}>
-          {queryResult.columns.length === 0 ? (
-            <EnhancedEmptyState
-              title={t('common.dataGrid.noResultSet')}
-              description={
-                queryResult.rows_affected
-                  ? t('common.dataGrid.affectedRowsSummary', { count: queryResult.rows_affected })
-                  : undefined
-              }
-            />
-          ) : (
-            <GlideDataTable
-              columns={glideColumns}
-              rows={glideRows}
-              rowStatus={rowStatus}
-              isCellModified={isCellModified}
-              scrollToRowIndex={scrollToRowIndex}
-              onSelectionChange={handleSelectionChange}
-              onActiveCellChange={setActiveCell}
-              onCellEdited={handleCellEdited}
-              onCellsEdited={handleCellsEdited}
-              onCellContextMenu={(col, row, bounds) => {
-                const colName = queryResult.columns[col];
-                const rowData =
-                  row >= 0 && row < queryResult.rows.length ? queryResult.rows[row] : undefined;
-                openMenu(bounds.x, bounds.y, {
-                  row,
-                  col,
-                  cellValue: rowData?.[col],
-                  colName,
-                  rowData: rowData ? { ...rowData, __row_index: row } : undefined,
-                });
-              }}
-              editable={isEditable}
-              enableFindReplace
-              headerHeight={44}
-              rowHeight={getGridRowHeight(gridDensity, 'result')}
-              formatRules={formatRules}
-            />
+        <div
+          style={{
+            flex: 1,
+            minWidth: 0,
+            position: 'relative',
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
+          {/* 查询结果图表：夹在工具栏和网格之间，占这块高度的一半 */}
+          {chartOpen && queryResult.columns.length > 0 && (
+            <div className="result-chart-pane" data-testid="result-chart-pane">
+              <QuickChart
+                columns={queryResult.columns}
+                rows={chartRows}
+                isDark={isDark}
+                exportName={chartExportName}
+              />
+            </div>
           )}
+          <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+            {queryResult.columns.length === 0 ? (
+              <EnhancedEmptyState
+                title={t('common.dataGrid.noResultSet')}
+                description={
+                  queryResult.rows_affected
+                    ? t('common.dataGrid.affectedRowsSummary', { count: queryResult.rows_affected })
+                    : undefined
+                }
+              />
+            ) : (
+              <GlideDataTable
+                columns={glideColumns}
+                rows={glideRows}
+                rowStatus={rowStatus}
+                isCellModified={isCellModified}
+                scrollToRowIndex={scrollToRowIndex}
+                onSelectionChange={handleSelectionChange}
+                onActiveCellChange={setActiveCell}
+                onCellEdited={handleCellEdited}
+                onCellsEdited={handleCellsEdited}
+                onCellContextMenu={(col, row, bounds) => {
+                  const colName = queryResult.columns[col];
+                  const rowData =
+                    row >= 0 && row < queryResult.rows.length ? queryResult.rows[row] : undefined;
+                  openMenu(bounds.x, bounds.y, {
+                    row,
+                    col,
+                    cellValue: rowData?.[col],
+                    colName,
+                    rowData: rowData ? { ...rowData, __row_index: row } : undefined,
+                  });
+                }}
+                editable={isEditable}
+                enableFindReplace
+                headerHeight={44}
+                rowHeight={getGridRowHeight(gridDensity, 'result')}
+                formatRules={formatRules}
+              />
+            )}
+          </div>
           <ConditionalFormattingPanel
             visible={formatPanelVisible}
             onClose={() => setFormatPanelVisible(false)}

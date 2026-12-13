@@ -13,6 +13,17 @@
   background: var(--background-toolbar);
 }
 
+/* 查询结果图表：夹在工具栏和网格之间，占网格区域高度的一半 */
+.result-chart-pane {
+  height: 48%;
+  min-height: 300px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--background-card);
+}
+
 .result-grid-tag {
   margin: 0 !important;
   font-size: 11px !important;
