@@ -2796,6 +2796,8 @@
       "renamed": "Renamed to \"{{name}}\"",
       "newView": "New View"
     },
-    "dbDescGreenplum": "Open-source MPP analytical data warehouse (PostgreSQL compatible)"
+    "dbDescGreenplum": "Open-source MPP analytical data warehouse (PostgreSQL compatible)",
+    "searchDbTypePlaceholder": "Search database type...",
+    "noMatchingDbTypes": "No matching database types"
   }
 }

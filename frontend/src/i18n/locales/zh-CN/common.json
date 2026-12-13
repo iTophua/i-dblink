@@ -2796,6 +2796,8 @@
       "renamed": "已重命名为 \"{{name}}\"",
       "newView": "新建视图"
     },
-    "dbDescGreenplum": "开源 MPP 分布式数据仓库（PostgreSQL 兼容）"
+    "dbDescGreenplum": "开源 MPP 分布式数据仓库（PostgreSQL 兼容）",
+    "searchDbTypePlaceholder": "搜索数据库类型...",
+    "noMatchingDbTypes": "未找到匹配的数据库类型"
   }
 }

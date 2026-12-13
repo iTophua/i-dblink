@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Modal,
@@ -25,6 +25,7 @@ import {
   FolderOutlined,
   CheckCircleFilled,
   CloseCircleFilled,
+  SearchOutlined,
 } from '@ant-design/icons';
 import { GlobalInput, GlobalInputPassword } from './GlobalInput';
 import { DatabaseIcon } from './DatabaseIcon';
@@ -108,6 +109,32 @@ const DB_TYPE_OPTIONS = [
   { value: 'redshift', label: 'Amazon Redshift', descKey: 'common.dbDescRedshift' },
   { value: 'greenplum', label: 'Greenplum', descKey: 'common.dbDescGreenplum' },
 ];
+
+const DB_SEARCH_ALIASES: Record<string, string[]> = {
+  postgresql: ['pg', 'postgres'],
+  sqlserver: ['mssql', 'sql server'],
+  sqlite: ['sqlite3', 'file'],
+  dameng: ['dm', 'dm8'],
+  kingbase: ['kb', 'kingbasees'],
+  highgo: ['hg'],
+  vastbase: ['vb'],
+  clickhouse: ['ch', 'aiothouse'],
+  tdengine: ['td', 'tsdb'],
+  redis: ['kv', 'cache'],
+  valkey: ['kv', 'cache', 'redis'],
+  mongodb: ['mongo', 'doc', 'document'],
+  elasticsearch: ['es', 'opensearch', 'search'],
+  influxdb: ['influx', 'flux', 'tsdb'],
+  tidb: ['pingcap'],
+  cockroachdb: ['crdb', 'cockroach'],
+  oceanbase: ['ob'],
+  opengauss: ['og'],
+  gaussdb: ['huawei', 'gd'],
+  doris: ['apache doris', 'olap'],
+  starrocks: ['sr', 'olap'],
+  redshift: ['aws', 'rs'],
+  greenplum: ['gp', 'mpp'],
+};
 
 const DB_CATEGORIES = [
   {
@@ -252,7 +279,42 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
   // 的页签上，校验不保证作用得到它（实测紧接着调、隔一个宏任务调都静默通过），这里直接把文字显示出来
   const [keyFileError, setKeyFileError] = useState(false);
   const [dbType, setDbType] = useState<DatabaseType>(editingData?.dbType || 'mysql');
+  const [dbTypeSearch, setDbTypeSearch] = useState('');
   const testCancelledRef = useRef(false);
+
+  const filteredCategories = useMemo(() => {
+    const q = dbTypeSearch.trim().toLowerCase();
+    if (!q) {
+      return DB_CATEGORIES.map((category) => ({
+        ...category,
+        items: category.dbs
+          .map((dbValue) => DB_TYPE_OPTIONS.find((opt) => opt.value === dbValue))
+          .filter((item): item is (typeof DB_TYPE_OPTIONS)[number] => Boolean(item)),
+      }));
+    }
+
+    return DB_CATEGORIES.map((category) => {
+      const catLabel = t(category.nameKey).toLowerCase();
+      const catMatches = catLabel.includes(q);
+      const items = category.dbs
+        .map((dbValue) => DB_TYPE_OPTIONS.find((opt) => opt.value === dbValue))
+        .filter((item): item is (typeof DB_TYPE_OPTIONS)[number] => {
+          if (!item) return false;
+          if (catMatches) return true;
+          const label = item.label.toLowerCase();
+          const val = item.value.toLowerCase();
+          const desc = item.descKey ? t(item.descKey).toLowerCase() : '';
+          const aliases = DB_SEARCH_ALIASES[item.value] || [];
+          return (
+            label.includes(q) ||
+            val.includes(q) ||
+            desc.includes(q) ||
+            aliases.some((a) => a.includes(q))
+          );
+        });
+      return { ...category, items };
+    }).filter((cat) => cat.items.length > 0);
+  }, [dbTypeSearch, t]);
 
   useEffect(() => {
     if (open) {
@@ -435,6 +497,7 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
       hasDraftRef.current = false;
       setTestResult(null);
       setKeyFileError(false);
+      setDbTypeSearch('');
       form.resetFields();
     } catch (error: unknown) {
       if (error && typeof error === 'object' && 'errorFields' in error) return;
@@ -448,6 +511,7 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
     // 编辑会话关闭即清空；新建会话保留草稿（误关不丢已填内容，重开恢复）
     setTestResult(null);
     setKeyFileError(false);
+    setDbTypeSearch('');
     if (sessionWasEditRef.current) {
       form.resetFields();
       hasDraftRef.current = false;
@@ -501,7 +565,10 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
         >
           <div
             style={{
-              padding: '16px 12px 8px',
+              padding: '14px 12px 6px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
               fontSize: 13,
               fontWeight: 600,
               color: 'var(--text-secondary)',
@@ -509,76 +576,115 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
               letterSpacing: 0.5,
             }}
           >
-            {t('common.selectDatabase')}
+            <span>{t('common.selectDatabase')}</span>
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 500,
+                color: 'var(--text-tertiary)',
+                fontFamily: 'var(--font-family-code)',
+              }}
+            >
+              {filteredCategories.reduce((sum, c) => sum + c.items.length, 0)}
+            </span>
+          </div>
+          <div style={{ padding: '0 10px 8px' }}>
+            <GlobalInput
+              size="small"
+              allowClear
+              value={dbTypeSearch}
+              onChange={(e) => setDbTypeSearch(e.target.value)}
+              onPressEnter={() => {
+                const first = filteredCategories[0]?.items[0];
+                if (first) handleDbTypeChange(first.value);
+              }}
+              prefix={<SearchOutlined style={{ color: 'var(--text-tertiary)', fontSize: 12 }} />}
+              placeholder={t('common.searchDbTypePlaceholder')}
+              data-testid="conn-db-type-search"
+            />
           </div>
           <div style={{ flex: 1, overflow: 'auto', padding: '0 8px 12px' }}>
-            {DB_CATEGORIES.map((category) => (
-              <div key={category.nameKey} style={{ marginBottom: 8 }}>
-                <div
-                  style={{
-                    padding: '6px 8px',
-                    fontSize: 11,
-                    color: 'var(--text-tertiary)',
-                    fontWeight: 500,
-                  }}
-                >
-                  {getDbCategoryLabel(category.nameKey)}
-                </div>
-                {category.dbs.map((dbValue) => {
-                  const dbInfo = DB_TYPE_OPTIONS.find((opt) => opt.value === dbValue);
-                  if (!dbInfo) return null;
-                  const isActive = dbType === dbValue;
-                  const color =
-                    DB_TYPE_COLORS[dbValue as keyof typeof DB_TYPE_COLORS] ||
-                    DB_TYPE_COLORS.default;
-
-                  return (
-                    <div
-                      key={dbValue}
-                      onClick={() => handleDbTypeChange(dbValue)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 10,
-                        padding: '8px 10px',
-                        borderRadius: 6,
-                        cursor: 'pointer',
-                        marginBottom: 2,
-                        backgroundColor: isActive ? `${color}18` : 'transparent',
-                        borderLeft: isActive ? `3px solid ${color}` : '3px solid transparent',
-                        transition: 'all 0.2s ease',
-                      }}
-                      onMouseEnter={(e) => {
-                        if (!isActive) {
-                          e.currentTarget.style.backgroundColor = 'var(--background-hover)';
-                        }
-                      }}
-                      onMouseLeave={(e) => {
-                        if (!isActive) {
-                          e.currentTarget.style.backgroundColor = 'transparent';
-                        }
-                      }}
-                    >
-                      <DatabaseIcon type={dbValue} size={22} />
-                      <div style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-                        <span
-                          style={{
-                            fontSize: 13,
-                            fontWeight: isActive ? 600 : 500,
-                            color: isActive ? color : 'var(--text-primary)',
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                          }}
-                        >
-                          {dbInfo.label}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
+            {filteredCategories.length === 0 ? (
+              <div
+                data-testid="conn-db-type-empty"
+                style={{
+                  padding: '28px 12px',
+                  textAlign: 'center',
+                  fontSize: 12,
+                  color: 'var(--text-tertiary)',
+                }}
+              >
+                {t('common.noMatchingDbTypes')}
               </div>
-            ))}
+            ) : (
+              filteredCategories.map((category) => (
+                <div key={category.nameKey} style={{ marginBottom: 8 }}>
+                  <div
+                    style={{
+                      padding: '6px 8px',
+                      fontSize: 11,
+                      color: 'var(--text-tertiary)',
+                      fontWeight: 500,
+                    }}
+                  >
+                    {getDbCategoryLabel(category.nameKey)}
+                  </div>
+                  {category.items.map((dbInfo) => {
+                    const dbValue = dbInfo.value;
+                    const isActive = dbType === dbValue;
+                    const color =
+                      DB_TYPE_COLORS[dbValue as keyof typeof DB_TYPE_COLORS] ||
+                      DB_TYPE_COLORS.default;
+
+                    return (
+                      <div
+                        key={dbValue}
+                        data-testid={`db-type-option-${dbValue}`}
+                        onClick={() => handleDbTypeChange(dbValue)}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          padding: '8px 10px',
+                          borderRadius: 6,
+                          cursor: 'pointer',
+                          marginBottom: 2,
+                          backgroundColor: isActive ? `${color}18` : 'transparent',
+                          borderLeft: isActive ? `3px solid ${color}` : '3px solid transparent',
+                          transition: 'all 0.2s ease',
+                        }}
+                        onMouseEnter={(e) => {
+                          if (!isActive) {
+                            e.currentTarget.style.backgroundColor = 'var(--background-hover)';
+                          }
+                        }}
+                        onMouseLeave={(e) => {
+                          if (!isActive) {
+                            e.currentTarget.style.backgroundColor = 'transparent';
+                          }
+                        }}
+                      >
+                        <DatabaseIcon type={dbValue} size={22} />
+                        <div style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                          <span
+                            style={{
+                              fontSize: 13,
+                              fontWeight: isActive ? 600 : 500,
+                              color: isActive ? color : 'var(--text-primary)',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                          >
+                            {dbInfo.label}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))
+            )}
           </div>
         </div>
 
