@@ -240,6 +240,20 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
   `<GroupIcon icon={group.icon} />`（认不出的值原样显示），加图标在 `GROUP_ICON_ITEMS` 里加。分组名
   用文字色，分组色只上图标和徽标底——「用户自选颜色上叠字」经 `utils/colorContrast.ts` 按对比度选
   字色、必要时把底色推一点（色板里的橙、青配白字不到 3:1）
+- **`@ant-design/icons` 在构建时被别名到 `src/icons/antdIcons.tsx`**（`vite.config.ts`；antd 图标名 →
+  Lucide 的适配层）：代码里新用的图标名必须在那里有 `export const X = icon(LucideIcon)`，否则只有生产构建
+  报 `MISSING_EXPORT`——`tsc` 和 vitest 解析的都是真实包，照样全绿（2026-12 日志中心提交后才发现构建是
+  坏的）。组件里换 / 加了图标，验证链里必须带一次 `vite build`
+- **只读连接的拦截在 `backend/readonly_guard.go`，是默认拒绝的**：handler 调用的唯一入口
+  `callHandler` / `callHandlerRaw` 按 handler 名查表——纯读的 handler 要显式加进 `readOnlyHandlers`，
+  输入是自由内容的（SQL、各家控制台命令、REST 请求）加进 `contentGuardedHandlers` 并复用执行器旁边的
+  `IsReadOnly*` / `Parse*`；两张表都没进的一律在只读连接上拒绝，所以新增的写入口不用记得来加。
+  `TestEveryHandlerIsClassifiedForReadOnlyGuard` 要求 `api.Handler` 的每个方法都明确归入
+  纯读 / 内容判定 / 写 三类之一——纯读的漏归类不会出事，但只读连接会少一个功能，新增 handler 时它会提醒
+  SQL 的判定不另写一套：`main` 把 `mcpserver.IsReadOnlyQuery` 经 `SetSQLReadOnlyGate` 注入（mcpserver
+  引用 backend，反向引用不了），没注入时只读连接上的 SQL 一律拒绝。不经 handler 的执行路径（编辑器的
+  `executeQueryCore`、导出、恢复）各自单独拦。两张表里的名字有测试对照 `api.Handler` 的真实方法名，
+  handler 改名会先红。这是防误操作的兜底，不是安全边界（带副作用的函数拦不住）
 - **图标按钮必须带 `aria-label`，侧栏 / 状态栏的入口必须是真 `<button>`**：antd Tooltip 的悬浮文字
   不是可访问名称；纯图标 `<Button>` 的 `aria-label` 直接复用 Tooltip 的 `title`（2026-12 补了 72 个，
   新增时照做）。侧栏底部四个入口、侧栏顶部的收起 / 刷新 / 批量 / 新建连接以前是不可聚焦的 `span`，
@@ -438,7 +452,9 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
   新增文件则必须 0 问题。prettier 同理：这 6 个文件在 HEAD 上就没格式化，不要整文件重排。
   gofmt 也一样：`backend/navicat.go`、`backend/app_query_test.go` 在 HEAD 上就没格式化，
   只对自己改的文件**按路径**跑 `gofmt -w`，别用目录通配（2026-11 一次 `gofmt -w backend/*.go`
-  把这两个文件整篇重排了）
+  把这两个文件整篇重排了）。`TabPanel/index.tsx` 里别新增模块级组件：哪怕只是放在 `TabPanel` 前面、
+  没被用到，React 编译器规则也会翻出 5 个原有代码的报错（`set-state-in-effect` / `immutability`，
+  6e → 11e）；小片段直接内联在 JSX 里
 - **真实库上的门控测试**（默认跳过）：会话级事务并发与「事务开在所选库上」（
   `backend/db/manager_tx_real_test.go`；空闲回收、超时后不退回自动提交、事务绑定库在 SQLite 上就能
   跑，见 `manager_tx_binding_test.go`）、限定表名取列（`backend/api/qualified_table_real_test.go`）、
@@ -490,10 +506,11 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
 ## Verification order
 
 ```bash
-pnpm lint → pnpm exec -- tsc --noEmit → pnpm test → go test ./...
+pnpm lint → pnpm exec -- tsc --noEmit → pnpm test → pnpm exec vite build → go test ./...
 ```
 
-修改前后端代码后按此顺序验证，任一步骤失败应立即修复。
+修改前后端代码后按此顺序验证，任一步骤失败应立即修复。`vite build` 不能省（CI 的 Frontend Check 也跑它）：
+图标别名、动态 import 的目标这类问题只有打包时才暴露，见上面 `@ant-design/icons` 那条。
 
 **`go build` 通过不代表没问题**：改 `router.go` / `manager.go` / `helpers.go` 这类所有处理器都要走的
 入口，改完当场编译加跑测试，不要攒着一组文件改完再验——两个函数互相调用这种错误编译器发现不了，

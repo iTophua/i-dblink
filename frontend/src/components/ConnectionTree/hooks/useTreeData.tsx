@@ -21,6 +21,7 @@ import type { Connection, ConnectionGroup } from '../../../stores/appStore';
 import type { TableInfo } from '../../../types/api';
 import { GlobalInput } from '../../GlobalInput';
 import { DatabaseIcon } from '../../DatabaseIcon';
+import { EnvBadge, ReadOnlyLock } from '../../ConnectionBadges';
 import { useSettingsStore } from '../../../stores/settingsStore';
 import { isBaseTable, isView } from '../utils/tableTypeHelpers';
 import { matchesConnection } from '../utils/searchUtils';
@@ -1050,6 +1051,8 @@ export function useTreeData({
                     <HighlightText text={conn.name} query={searchText} />
                   </span>
                 )}
+                <EnvBadge environment={conn.environment} />
+                {conn.read_only && <ReadOnlyLock />}
                 {/* 状态点固定在行右端：名称长短不一时不会左右跳动 */}
                 <span
                   style={{

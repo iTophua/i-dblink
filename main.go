@@ -81,6 +81,9 @@ func runMCP() {
 		os.Exit(1)
 	}
 
+	// 只读连接的 SQL 判定复用 MCP 的只读门禁（判定代码在 mcpserver 里，backend 反向引用不了）
+	app.SetSQLReadOnlyGate(mcpserver.IsReadOnlyQuery)
+
 	srv := mcpserver.New(app)
 	if err := srv.ServeStdio(); err != nil {
 		fmt.Fprintf(os.Stderr, "[mcp] server error: %v\n", err)
@@ -93,6 +96,8 @@ func runGUI() {
 	app := backend.NewApp()
 	// 设置页「可用工具」的清单：跟着 MCP server 的注册走，不在 backend 里另抄一份
 	app.SetMCPToolNamesFunc(mcpserver.ToolNames)
+	// 只读连接的 SQL 判定复用 MCP 的只读门禁（判定代码在 mcpserver 里，backend 反向引用不了）
+	app.SetSQLReadOnlyGate(mcpserver.IsReadOnlyQuery)
 
 	// 诊断日志要抢在 Wails 创建之前接管：框架内部的告警/错误也一并落盘
 	appLogger := backend.InitAppLogging(app.DataDir())

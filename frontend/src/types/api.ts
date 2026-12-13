@@ -58,6 +58,10 @@ export interface ConnectionInput {
   ssl_cert_path?: string;
   ssl_key_path?: string;
   ssl_skip_verify?: boolean;
+  /** 环境标签：prod / staging / test / dev，空串为未设置 */
+  environment?: string;
+  /** 只读保护：开启后在后端拦截所有写操作 */
+  read_only?: boolean;
 }
 
 export interface ConnectionOutput {
@@ -71,6 +75,8 @@ export interface ConnectionOutput {
   group_id?: string;
   status: ConnectionStatus;
   color?: string;
+  environment?: string;
+  read_only?: boolean;
   /** SSH/SSL 非机密配置（编辑对话框回显用；机密凭据不随连接返回） */
   ssh_enabled?: boolean;
   ssh_host?: string;

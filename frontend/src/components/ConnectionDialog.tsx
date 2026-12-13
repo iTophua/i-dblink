@@ -44,6 +44,7 @@ import {
   isUsernameOptionalType,
 } from '../utils/dbTypes';
 import { getErrorMessage } from '../utils/getErrorMessage';
+import { ENVIRONMENTS, normalizeEnvironment } from '../utils/connectionEnv';
 
 export interface ConnectionFormData {
   id?: string;
@@ -56,6 +57,9 @@ export interface ConnectionFormData {
   database?: string;
   group_id?: string;
   color?: string;
+  // 环境（prod / staging / test / dev，空串为未设置）与只读保护
+  environment?: string;
+  readOnly?: boolean;
   // SSH
   sshEnabled?: boolean;
   sshHost?: string;
@@ -182,6 +186,8 @@ interface FullFormValues {
   password?: string;
   database?: string;
   color?: string;
+  environment?: string;
+  read_only?: boolean;
   use_ssh?: boolean;
   ssh_host?: string;
   ssh_port?: number;
@@ -341,6 +347,8 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
           password: editingData?.password,
           database: editingData?.database,
           color: editingData?.color,
+          environment: normalizeEnvironment(editingData?.environment) || undefined,
+          read_only: editingData?.readOnly || false,
           // SSH
           use_ssh: editingData?.sshEnabled || false,
           ssh_host: editingData?.sshHost,
@@ -488,6 +496,8 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
         database: isSqlite ? merged.host : merged.database,
         group_id: editingData?.group_id,
         color: merged.color,
+        environment: merged.environment || '',
+        readOnly: !!merged.read_only,
         sshEnabled: !!merged.use_ssh,
         sshHost: merged.ssh_host,
         sshPort: merged.ssh_port,
@@ -1020,6 +1030,62 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
                       data-testid="conn-database-input"
                     />
                   </Form.Item>
+
+                  <Row gutter={16}>
+                    <Col span={12}>
+                      <Form.Item
+                        name="environment"
+                        label={t('common.connectionEnv.label')}
+                        style={{ marginBottom: 16 }}
+                      >
+                        <Select
+                          allowClear
+                          data-testid="conn-environment-select"
+                          placeholder={t('common.connectionEnv.unset')}
+                          options={ENVIRONMENTS.map((meta) => ({
+                            value: meta.value,
+                            label: (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                <span
+                                  style={{
+                                    width: 8,
+                                    height: 8,
+                                    borderRadius: '50%',
+                                    background: meta.color,
+                                  }}
+                                />
+                                {t(meta.labelKey)}
+                              </span>
+                            ),
+                          }))}
+                        />
+                      </Form.Item>
+                    </Col>
+                    <Col span={12}>
+                      <Form.Item
+                        name="read_only"
+                        label={t('common.connectionEnv.toggleReadOnly')}
+                        valuePropName="checked"
+                        style={{ marginBottom: 16 }}
+                      >
+                        <Switch data-testid="conn-read-only-switch" />
+                      </Form.Item>
+                    </Col>
+                  </Row>
+                  <div
+                    style={{
+                      color: 'var(--text-tertiary)',
+                      fontSize: 12,
+                      margin: '-4px 0 16px',
+                      lineHeight: 1.6,
+                    }}
+                  >
+                    {t('common.connectionEnv.desc')}
+                    <br />
+                    {t('common.connectionEnv.readOnlyDesc')}
+                    <br />
+                    {t('common.connectionEnv.readOnlyHint')}
+                  </div>
 
                   <Form.Item
                     name="color"

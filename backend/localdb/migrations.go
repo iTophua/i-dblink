@@ -142,6 +142,8 @@ func RunMigrations(db *sql.DB) error {
 	}
 
 	db.Exec("ALTER TABLE connections ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+	db.Exec("ALTER TABLE connections ADD COLUMN environment TEXT NOT NULL DEFAULT ''")
+	db.Exec("ALTER TABLE connections ADD COLUMN read_only BOOLEAN NOT NULL DEFAULT 0")
 	db.Exec("ALTER TABLE connection_history ADD COLUMN connection_name TEXT NOT NULL DEFAULT ''")
 	db.Exec("ALTER TABLE connection_history ADD COLUMN db_type TEXT NOT NULL DEFAULT ''")
 	db.Exec("ALTER TABLE connection_history ADD COLUMN database_name TEXT NOT NULL DEFAULT ''")

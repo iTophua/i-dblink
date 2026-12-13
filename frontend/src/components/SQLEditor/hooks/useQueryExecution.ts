@@ -7,7 +7,7 @@ import { useSettingsStore } from '../../../stores/settingsStore';
 import { splitSqlStatements, stringBackslashIsEscape } from '../../../utils/sqlUtils';
 import { getDialect } from '../../../utils/sqlDialects';
 import type { QueryResult, DatabaseType } from '../../../types/api';
-import { getErrorMessage } from '../../../utils/getErrorMessage';
+import { getErrorMessage, localizeBackendMessage } from '../../../utils/getErrorMessage';
 
 interface QueryResultWithTiming extends QueryResult {
   executionTime?: number;
@@ -233,7 +233,12 @@ export function useQueryExecution({
             }
 
             if (queryResult.error) {
-              msgs.push(t('common.statementFailed', { index: i + 1, error: queryResult.error }));
+              msgs.push(
+                t('common.statementFailed', {
+                  index: i + 1,
+                  error: localizeBackendMessage(queryResult.error),
+                })
+              );
               totalErrors++;
               highlightErrorRef.current(queryResult.error);
               window.__sqlHistoryApi?.addHistory({
@@ -363,9 +368,10 @@ export function useQueryExecution({
           const totalTime = Date.now() - requestStartTimeRef.current;
 
           if (queryResult.error) {
-            setMessages([`✗ ${t('common.error')}: ${queryResult.error}`]);
+            const errorText = localizeBackendMessage(queryResult.error);
+            setMessages([`✗ ${t('common.error')}: ${errorText}`]);
             setActiveTab('messages');
-            message.error(`${t('common.sqlExecutionFailed')}: ${queryResult.error}`);
+            message.error(`${t('common.sqlExecutionFailed')}: ${errorText}`);
             highlightErrorRef.current(queryResult.error);
             setResult({ ...queryResult, executionTime, totalTime, executedSql: sqlToExecute });
             window.__sqlHistoryApi?.addHistory({
@@ -501,7 +507,9 @@ export function useQueryExecution({
       const result = await executeQueryApi(connectionId, explainSQL, database);
 
       if (result.error) {
-        message.error(`${t('common.failedToGenerateExplainPlan')}: ${result.error}`);
+        message.error(
+          `${t('common.failedToGenerateExplainPlan')}: ${localizeBackendMessage(result.error)}`
+        );
       } else {
         const planRows = result.rows ?? [];
         // SQL Server SHOWPLAN_XML returns plan as XML in result rows;

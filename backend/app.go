@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	goruntime "runtime"
 	"strconv"
 	"strings"
@@ -50,6 +51,8 @@ type ConnectionInput struct {
 	SSLCertPath       *string `json:"ssl_cert_path,omitempty"`
 	SSLKeyPath        *string `json:"ssl_key_path,omitempty"`
 	SSLSkipVerify     bool    `json:"ssl_skip_verify"`
+	Environment       string  `json:"environment,omitempty"`
+	ReadOnly          bool    `json:"read_only,omitempty"`
 }
 
 // ConnectionOutput 返回给前端的连接对象（不包含密码）。
@@ -77,6 +80,8 @@ type ConnectionOutput struct {
 	SSLCertPath       *string `json:"ssl_cert_path,omitempty"`
 	SSLKeyPath        *string `json:"ssl_key_path,omitempty"`
 	SSLSkipVerify     bool    `json:"ssl_skip_verify"`
+	Environment       string  `json:"environment,omitempty"`
+	ReadOnly          bool    `json:"read_only"`
 }
 
 // GroupInput 分组输入
@@ -272,6 +277,7 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 	}
 	a.storage = storage
 	applyStoredLogLevel(storage)
+	guardApp.Store(a)
 	if a.storageReady != nil {
 		a.storageReady(storage)
 	}
@@ -304,6 +310,7 @@ func (a *App) InitStandalone() error {
 		return fmt.Errorf("failed to init storage: %w", err)
 	}
 	a.storage = storage
+	guardApp.Store(a)
 
 	a.dbManager = db.NewManager()
 	a.tunnel = api.NewTunnelManager()
@@ -454,6 +461,9 @@ func callHandlerCtx(ctx context.Context, handlerFunc func(http.ResponseWriter, *
 	req.Header.Set("Content-Type", "application/json")
 
 	name := trimHandlerName(goruntime.FuncForPC(reflect.ValueOf(handlerFunc).Pointer()).Name())
+	if err := guardHandlerCall(name, body); err != nil {
+		return nil, err
+	}
 	rr := httptest.NewRecorder()
 	start := time.Now()
 	handlerFunc(rr, req)
@@ -497,6 +507,18 @@ func trimHandlerName(name string) string {
 	return strings.TrimSuffix(name, "-fm")
 }
 
+// guardApp 存储已就绪的 App 实例，供包级的 callHandler* 取用做只读连接拦截
+// （它们是自由函数，拿不到 App）。ServiceStartup / InitStandalone 里设置。
+var guardApp atomic.Pointer[App]
+
+// guardHandlerCall 只读连接拦截：handler 调用的唯一入口处统一检查，见 readonly_guard.go。
+func guardHandlerCall(name string, body []byte) error {
+	if g := guardApp.Load(); g != nil {
+		return g.guardHandlerCall(name, body)
+	}
+	return nil
+}
+
 // callHandlerRaw 调用 handler 并返回原始响应（不检查 error 字段）
 func callHandlerRaw(handlerFunc func(http.ResponseWriter, *http.Request), reqBody interface{}) ([]byte, error) {
 	body, err := json.Marshal(reqBody)
@@ -507,6 +529,10 @@ func callHandlerRaw(handlerFunc func(http.ResponseWriter, *http.Request), reqBod
 	req := httptest.NewRequest("POST", "/", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 
+	name := trimHandlerName(goruntime.FuncForPC(reflect.ValueOf(handlerFunc).Pointer()).Name())
+	if err := guardHandlerCall(name, body); err != nil {
+		return nil, err
+	}
 	rr := httptest.NewRecorder()
 	start := time.Now()
 	handlerFunc(rr, req)
@@ -516,8 +542,7 @@ func callHandlerRaw(handlerFunc func(http.ResponseWriter, *http.Request), reqBod
 	if body := rr.Body.Bytes(); len(body) <= maxLoggedErrorBody {
 		errMsg = handlerErrorOf(body)
 	}
-	logAPICall(trimHandlerName(goruntime.FuncForPC(reflect.ValueOf(handlerFunc).Pointer()).Name()),
-		time.Since(start), errMsg)
+	logAPICall(name, time.Since(start), errMsg)
 
 	return rr.Body.Bytes(), nil
 }
@@ -601,6 +626,47 @@ func (a *App) ClearConnectionHistory() error {
 	return a.storage.ClearHistory()
 }
 
+// 审计摘要里不留口令：建用户 / 改密码这类语句和命令里的凭据字面量替换成 ***。
+// 其余 SQL 原文照记——只落在本地审计库里，诊断日志从不记 SQL。
+// 只认带分隔符的凭据写法（PASSWORD 'x'、pwd: "x"、IDENTIFIED BY 'x'），
+// password_hash 这样的列名不受影响；Redis 的 AUTH <口令> 是裸参数，只在 Redis 系连接上按命令处理。
+var (
+	secretQuotedRe  = regexp.MustCompile(`(?i)(\b(?:identified\s+(?:with\s+[^\s'"]+\s+)?by|password)\s*=?\s*)(?:'[^']*'|"[^"]*")`)
+	secretSetPwdRe  = regexp.MustCompile(`(?i)(\bset\s+password\b.*?=\s*)(?:'[^']*'|"[^"]*")`)
+	secretKeyedRe   = regexp.MustCompile(`(?i)((?:"|\b)(?:pwd|password)"?\s*[:=]\s*)(?:"[^"]*"|'[^']*')`)
+	redisAuthRe     = regexp.MustCompile(`(?im)^(\s*auth\b\s*).*$`)
+	redisRequireRe  = regexp.MustCompile(`(?i)(\brequirepass\s+)(\S+)`)
+	secretTextHints = []string{"password", "identified", "pwd", "requirepass"}
+	redisAuthHint   = "auth "
+)
+
+// redactSecrets 把文本里像凭据的字面量抹掉；没有相关关键字时原样返回。
+func redactSecrets(dbType, s string) string {
+	lower := strings.ToLower(s)
+	hints := secretTextHints
+	if db.IsRedisFamily(dbType) {
+		hints = append(append([]string(nil), secretTextHints...), redisAuthHint)
+	}
+	hinted := false
+	for _, hint := range hints {
+		if strings.Contains(lower, hint) {
+			hinted = true
+			break
+		}
+	}
+	if !hinted {
+		return s
+	}
+	s = secretQuotedRe.ReplaceAllString(s, "$1'***'")
+	s = secretSetPwdRe.ReplaceAllString(s, "$1'***'")
+	s = secretKeyedRe.ReplaceAllString(s, `$1"***"`)
+	if db.IsRedisFamily(dbType) {
+		s = redisAuthRe.ReplaceAllString(s, "$1***")
+		s = redisRequireRe.ReplaceAllString(s, "$1***")
+	}
+	return s
+}
+
 // recordOpHistory 记录带连接名称、库名、摘要、耗时与影响行数的操作审计日志。
 func (a *App) recordOpHistory(connID, database, action, detail string, durationMs, affectedRows int64, success bool, errMsg string) {
 	if a.storage == nil {
@@ -619,7 +685,7 @@ func (a *App) recordOpHistory(connID, database, action, detail string, durationM
 		DbType:         dbType,
 		DatabaseName:   strings.TrimSpace(database),
 		Action:         action,
-		Detail:         truncateRunes(strings.TrimSpace(detail), 2000),
+		Detail:         truncateRunes(redactSecrets(dbType, strings.TrimSpace(detail)), 2000),
 		DurationMs:     durationMs,
 		AffectedRows:   affectedRows,
 		Success:        success,

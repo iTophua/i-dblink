@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { App } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { Connection, ConnectionGroup } from '../../../stores/appStore';
+import { useAppStore } from '../../../stores/appStore';
 import { api } from '../../../api';
 import { getErrorMessage } from '../../../utils/getErrorMessage';
 
@@ -66,8 +67,33 @@ export function useConnectionActions(
     [connections, onRefreshConnections]
   );
 
+  // 连接树右键的只读开关：后端按存储里的标记拦截，改完立即生效，不用重连
+  const handleToggleReadOnly = useCallback(
+    async (connectionId: string) => {
+      const conn = connections.find((c) => c.id === connectionId);
+      if (!conn) return;
+      const next = !conn.read_only;
+      try {
+        await api.setConnectionOptions(connectionId, conn.environment || '', next);
+        useAppStore.getState().updateConnection(connectionId, { read_only: next });
+        message.success(
+          t(
+            next
+              ? 'common.connectionEnv.readOnlyEnabled'
+              : 'common.connectionEnv.readOnlyDisabled',
+            { name: conn.name }
+          )
+        );
+      } catch (error: unknown) {
+        message.error(getErrorMessage(error));
+      }
+    },
+    [connections, message, t]
+  );
+
   return {
     handleMoveConnection,
     handleReorderConnection,
+    handleToggleReadOnly,
   };
 }

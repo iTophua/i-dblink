@@ -38,6 +38,7 @@ func (r *ConnectionRepository) GetAll() ([]*DbConnection, error) {
 		SELECT id, name, db_type, host, port, username, database, group_id, color,
 		       ssh_host, ssh_port, ssh_username, ssh_auth_method, ssh_private_key_path,
 		       ssl_enabled, ssl_ca_path, ssl_cert_path, ssl_key_path, ssl_skip_verify,
+		       COALESCE(environment, ''), COALESCE(read_only, 0),
 		       sort_order, created_at, updated_at
 		FROM connections
 		ORDER BY sort_order, name
@@ -65,6 +66,7 @@ func (r *ConnectionRepository) GetByID(id string) (*DbConnection, error) {
 		SELECT id, name, db_type, host, port, username, database, group_id, color,
 		       ssh_host, ssh_port, ssh_username, ssh_auth_method, ssh_private_key_path,
 		       ssl_enabled, ssl_ca_path, ssl_cert_path, ssl_key_path, ssl_skip_verify,
+		       COALESCE(environment, ''), COALESCE(read_only, 0),
 		       sort_order, created_at, updated_at
 		FROM connections WHERE id = ?
 	`, id)
@@ -103,13 +105,15 @@ func (r *ConnectionRepository) insert(conn *DbConnection) error {
 			id, name, db_type, host, port, username, database, group_id, color,
 			ssh_host, ssh_port, ssh_username, ssh_auth_method, ssh_private_key_path,
 			ssl_enabled, ssl_ca_path, ssl_cert_path, ssl_key_path, ssl_skip_verify,
+			environment, read_only,
 			sort_order, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		conn.ID, conn.Name, conn.DbType, conn.Host, conn.Port, conn.Username,
 		conn.Database, conn.GroupID, conn.Color,
 		conn.SSHHost, conn.SSHPort, conn.SSHUsername, conn.SSHAuthMethod, conn.SSHPrivateKeyPath,
 		conn.SSLEnabled, conn.SSLCAPath, conn.SSLCertPath, conn.SSLKeyPath, conn.SSLSkipVerify,
+		conn.Environment, conn.ReadOnly,
 		conn.SortOrder, conn.CreatedAt.Format(time.RFC3339), conn.UpdatedAt.Format(time.RFC3339),
 	)
 	if err != nil {
@@ -125,6 +129,7 @@ func (r *ConnectionRepository) update(conn *DbConnection) error {
 			database = ?, group_id = ?, color = ?,
 			ssh_host = ?, ssh_port = ?, ssh_username = ?, ssh_auth_method = ?, ssh_private_key_path = ?,
 			ssl_enabled = ?, ssl_ca_path = ?, ssl_cert_path = ?, ssl_key_path = ?, ssl_skip_verify = ?,
+			environment = ?, read_only = ?,
 			sort_order = ?, updated_at = ?
 		WHERE id = ?
 	`,
@@ -132,6 +137,7 @@ func (r *ConnectionRepository) update(conn *DbConnection) error {
 		conn.Database, conn.GroupID, conn.Color,
 		conn.SSHHost, conn.SSHPort, conn.SSHUsername, conn.SSHAuthMethod, conn.SSHPrivateKeyPath,
 		conn.SSLEnabled, conn.SSLCAPath, conn.SSLCertPath, conn.SSLKeyPath, conn.SSLSkipVerify,
+		conn.Environment, conn.ReadOnly,
 		conn.SortOrder, conn.UpdatedAt.Format(time.RFC3339), conn.ID,
 	)
 	if err != nil {
@@ -145,6 +151,21 @@ func (r *ConnectionRepository) Delete(id string) error {
 	_, err := r.db.Exec("DELETE FROM connections WHERE id = ?", id)
 	if err != nil {
 		return fmt.Errorf("failed to delete connection: %w", err)
+	}
+	return nil
+}
+
+// SetOptions 只更新环境标签与只读开关，不触碰连接的其他字段和密码。
+func (r *ConnectionRepository) SetOptions(id, environment string, readOnly bool) error {
+	res, err := r.db.Exec(
+		"UPDATE connections SET environment = ?, read_only = ?, updated_at = ? WHERE id = ?",
+		environment, readOnly, time.Now().UTC().Format(time.RFC3339), id,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to update connection options: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("connection %s not found", id)
 	}
 	return nil
 }
@@ -610,6 +631,7 @@ func scanConnection(scanner interface {
 		&conn.Database, &conn.GroupID, &conn.Color,
 		&conn.SSHHost, &conn.SSHPort, &conn.SSHUsername, &conn.SSHAuthMethod, &conn.SSHPrivateKeyPath,
 		&conn.SSLEnabled, &conn.SSLCAPath, &conn.SSLCertPath, &conn.SSLKeyPath, &conn.SSLSkipVerify,
+		&conn.Environment, &conn.ReadOnly,
 		&conn.SortOrder, &createdAt, &updatedAt,
 	)
 	if err != nil {

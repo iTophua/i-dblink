@@ -4,10 +4,12 @@ import {
   CheckCircleOutlined,
   DownloadOutlined,
   LoadingOutlined,
+  LockOutlined,
   ReloadOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import type { Connection } from '../../stores/appStore';
+import { environmentMeta } from '../../utils/connectionEnv';
 import {
   api,
   type PendingUpdateInfo,
@@ -105,6 +107,7 @@ export function StatusBar({
   }, [isConnected, selectedConnectionId, selectedDatabase]);
 
   const dbTypeLabel = selectedConnection?.db_type?.toUpperCase() || '';
+  const envMeta = environmentMeta(selectedConnection?.environment);
 
   return (
     <Footer
@@ -185,6 +188,40 @@ export function StatusBar({
             }}
           >
             {dbTypeLabel}
+          </Tag>
+        )}
+        {envMeta && (
+          <Tag
+            style={{
+              margin: 0,
+              fontSize: 11,
+              height: 18,
+              lineHeight: '16px',
+              padding: '0 6px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              background: envMeta.bg,
+              color: envMeta.color,
+              border: `1px solid ${envMeta.bg}`,
+            }}
+            data-testid="status-environment"
+          >
+            {t(envMeta.labelKey)}
+          </Tag>
+        )}
+        {selectedConnection?.read_only && (
+          <Tag
+            icon={<LockOutlined />}
+            style={{
+              margin: 0,
+              fontSize: 11,
+              height: 18,
+              lineHeight: '16px',
+              padding: '0 6px',
+            }}
+            data-testid="status-read-only"
+          >
+            {t('common.connectionEnv.readOnly')}
           </Tag>
         )}
         {isConnected && serverInfo?.version && (

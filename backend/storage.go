@@ -180,6 +180,11 @@ func (s *Storage) DeleteConnection(id string) error {
 	return s.connectionRepo.Delete(id)
 }
 
+// SetConnectionOptions 只更新连接的环境标签与只读开关，其余字段（含密码）不动。
+func (s *Storage) SetConnectionOptions(id, environment string, readOnly bool) error {
+	return s.connectionRepo.SetOptions(id, environment, readOnly)
+}
+
 // UpdateSortOrders 批量更新连接排序
 func (s *Storage) UpdateSortOrders(orders map[string]int) error {
 	return s.connectionRepo.UpdateSortOrders(orders)

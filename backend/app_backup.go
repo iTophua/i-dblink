@@ -126,6 +126,10 @@ func (a *App) RestoreDatabaseWithOptions(opts RestoreOptions) (RestoreResult, er
 	if err := a.ensureConnected(opts.ConnectionID); err != nil {
 		return RestoreResult{}, err
 	}
+	// 恢复不经 handler，只读保护要在这里单独拦
+	if err := a.guardReadOnlyWrite(opts.ConnectionID, "restore"); err != nil {
+		return RestoreResult{}, err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	a.backupMu.Lock()
 	if a.backupCancel != nil {

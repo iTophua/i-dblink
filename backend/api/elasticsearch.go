@@ -309,6 +309,31 @@ func (h *Handler) ESRequest(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(resp)
 }
 
+// IsReadOnlyESRequest 判定 Elasticsearch REST 请求是否只读：GET / HEAD，以及 POST 的搜索类端点。
+// method 的归一化与 esRequest 一致（空方法按 GET 处理）。
+func IsReadOnlyESRequest(method, path string) bool {
+	m := strings.ToUpper(strings.TrimSpace(method))
+	if m == "" {
+		m = http.MethodGet
+	}
+	if m == http.MethodGet || m == http.MethodHead {
+		return true
+	}
+	if m != http.MethodPost {
+		return false
+	}
+	clean := strings.TrimRight(strings.Split(strings.TrimSpace(path), "?")[0], "/")
+	for _, suffix := range []string{
+		"/_search", "/_msearch", "/_count", "/_explain", "/_analyze",
+		"/_validate/query", "/_mget", "/_search_shards", "/_field_caps", "/_terms_enum",
+	} {
+		if clean == suffix || strings.HasSuffix(clean, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
 // ─── Core Implementation ───
 
 func prettyJSONBytes(data []byte) string {

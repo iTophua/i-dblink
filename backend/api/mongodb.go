@@ -556,6 +556,119 @@ func IsReadOnlyMongoPipeline(stages []bson.D) bool {
 	return true
 }
 
+// mongoReadOnlyCommands RunCommand 原生 JSON 命令里只读的命令名。Mongo 以命令文档的首个 key
+// 作为命令名，所以只认首个 key；不在这张表里的一律按写命令处理
+// （insert / update / delete / create / drop / createIndexes / findAndModify / mapReduce /
+// renameCollection / collMod / setParameter / shutdown / killOp …）。
+var mongoReadOnlyCommands = map[string]bool{
+	"find": true, "count": true, "distinct": true, "aggregate": true,
+	"listCollections": true, "listIndexes": true, "listDatabases": true,
+	"collStats": true, "dbStats": true, "serverStatus": true, "buildInfo": true,
+	"hostInfo": true, "ping": true, "connectionStatus": true, "getCmdLineOpts": true,
+	"getParameter": true, "hello": true, "isMaster": true, "whatsmyuri": true,
+	"currentOp": true, "dbHash": true, "connPoolStats": true, "listCommands": true,
+}
+
+// mongoShellCommand mongosh 风格命令（db.coll.method(...)）拆开后的各部分。
+type mongoShellCommand struct {
+	collection string
+	method     string
+	args       []string
+	limit      int64
+	skip       int64
+}
+
+// splitMongoShellCommand 拆 mongosh 风格命令；不符合支持的形式时 ok=false。
+func splitMongoShellCommand(cmdText string) (mongoShellCommand, bool) {
+	parsed := mongoShellCommand{limit: 100}
+	baseCmd := cmdText
+	if m := mongoLimitRe.FindStringSubmatch(baseCmd); len(m) == 2 {
+		if n, err := strconv.ParseInt(m[1], 10, 64); err == nil && n > 0 {
+			parsed.limit = n
+		}
+		baseCmd = mongoLimitRe.ReplaceAllString(baseCmd, "")
+	}
+	if m := mongoSkipRe.FindStringSubmatch(baseCmd); len(m) == 2 {
+		if n, err := strconv.ParseInt(m[1], 10, 64); err == nil && n >= 0 {
+			parsed.skip = n
+		}
+		baseCmd = mongoSkipRe.ReplaceAllString(baseCmd, "")
+	}
+
+	m := mongoShellRe.FindStringSubmatch(strings.TrimSpace(baseCmd))
+	if len(m) != 5 {
+		return parsed, false
+	}
+	parsed.collection = m[1]
+	if parsed.collection == "" {
+		parsed.collection = m[2]
+	}
+	parsed.method = m[3]
+	parsed.args = splitTopLevelArgs(m[4])
+	return parsed, true
+}
+
+// IsReadOnlyMongoCommand 判定提交给 MongoRunCommand 的命令输入是否只读。解析方式与 mongoRunCommand
+// 一致：原生 JSON 命令看首个 key（aggregate 另查管道里有没有 $out / $merge），mongosh 风格只放行
+// 查询方法。解析不了的一律按非只读处理。
+func IsReadOnlyMongoCommand(command string) bool {
+	cmdText := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(command), ";"))
+	if cmdText == "" {
+		return false
+	}
+	if strings.HasPrefix(cmdText, "{") {
+		var cmdDoc bson.D
+		if err := bson.UnmarshalExtJSON([]byte(cmdText), false, &cmdDoc); err != nil {
+			return false
+		}
+		if len(cmdDoc) == 0 || !mongoReadOnlyCommands[cmdDoc[0].Key] {
+			return false
+		}
+		if cmdDoc[0].Key != "aggregate" {
+			return true
+		}
+		for _, elem := range cmdDoc {
+			if elem.Key != "pipeline" {
+				continue
+			}
+			rawStages, ok := elem.Value.(bson.A)
+			if !ok {
+				return false
+			}
+			stages := make([]bson.D, 0, len(rawStages))
+			for _, s := range rawStages {
+				stage, ok := s.(bson.D)
+				if !ok {
+					return false
+				}
+				stages = append(stages, stage)
+			}
+			return IsReadOnlyMongoPipeline(stages)
+		}
+		return false
+	}
+
+	sh, ok := splitMongoShellCommand(cmdText)
+	if !ok {
+		return false
+	}
+	switch sh.method {
+	case "find", "countDocuments", "getIndexes":
+		return true
+	case "aggregate":
+		pipeStr := "[]"
+		if len(sh.args) >= 1 && sh.args[0] != "" {
+			pipeStr = sh.args[0]
+		}
+		stages, err := ParseMongoPipeline(pipeStr)
+		if err != nil {
+			return false
+		}
+		return IsReadOnlyMongoPipeline(stages)
+	}
+	return false
+}
+
 func (h *Handler) mongoAggregate(ctx context.Context, req MongoAggregateRequest) MongoFindResponse {
 	start := time.Now()
 	if req.Database == "" || req.Collection == "" {
@@ -693,35 +806,18 @@ func (h *Handler) mongoRunCommand(ctx context.Context, req MongoCommandRequest) 
 	}
 
 	// 2. 兼容常见 mongosh 风格：db.coll.find({...}).limit(20) / aggregate([...]) / countDocuments({...}) / CRUD
-	limitVal := int64(100)
-	skipVal := int64(0)
-	baseCmd := cmdText
-	if m := mongoLimitRe.FindStringSubmatch(baseCmd); len(m) == 2 {
-		if n, err := strconv.ParseInt(m[1], 10, 64); err == nil && n > 0 {
-			limitVal = n
-		}
-		baseCmd = mongoLimitRe.ReplaceAllString(baseCmd, "")
-	}
-	if m := mongoSkipRe.FindStringSubmatch(baseCmd); len(m) == 2 {
-		if n, err := strconv.ParseInt(m[1], 10, 64); err == nil && n >= 0 {
-			skipVal = n
-		}
-		baseCmd = mongoSkipRe.ReplaceAllString(baseCmd, "")
-	}
-
-	m := mongoShellRe.FindStringSubmatch(strings.TrimSpace(baseCmd))
-	if len(m) != 5 {
+	sh, ok := splitMongoShellCommand(cmdText)
+	if !ok {
 		return MongoCommandResponse{
 			Error:           "unsupported command format; use raw JSON command (e.g. {\"ping\": 1}) or db.<collection>.<find|aggregate|countDocuments|insertOne|updateMany|deleteMany|getIndexes>(...)",
 			ExecutionTimeMs: time.Since(start).Milliseconds(),
 		}
 	}
-	collName := m[1]
-	if collName == "" {
-		collName = m[2]
-	}
-	method := m[3]
-	args := splitTopLevelArgs(m[4])
+	collName := sh.collection
+	method := sh.method
+	limitVal := sh.limit
+	skipVal := sh.skip
+	args := sh.args
 	coll := client.Database(dbName).Collection(collName)
 
 	switch method {

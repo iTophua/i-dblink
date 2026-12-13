@@ -48,6 +48,7 @@ import {
   ListLogFiles,
   ReadLogFile,
   SetLogLevel,
+  SetConnectionOptions,
   GetFunctions,
   GetGroups,
   GetIndexes,
@@ -523,6 +524,8 @@ export const api = {
     ssl_cert_path?: string;
     ssl_key_path?: string;
     ssl_skip_verify?: boolean;
+    environment?: string;
+    read_only?: boolean;
   }): Promise<ConnectionOutput> {
     const connInput = {
       id: input.id,
@@ -548,9 +551,23 @@ export const api = {
       ssl_cert_path: input.ssl_cert_path,
       ssl_key_path: input.ssl_key_path,
       ssl_skip_verify: input.ssl_skip_verify || false,
+      environment: input.environment || '',
+      read_only: !!input.read_only,
     };
     const result = await SaveConnection(connInput);
     return result as unknown as ConnectionOutput;
+  },
+
+  /**
+   * 只改连接的环境标签与只读开关（连接树右键菜单的快捷开关）。
+   * 只读保护读的是存储里的标记，改完立即生效，不需要重连。
+   */
+  async setConnectionOptions(
+    connectionId: string,
+    environment: string,
+    readOnly: boolean
+  ): Promise<void> {
+    await SetConnectionOptions(connectionId, environment, readOnly);
   },
 
   async updateConnectionPassword(connectionId: string, password: string): Promise<void> {

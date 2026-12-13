@@ -27,6 +27,7 @@ import {
   DownloadOutlined,
   FolderOpenOutlined,
   CodeOutlined,
+  StopOutlined,
   CloudUploadOutlined,
   CloudDownloadOutlined,
   ThunderboltOutlined,
@@ -56,6 +57,7 @@ const actionIconMap: Record<string, React.ReactNode> = {
   backup: <CloudDownloadOutlined style={{ color: 'var(--color-primary)' }} />,
   restore: <CloudUploadOutlined style={{ color: 'var(--color-warning)' }} />,
   nosql: <ThunderboltOutlined style={{ color: 'var(--color-primary)' }} />,
+  blocked: <StopOutlined style={{ color: 'var(--color-warning)' }} />,
 };
 
 const actionLabelMap: Record<string, string> = {
@@ -66,6 +68,7 @@ const actionLabelMap: Record<string, string> = {
   backup: 'common.operationLog.actionBackup',
   restore: 'common.operationLog.actionRestore',
   nosql: 'common.operationLog.actionNosql',
+  blocked: 'common.operationLog.actionBlocked',
 };
 
 function formatBytes(bytes: number): string {
@@ -484,6 +487,7 @@ export const OperationLog: React.FC<OperationLogProps> = ({
                 { value: 'backup', label: t('common.operationLog.actionBackup') },
                 { value: 'restore', label: t('common.operationLog.actionRestore') },
                 { value: 'nosql', label: t('common.operationLog.actionNosql') },
+                { value: 'blocked', label: t('common.operationLog.actionBlocked') },
               ]}
             />
             <Select

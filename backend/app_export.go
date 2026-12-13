@@ -65,6 +65,10 @@ func (a *App) ExportQueryResultToFile(connectionID string, sql string, database 
 	if err := a.ensureConnected(connectionID); err != nil {
 		return ExportQueryResultToFileResult{}, err
 	}
+	// 导出的 SQL 是原样执行的（PG 的 DELETE … RETURNING * 套进子查询也会真删），只读连接上同样要拦
+	if err := a.guardReadOnlySQL(connectionID, sql); err != nil {
+		return ExportQueryResultToFileResult{}, err
+	}
 	exec, err := a.dbManager.GetExecutor(connectionID, database)
 	if err != nil {
 		return ExportQueryResultToFileResult{}, err

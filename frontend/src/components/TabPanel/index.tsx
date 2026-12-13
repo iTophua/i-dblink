@@ -57,6 +57,7 @@ const ERDiagram = lazy(() =>
 import type { TableInfo, DatabaseType, ColumnInfo, ObjectTypeFilter } from '../../types/api';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useAppStore } from '../../stores/appStore';
+import { EnvBadge, ReadOnlyLock } from '../ConnectionBadges';
 import { api } from '../../api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
 import { SplitView } from './SplitView';
@@ -1866,6 +1867,10 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
       const sqlTooltip = sqlTab.database
         ? `${sqlTab.database} @ ${sqlTab.connectionName || ''}`
         : sqlTab.connectionName || '';
+      // 标签页标题后的环境徽标与只读锁：当前标签连的是哪个环境的库一眼可见
+      const tabConnection = connections.find(
+        (c) => c.id === (sqlTab.connectionId || selectedConnectionId)
+      );
       return {
         key: sqlTab.key,
         label: (
@@ -1914,6 +1919,8 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
               {sqlTab.isDirty && (
                 <span style={{ color: 'var(--color-error)', marginLeft: 4 }}>*</span>
               )}
+              <EnvBadge environment={tabConnection?.environment} style={{ marginLeft: 2 }} />
+              {tabConnection?.read_only && <ReadOnlyLock />}
             </span>
           </Tooltip>
         ),

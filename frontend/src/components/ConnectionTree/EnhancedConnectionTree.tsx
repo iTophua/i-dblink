@@ -309,6 +309,7 @@ export function EnhancedConnectionTree(props: ConnectionTreeProps) {
       // 复制 = 打开预填的新增连接对话框（由 MainLayout 提供；未传入则空操作）
       handleCopyConnection: (conn) => onCopyConnection?.(conn) ?? Promise.resolve(),
       handleMoveConnection: connectionActions.handleMoveConnection,
+      handleToggleReadOnly: connectionActions.handleToggleReadOnly,
       onRefreshConnections,
     }
   );

@@ -159,6 +159,8 @@ export function useConnectionManager({ tabPanelRef }: UseConnectionManagerParams
           ssl_cert_path: data.sslCertPath,
           ssl_key_path: data.sslKeyPath,
           ssl_skip_verify: data.sslSkipVerify,
+          environment: data.environment,
+          read_only: data.readOnly,
         });
         setConnectionDialogOpen(false);
       } catch (error) {
@@ -760,6 +762,9 @@ export function useConnectionManager({ tabPanelRef }: UseConnectionManagerParams
       password: '',
       database: connection.database,
       group_id: connection.group_id,
+      color: connection.color,
+      environment: connection.environment,
+      readOnly: connection.read_only,
       sshEnabled: connection.ssh_enabled,
       sshHost: connection.ssh_host,
       sshPort: connection.ssh_port,
@@ -807,6 +812,9 @@ export function useConnectionManager({ tabPanelRef }: UseConnectionManagerParams
         password: '',
         database: connection.database,
         group_id: connection.group_id,
+        color: connection.color,
+        environment: connection.environment,
+        readOnly: connection.read_only,
         sshEnabled: connection.ssh_enabled,
         sshHost: connection.ssh_host,
         sshPort: connection.ssh_port,

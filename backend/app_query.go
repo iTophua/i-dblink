@@ -54,7 +54,10 @@ func (a *App) executeQuery(ctx context.Context, connectionID string, sql string,
 		dbName = *database
 	}
 	if err != nil {
-		a.recordOpHistory(connectionID, dbName, "query", sql, time.Since(start).Milliseconds(), 0, false, err.Error())
+		// 只读拦截已经记成一条「blocked」，不再重复记成失败的查询
+		if !errors.Is(err, errReadOnly) {
+			a.recordOpHistory(connectionID, dbName, "query", sql, time.Since(start).Milliseconds(), 0, false, err.Error())
+		}
 		return result, err
 	}
 	errMsg := ""
@@ -80,6 +83,10 @@ func (a *App) executeQuery(ctx context.Context, connectionID string, sql string,
 func (a *App) executeQueryCore(ctx context.Context, connectionID string, sql string, database *string, useTransaction *bool, sessionID string, maxRows *int) (models.QueryResult, error) {
 	if err := a.ensureConnected(connectionID); err != nil {
 		return models.QueryResult{}, err
+	}
+	// 只读连接：所有经这里的语句（单条、脚本里的每一条、数据编辑、导入）逐条过只读门禁
+	if err := a.guardReadOnlySQL(connectionID, sql); err != nil {
+		return models.QueryResult{Error: err.Error()}, err
 	}
 
 	req := models.QueryRequest{

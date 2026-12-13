@@ -8,6 +8,7 @@ export const mockDisconnectDatabase = vi.fn().mockResolvedValue(undefined);
 export const mockDisconnectAllConnections = vi.fn().mockResolvedValue(undefined);
 export const mockGetConnections = vi.fn().mockResolvedValue([]);
 export const mockSaveConnection = vi.fn().mockResolvedValue(undefined);
+export const mockSetConnectionOptions = vi.fn().mockResolvedValue(undefined);
 export const mockUpdateConnectionPassword = vi.fn().mockResolvedValue(undefined);
 export const mockDeleteConnection = vi.fn().mockResolvedValue(undefined);
 export const mockGetGroups = vi.fn().mockResolvedValue([]);
@@ -356,6 +357,7 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   GetConnectionPassword: mockGetConnectionPassword,
   GetConnectionSSHCredentials: mockGetConnectionSSHCredentials,
   SaveConnection: mockSaveConnection,
+  SetConnectionOptions: mockSetConnectionOptions,
   UpdateConnectionPassword: mockUpdateConnectionPassword,
   DeleteConnection: mockDeleteConnection,
   GetGroups: mockGetGroups,

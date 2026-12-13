@@ -12,6 +12,8 @@ import {
   PlayCircleOutlined,
   DisconnectOutlined,
   CopyOutlined,
+  LockOutlined,
+  UnlockOutlined,
   FolderOutlined,
   PlusOutlined,
   MinusOutlined,
@@ -113,6 +115,7 @@ interface ActionCallbacks {
   onDeleteGroup: (id: string) => void;
   handleCopyConnection: (conn: Connection) => Promise<void>;
   handleMoveConnection: (connectionId: string, targetGroupId: string) => Promise<void>;
+  handleToggleReadOnly: (connectionId: string) => Promise<void>;
   // 刷新整个连接列表（重拉后端，MCP/外部变更可见）
   onRefreshConnections?: () => void;
 }
@@ -215,6 +218,13 @@ export function useContextMenuMenus(
               { type: 'divider' },
               { key: 'edit', label: t('common.editConnection'), icon: <EditOutlined /> },
               { key: 'copy', label: t('common.copyConnectionConfig'), icon: <CopyOutlined /> },
+              {
+                key: 'toggle-read-only',
+                label: conn.read_only
+                  ? t('common.connectionEnv.disableReadOnly')
+                  : t('common.connectionEnv.enableReadOnly'),
+                icon: conn.read_only ? <UnlockOutlined /> : <LockOutlined />,
+              },
               { type: 'divider' },
               {
                 key: 'connection-properties',
@@ -273,6 +283,13 @@ export function useContextMenuMenus(
               { type: 'divider' },
               { key: 'edit', label: t('common.editConnection'), icon: <EditOutlined /> },
               { key: 'copy', label: t('common.copyConnectionConfig'), icon: <CopyOutlined /> },
+              {
+                key: 'toggle-read-only',
+                label: conn.read_only
+                  ? t('common.connectionEnv.disableReadOnly')
+                  : t('common.connectionEnv.enableReadOnly'),
+                icon: conn.read_only ? <UnlockOutlined /> : <LockOutlined />,
+              },
               { type: 'divider' },
               {
                 key: 'connection-properties',
@@ -399,6 +416,8 @@ export function useContextMenuMenus(
         } else if (key.startsWith('move-to-')) {
           const targetGroupId = key.replace('move-to-', '');
           callbacks.handleMoveConnection(conn.id, targetGroupId);
+        } else if (key === 'toggle-read-only') {
+          await callbacks.handleToggleReadOnly(conn.id);
         }
       },
       };

@@ -333,6 +333,8 @@ func (a *App) GetConnections() ([]ConnectionOutput, error) {
 			SSLCertPath:       conn.SSLCertPath,
 			SSLKeyPath:        conn.SSLKeyPath,
 			SSLSkipVerify:     conn.SSLSkipVerify != nil && *conn.SSLSkipVerify == "true",
+			Environment:       conn.Environment,
+			ReadOnly:          conn.ReadOnly,
 		}
 		if conn.SSHPort != nil {
 			if p, err := strconv.Atoi(*conn.SSHPort); err == nil {
@@ -353,22 +355,27 @@ func (a *App) GetConnections() ([]ConnectionOutput, error) {
 	return result, nil
 }
 
-// dedupeConnections 按 db_type+host+port+username 去重连接列表。
+// dedupeConnections 按 db_type+host+port+username+environment+read_only 去重连接列表。
 // 保留优先级：database 非空 > database 空；同优先级取第一条（保持原顺序）。
+// 环境和只读标记也算进分组：同一台服务器存成「只读」「可写」两条是有意为之，不能被合并；
+// MCP 旧版留下的重复连接这两个字段相同，照常合并。
 func dedupeConnections(conns []ConnectionOutput) []ConnectionOutput {
 	type groupKey struct {
-		DbType   string
-		Host     string
-		Port     int
-		Username string
+		DbType      string
+		Host        string
+		Port        int
+		Username    string
+		Environment string
+		ReadOnly    bool
 	}
-	// firstIdx: 该组第一个出现的位置（保持顺序）；hasDBSeen: 该组是否已有带 database 的
+	// firstIdx: 该组第一个出现的位置（保持原顺序）；hasDBSeen: 该组是否已有带 database 的
 	firstIdx := make(map[groupKey]int)
 	hasDBSeen := make(map[groupKey]bool)
 	out := make([]ConnectionOutput, 0, len(conns))
 
 	for _, c := range conns {
-		key := groupKey{DbType: c.DbType, Host: c.Host, Port: c.Port, Username: c.Username}
+		key := groupKey{DbType: c.DbType, Host: c.Host, Port: c.Port, Username: c.Username,
+			Environment: c.Environment, ReadOnly: c.ReadOnly}
 		hasDB := c.Database != nil && *c.Database != ""
 		idx, seen := firstIdx[key]
 		if !seen {
@@ -390,14 +397,16 @@ func dedupeConnections(conns []ConnectionOutput) []ConnectionOutput {
 // SaveConnection 保存连接
 func (a *App) SaveConnection(input ConnectionInput) (ConnectionOutput, error) {
 	conn := &localdb.DbConnection{
-		Name:     input.Name,
-		DbType:   input.DbType,
-		Host:     input.Host,
-		Port:     input.Port,
-		Username: input.Username,
-		Database: input.Database,
-		GroupID:  input.GroupID,
-		Color:    input.Color,
+		Name:        input.Name,
+		DbType:      input.DbType,
+		Host:        input.Host,
+		Port:        input.Port,
+		Username:    input.Username,
+		Database:    input.Database,
+		GroupID:     input.GroupID,
+		Color:       input.Color,
+		Environment: normalizeEnvironment(input.Environment),
+		ReadOnly:    input.ReadOnly,
 	}
 
 	if input.SSHEnabled {
@@ -472,6 +481,8 @@ func (a *App) SaveConnection(input ConnectionInput) (ConnectionOutput, error) {
 		SSLCertPath:       conn.SSLCertPath,
 		SSLKeyPath:        conn.SSLKeyPath,
 		SSLSkipVerify:     conn.SSLSkipVerify != nil && *conn.SSLSkipVerify == "true",
+		Environment:       conn.Environment,
+		ReadOnly:          conn.ReadOnly,
 	}
 	if conn.SSHPort != nil {
 		if p, err := strconv.Atoi(*conn.SSHPort); err == nil {
@@ -485,6 +496,21 @@ func (a *App) SaveConnection(input ConnectionInput) (ConnectionOutput, error) {
 // DisconnectAllConnections 断开全部连接（托盘菜单入口）。
 func (a *App) DisconnectAllConnections() error {
 	a.disconnectAll()
+	a.fireConnectionsChanged()
+	return nil
+}
+
+// SetConnectionOptions 更新连接的环境标签与只读开关。只读保护读的是存储里的标记，
+// 所以改完立即生效，不需要重连（连接树右键菜单的快捷开关用它）。
+func (a *App) SetConnectionOptions(connectionID string, environment string, readOnly bool) error {
+	if connectionID == "" {
+		return fmt.Errorf("connection id is required")
+	}
+	env := normalizeEnvironment(environment)
+	if err := a.storage.SetConnectionOptions(connectionID, env, readOnly); err != nil {
+		return fmt.Errorf("failed to update connection options: %w", err)
+	}
+	slog.Info("connection options changed", "connection_id", connectionID, "environment", env, "read_only", readOnly)
 	a.fireConnectionsChanged()
 	return nil
 }
