@@ -516,7 +516,10 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
   把这两个文件整篇重排了）。`TabPanel/index.tsx` 里别新增模块级组件：哪怕只是放在 `TabPanel` 前面、
   没被用到，React 编译器规则也会翻出 5 个原有代码的报错（`set-state-in-effect` / `immutability`，
   6e → 11e）；小片段直接内联在 JSX 里
-- **真实库上的门控测试**（默认跳过）：会话级事务并发与「事务开在所选库上」（
+- **真实库上的门控测试**（默认跳过）：v0.1.3 六库集成测试（`backend/app_real_db_test.go`：按
+  `IDBLINK_REAL_{REDIS,MONGO,ES,CH,PG,MYSQL}_PORT` 逐库开启，从 `App` 绑定层测到真实容器，覆盖
+  Redis/Mongo/ES 导入导出、BigKey、慢日志、ES Reindex 与取消、六库实时监控采样、Redis/Mongo/ClickHouse
+  活动列表与真实取消、`EXPLAIN JSON`、`PrepareSQLDiagnose`、Ctx 取消和只读拦截）、会话级事务并发与「事务开在所选库上」（
   `backend/db/manager_tx_real_test.go`；空闲回收、超时后不退回自动提交、事务绑定库在 SQLite 上就能
   跑，见 `manager_tx_binding_test.go`）、限定表名取列（`backend/api/qualified_table_real_test.go`）、
   PG 的 schema 贯通（`backend/api/pg_schema_real_test.go`：限定名的列 / 索引 / 外键 / CHECK、删表 /
@@ -539,6 +542,27 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
     go test ./backend/db ./backend/api -run 'Real|SessionScoped' -count=1 -v
   docker compose -f docker-compose.test.yml down -v
   ```
+
+  `backend/app_real_db_test.go` 的六库测试在 MySQL / PG 之外还要四个一次性容器（Redis、MongoDB 无密码；
+  Elasticsearch 关掉安全模块走 HTTP；ClickHouse 的 `default` 用户密码默认 `testpass`，可用
+  `IDBLINK_REAL_CH_PASSWORD` 覆盖），镜像名按本机可用的源替换，跑完连同容器一起删掉：
+
+  ```bash
+  docker run -d --name idblink-real-redis -p 16379:6379 redis:7-alpine
+  docker run -d --name idblink-real-mongo -p 17017:27017 mongo:7
+  docker run -d --name idblink-real-es -p 19200:9200 -e discovery.type=single-node \
+    -e xpack.security.enabled=false -e xpack.ml.enabled=false elasticsearch:8.17.0
+  docker run -d --name idblink-real-clickhouse -p 18124:8123 \
+    -e CLICKHOUSE_PASSWORD=testpass clickhouse/clickhouse-server:24.8-alpine
+  IDBLINK_REAL_REDIS_PORT=16379 IDBLINK_REAL_MONGO_PORT=17017 IDBLINK_REAL_ES_PORT=19200 \
+    IDBLINK_REAL_CH_PORT=18124 IDBLINK_REAL_PG_PORT=15432 IDBLINK_REAL_MYSQL_PORT=13306 \
+    go test ./backend -run TestRealDB_ -count=1 -v
+  ```
+
+  **假服务要按真实报文写**：协议替身（`miniRESPServer` 这类）如果照着想象里的协议实现，实现代码再照着
+  替身写，两边自洽、单测一直绿，上真库才炸——2026-12-13 上面这套测试第一次跑就在 Redis 7 上抓出两个：
+  `XRANGE` 的回复每条记录是 `[id, [字段, 值…]]`（不是平铺的），`XREVRANGE` 的条数必须写成 `COUNT n`。
+  写这类替身前先对真实服务抓一次原始报文（`printf 'XRANGE k - +\r\n' | nc`）或用 `redis-cli` 核对
 
   `TestRealPGStatementTimeout` 真跑一条 32 秒的语句（约 33 秒），赶时间加 `-short` 跳过。
   `pg_schema_real_test.go` 每个用例建两个临时库 `idblink_pg_home` / `idblink_pg_work`（连接的默认库、

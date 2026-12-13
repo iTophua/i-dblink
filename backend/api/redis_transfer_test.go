@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -1081,6 +1082,45 @@ func redisDumpElements(d *redisKeyDump) int64 {
 
 // ─── 6. 导出 / 导入编排（接口层） ───
 
+// XRANGE 的回复形状按真实 Redis 7（RESP2）来的：每条记录 [id, [字段, 值…]]，字段值在里层。
+// 此前解析和假服务都按「平铺」写的，两边一起错、单测一直绿，真实库上一有 stream 键就导出失败
+func TestParseRedisStreamReply(t *testing.T) {
+	raw := []any{
+		[]any{"1700000000000-0", []any{"z", "1", "a", "2", "z", "3"}},
+		[]any{"1700000000001-0", []any{"k", "\x00\xff"}},
+	}
+	got, err := parseRedisStreamReply(raw)
+	if err != nil {
+		t.Fatalf("parseRedisStreamReply: %v", err)
+	}
+	want := []redisStreamEntry{
+		{ID: "1700000000000-0", Fields: [][2]string{{"z", "1"}, {"a", "2"}, {"z", "3"}}},
+		{ID: "1700000000001-0", Fields: [][2]string{{"k", "\x00\xff"}}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("stream entries mismatch (field order / duplicate fields must survive): %+v", got)
+	}
+	if got, err := parseRedisStreamReply([]any{}); err != nil || len(got) != 0 {
+		t.Fatalf("empty range should parse to no entries, got %+v err=%v", got, err)
+	}
+
+	for name, bad := range map[string]any{
+		"flat entry":            []any{[]any{"1700000000000-0", "f", "v"}},
+		"odd field count":       []any{[]any{"1700000000000-0", []any{"f", "v", "f2"}}},
+		"flat entry with pairs": []any{[]any{"1700000000000-0", "f", "v", "f2", "v2", "x"}},
+		"non-string field":      []any{[]any{"1700000000000-0", []any{int64(1), "v"}}},
+		"non-string id":         []any{[]any{int64(7), []any{"f", "v"}}},
+		"reply not array":       "x",
+		"entry not array":       []any{"x"},
+		"outer nil entry":       []any{nil},
+		"missing field val":     []any{[]any{"1-0", []any{"f"}}},
+	} {
+		if _, err := parseRedisStreamReply(bad); err == nil {
+			t.Errorf("%s: expected an error, got none", name)
+		}
+	}
+}
+
 func TestRedisExportImportRoundTrip(t *testing.T) {
 	bin := string([]byte{0x00, 0x01, 0x02, 0x03, 0xff})
 	binKey := "bin:\xff\x00key"
@@ -2110,15 +2150,22 @@ func (s *miniRESPServer) exec(args []string, w *bufio.Writer) {
 				limit = c
 			}
 		} else if cmd == "XREVRANGE" && len(args) >= 5 {
-			if c, err := strconv.Atoi(args[4]); err == nil && c < limit {
+			// 和真实 Redis 一致：条数必须写成 COUNT n，裸数字是语法错误
+			if len(args) != 6 || !strings.EqualFold(args[4], "COUNT") {
+				respErr(w, "ERR syntax error")
+				return
+			}
+			if c, err := strconv.Atoi(args[5]); err == nil && c < limit {
 				limit = c
 			}
 		}
 		entries = entries[:limit]
 		_, _ = fmt.Fprintf(w, "*%d\r\n", len(entries))
+		// 和真实 Redis 一致：每条记录是 [id, [字段, 值…]] 两元素的数组，字段值在里层
 		for _, e := range entries {
-			_, _ = fmt.Fprintf(w, "*%d\r\n", 1+len(e.Fields)*2)
+			_, _ = w.WriteString("*2\r\n")
 			respBulk(w, e.ID)
+			_, _ = fmt.Fprintf(w, "*%d\r\n", len(e.Fields)*2)
 			for _, kv := range e.Fields {
 				respBulk(w, kv[0])
 				respBulk(w, kv[1])

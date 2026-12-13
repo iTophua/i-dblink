@@ -666,7 +666,7 @@ func buildRedisMonitorSample(dbType string, info parsedRedisInfo, hasInfo bool, 
 		version = kv["valkey_version"]
 	}
 	appendInfo(&sample.Info, "version", version)
-	appendInfo(&sample.Info, "role", kv["role"])
+	appendInfo(&sample.Info, "role", normalizeRedisRole(kv["role"]))
 	appendInfo(&sample.Info, "mode", kv["redis_mode"])
 	if ce, ok := kv["cluster_enabled"]; ok {
 		if ce == "1" {
@@ -680,6 +680,19 @@ func buildRedisMonitorSample(dbType string, info parsedRedisInfo, hasInfo bool, 
 	appendInfo(&sample.Info, "master_link_status", kv["master_link_status"])
 
 	return sample
+}
+
+// normalizeRedisRole Redis INFO 里主库写的是 master、从库是 slave（个别分支写 replica），
+// 归一成前端有词条的 primary / replica（和 PG 一致）；别的取值原样返回
+func normalizeRedisRole(role string) string {
+	switch strings.ToLower(strings.TrimSpace(role)) {
+	case "master":
+		return "primary"
+	case "slave", "replica":
+		return "replica"
+	default:
+		return role
+	}
 }
 
 func sampleRedisMonitor(ctx context.Context, dbType string, client *redis.Client) MonitorSample {

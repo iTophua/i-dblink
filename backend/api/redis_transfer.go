@@ -2136,7 +2136,10 @@ func scanRedisReadOnly(ctx context.Context, client *redis.Client, cursor uint64,
 }
 
 // parseRedisStreamReply 解析 XRANGE / XREVRANGE 的原始回复。不用 go-redis 的 XMessage：
-// 它把字段对收进 map，丢掉顺序，同一条记录里的重名字段也会被合并
+// 它把字段对收进 map，丢掉顺序，同一条记录里的重名字段也会被合并。
+// 回复里每条记录是两元素的数组：[id, [字段, 值, 字段, 值…]]（RESP2，真实 Redis 7 上核对过）。
+// 此前按「id 和字段值平铺在同一个数组里」解析，单测的假服务也是这么回的，两边一起错——
+// 真实库里只要有一个 stream 键，导出和 BigKey 分析都会失败
 func parseRedisStreamReply(raw any) ([]redisStreamEntry, error) {
 	entries, ok := raw.([]any)
 	if !ok {
@@ -2145,19 +2148,23 @@ func parseRedisStreamReply(raw any) ([]redisStreamEntry, error) {
 	out := make([]redisStreamEntry, 0, len(entries))
 	for _, e := range entries {
 		arr, ok := e.([]any)
-		if !ok || len(arr) == 0 || len(arr)%2 != 1 {
+		if !ok || len(arr) != 2 {
 			return nil, fmt.Errorf("unexpected XRANGE entry of type %T with %d items", e, len(arr))
 		}
 		id, ok := arr[0].(string)
 		if !ok {
 			return nil, fmt.Errorf("unexpected XRANGE entry id of type %T", arr[0])
 		}
-		fields := make([][2]string, 0, (len(arr)-1)/2)
-		for i := 1; i < len(arr); i += 2 {
-			f, okF := arr[i].(string)
-			v, okV := arr[i+1].(string)
+		pairs, ok := arr[1].([]any)
+		if !ok || len(pairs)%2 != 0 {
+			return nil, fmt.Errorf("unexpected XRANGE entry fields of type %T with %d items", arr[1], len(pairs))
+		}
+		fields := make([][2]string, 0, len(pairs)/2)
+		for i := 0; i+1 < len(pairs); i += 2 {
+			f, okF := pairs[i].(string)
+			v, okV := pairs[i+1].(string)
 			if !okF || !okV {
-				return nil, fmt.Errorf("unexpected XRANGE field type %T / %T", arr[i], arr[i+1])
+				return nil, fmt.Errorf("unexpected XRANGE field type %T / %T", pairs[i], pairs[i+1])
 			}
 			fields = append(fields, [2]string{f, v})
 		}
@@ -2880,8 +2887,9 @@ func (s *realRedisBigKeySource) Inspect(ctx context.Context, keys []string, useM
 					samples = append(samples, sample{i: i, cmd: p.ZRangeWithScores(ctx, m.key, 0, last)})
 				}
 			case "stream":
-				// XREVRANGE 的条数是原生参数，不像 XRANGE … COUNT 要 6.2 起
-				samples = append(samples, sample{i: i, cmd: p.Do(ctx, "xrevrange", m.key, "+", "-", redisBigKeySampleElems)})
+				// XREVRANGE 从 5.0 起就支持 COUNT（XRANGE … COUNT 要 6.2 起），条数要写成 COUNT n：
+				// 裸数字在真实 Redis 上是语法错误，之前写成那样，stream 键被整类当成读取失败跳过
+				samples = append(samples, sample{i: i, cmd: p.Do(ctx, "xrevrange", m.key, "+", "-", "COUNT", redisBigKeySampleElems)})
 			}
 		}
 	})

@@ -146,7 +146,8 @@ func TestParseRedisInfoAndBuildSample(t *testing.T) {
 		assertMetricNear(t, c, "net.output_bytes", 819200, "bytes")
 		assertMetricNear(t, c, "redis.rejected_connections", 1, "")
 
-		if info["version"] != "7.2.4" || info["role"] != "master" || info["mode"] != "standalone" || info["cluster"] != "disabled" || info["maxmemory_policy"] != "allkeys-lru" {
+		// INFO 里写的是 master，给前端的要是它有词条的 primary
+		if info["version"] != "7.2.4" || info["role"] != "primary" || info["mode"] != "standalone" || info["cluster"] != "disabled" || info["maxmemory_policy"] != "allkeys-lru" {
 			t.Errorf("unexpected info map: %+v", info)
 		}
 		if info["uptime"] != "1d 1h 1m" {
@@ -180,7 +181,7 @@ func TestParseRedisInfoAndBuildSample(t *testing.T) {
 		if info["version"] != "8.0.2" {
 			t.Errorf("valkey version = %q, want 8.0.2", info["version"])
 		}
-		if info["cluster"] != "enabled" || info["master_link_status"] != "up" {
+		if info["cluster"] != "enabled" || info["master_link_status"] != "up" || info["role"] != "replica" {
 			t.Errorf("unexpected info: %+v", info)
 		}
 		assertMetricNear(t, g, "memory.max_bytes", 4096, "bytes")
