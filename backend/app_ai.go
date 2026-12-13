@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -399,12 +400,58 @@ func (a *App) PrepareSQLOptimize(connectionID string, sql string, database strin
 		}
 	}
 
-	// 2) 涉及表 DDL：正则提取 FROM/JOIN/UPDATE/INTO 后的表名（含 db 前缀），
-	//    逐表取建表语句（含索引定义）。识别不到或取失败都不阻断。
+	// 2) 涉及表 DDL（与诊断共用同一套收集）
+	ctx.TableDDL, _, ctx.Warnings = a.collectTableDDL(connectionID, database, stmt)
+
+	return ctx, nil
+}
+
+// SQLDiagnoseCandidate 报错 SQL 里引用了、但在目标库里取不到的表，以及名字相近的候选。
+// 「表不存在」是最常见的一类报错：候选名能让人（和 AI）一眼看出是写错了还是在别的库里。
+type SQLDiagnoseCandidate struct {
+	Table      string   `json:"table"`
+	Candidates []string `json:"candidates"`
+}
+
+// SQLDiagnoseContext SQL 报错诊断的上下文：涉及表的 DDL + 取不到的表的相近名字。
+type SQLDiagnoseContext struct {
+	DbType        string                 `json:"dbType"`
+	TableDDL      string                 `json:"tableDdl,omitempty"`
+	MissingTables []SQLDiagnoseCandidate `json:"missingTables"`
+	Warnings      []string               `json:"warnings,omitempty"`
+}
+
+// PrepareSQLDiagnose 为「SQL 报错诊断」收集上下文。和 PrepareSQLOptimize 的区别：
+// 报错的语句跑不出执行计划，所以不跑 EXPLAIN，只取涉及表的结构；表取不到时另找名字相近的表。
+// 只读：取 DDL、列表，不执行用户给的语句。收集失败都记进 warnings，不阻断。
+func (a *App) PrepareSQLDiagnose(connectionID string, sql string, database string) (SQLDiagnoseContext, error) {
+	if err := a.ensureConnected(connectionID); err != nil {
+		return SQLDiagnoseContext{}, err
+	}
+	dbType, err := a.handler.GetDBTypeFor(connectionID)
+	if err != nil {
+		return SQLDiagnoseContext{}, err
+	}
+	// 调用方传来的就是失败的那一句（编辑器里可能还有别的语句），整条拿去识别表名，不截第一条
+	stmt := strings.TrimSpace(sql)
+	if stmt == "" {
+		return SQLDiagnoseContext{}, fmt.Errorf("empty SQL statement")
+	}
+	ctx := SQLDiagnoseContext{DbType: dbType}
+	ctx.TableDDL, ctx.MissingTables, ctx.Warnings = a.collectTableDDL(connectionID, database, stmt)
+	return ctx, nil
+}
+
+// collectTableDDL 取 SQL 里引用到的表的建表语句（含索引定义）。
+// 表名由正则从 FROM/JOIN/UPDATE/INTO 后面识别（含 db 前缀）。识别不到或取失败都不阻断：
+// 取失败的表记进 warnings，并在它所在的库里找名字相近的表作为候选。
+// Go 的 nil 切片会序列化成 null，missing 始终返回非 nil。
+func (a *App) collectTableDDL(connectionID, database, stmt string) (ddl string, missing []SQLDiagnoseCandidate, warnings []string) {
+	missing = []SQLDiagnoseCandidate{}
 	var ddlBuilder strings.Builder
 	for i, tn := range extractTableNames(stmt) {
 		if i >= optimizeMaxTables {
-			ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("too many tables referenced, only first %d analyzed", optimizeMaxTables))
+			warnings = append(warnings, fmt.Sprintf("too many tables referenced, only first %d analyzed", optimizeMaxTables))
 			break
 		}
 		table, schema, db := splitTableName(tn)
@@ -417,21 +464,159 @@ func (a *App) PrepareSQLOptimize(connectionID string, sql string, database strin
 		}
 		stmtDDL, err := a.GetTableDDLWithSchema(connectionID, table, dbPtr, schemaPtr)
 		if err != nil {
-			ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("DDL for %s: %v", tn, err))
+			warnings = append(warnings, fmt.Sprintf("DDL for %s: %v", tn, err))
+			if candidates := a.findSimilarTables(connectionID, db, table); len(candidates) > 0 {
+				missing = append(missing, SQLDiagnoseCandidate{Table: tn, Candidates: candidates})
+			}
 			continue
 		}
-		ddl := strings.Join(stmtDDL, "\n")
+		ddlText := strings.Join(stmtDDL, "\n")
 		if ddlBuilder.Len() > 0 {
 			ddlBuilder.WriteString("\n\n")
 		}
-		ddlBuilder.WriteString(truncate(ddl, optimizeDDLPerTable))
+		ddlBuilder.WriteString(truncate(ddlText, optimizeDDLPerTable))
 		if ddlBuilder.Len() >= optimizeDDLLimit {
 			break
 		}
 	}
-	ctx.TableDDL = ddlBuilder.String()
+	return ddlBuilder.String(), missing, warnings
+}
 
-	return ctx, nil
+// findSimilarTables 在表所在的库里列出所有表，挑出和 target 名字相近的（带 schema 前缀）。
+// 列表本身取不到时返回空：这只是给诊断多一条线索，不保证有。
+func (a *App) findSimilarTables(connectionID, database, table string) []string {
+	dbPtr := &database
+	tables, err := a.GetTables(connectionID, dbPtr)
+	if err != nil {
+		return nil
+	}
+	names := make([]string, 0, len(tables))
+	for _, t := range tables {
+		if t.Schema != "" {
+			names = append(names, t.Schema+"."+t.TableName)
+		} else {
+			names = append(names, t.TableName)
+		}
+	}
+	return similarTableNames(table, names)
+}
+
+// similarTableNames 从 names 里挑出和 target 名字相近的表，按接近程度排序，最多 diagnoseMaxCandidates 个。
+// 比较不分大小写、只看表名部分（schema 前缀不参与比较，输出时保留）。相近 = 编辑距离够小
+// （只差大小写时距离为 0，自然排最前：PG 等库的表名分大小写，Users 和 users 是两张表）、
+// 互相包含（较短的一方至少 3 个字符）、或前 4 个字符相同；按归一化编辑距离
+// （距离 / 较长一方的长度）从小到大排序。
+//
+// 和 target 一字不差的那张表不算候选：DDL 取不到另有原因，把它列出来没有意义。
+func similarTableNames(target string, names []string) []string {
+	const diagnoseMaxCandidates = 8
+	lower := strings.ToLower(target)
+	if lower == "" {
+		return nil
+	}
+	type scored struct {
+		name     string
+		tier     int
+		score    float64
+		lenDelta int
+	}
+	var hits []scored
+	for _, name := range names {
+		raw := name
+		if i := strings.LastIndexByte(raw, '.'); i >= 0 {
+			raw = raw[i+1:]
+		}
+		base := strings.ToLower(raw)
+		if base == "" || raw == target {
+			continue
+		}
+		dist := levenshtein(lower, base)
+		longer := len(lower)
+		if len(base) > longer {
+			longer = len(base)
+		}
+		score := float64(dist) / float64(longer)
+		shorterLen := len(lower)
+		if len(base) < shorterLen {
+			shorterLen = len(base)
+		}
+		contains := shorterLen >= 3 && (strings.Contains(lower, base) || strings.Contains(base, lower))
+		samePrefix := len(lower) >= 4 && len(base) >= 4 && lower[:4] == base[:4]
+		var tier int
+		switch {
+		// 只差大小写时距离为 0，自然排最前。太短的名字编辑距离天然就小（u 和 x 只差 1），
+		// 距离门槛要带长度条件
+		case dist <= 2 && len(lower) >= 4, dist*3 <= len(lower), contains:
+			tier = 1
+		case samePrefix:
+			tier = 2
+		default:
+			continue
+		}
+		hits = append(hits, scored{
+			name:     name,
+			tier:     tier,
+			score:    score,
+			lenDelta: len(lower) - len(base),
+		})
+	}
+	sort.SliceStable(hits, func(i, j int) bool {
+		a, b := hits[i], hits[j]
+		if a.tier != b.tier {
+			return a.tier < b.tier
+		}
+		if a.score != b.score {
+			return a.score < b.score
+		}
+		// 距离相同的时候，长度更接近的更像是一次手滑
+		ai, bj := a.lenDelta, b.lenDelta
+		if ai < 0 {
+			ai = -ai
+		}
+		if bj < 0 {
+			bj = -bj
+		}
+		if ai != bj {
+			return ai < bj
+		}
+		return strings.ToLower(a.name) < strings.ToLower(b.name)
+	})
+	if len(hits) > diagnoseMaxCandidates {
+		hits = hits[:diagnoseMaxCandidates]
+	}
+	out := make([]string, len(hits))
+	for i, h := range hits {
+		out[i] = h.name
+	}
+	return out
+}
+
+// levenshtein 两个字符串的编辑距离（按 rune 计），滚动数组实现。
+func levenshtein(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	if len(ra) == 0 {
+		return len(rb)
+	}
+	if len(rb) == 0 {
+		return len(ra)
+	}
+	prev := make([]int, len(rb)+1)
+	cur := make([]int, len(rb)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		cur[0] = i
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev, cur = cur, prev
+	}
+	return prev[len(rb)]
 }
 
 // firstSQLStatement 截取第一条语句：首个不在引号内的分号前的内容。

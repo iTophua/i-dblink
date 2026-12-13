@@ -71,6 +71,45 @@ func TestTaskSQLGenerate_BuildPrompt(t *testing.T) {
 	}
 }
 
+func TestTaskSQLDiagnose_BuildPrompt(t *testing.T) {
+	task, err := GetTask(TaskSQLDiagnose)
+	if err != nil {
+		t.Fatalf("GetTask failed: %v", err)
+	}
+
+	msgs := task.BuildPrompt(&TaskRequest{
+		SQL:          "SELECT id, emial FROM users",
+		DatabaseType: "mysql",
+		TableInfo:    "CREATE TABLE users (id INT, email VARCHAR(255))",
+		Context:      map[string]string{"error_message": "Unknown column 'emial' in 'field list'"},
+	})
+
+	if len(msgs) != 2 || msgs[0].Role != "system" || msgs[1].Role != "user" {
+		t.Fatalf("unexpected messages: %+v", msgs)
+	}
+	user := msgs[1].Content
+	// 报错、SQL、表结构、库类型都要进 prompt：少了任何一样 AI 都只能靠猜
+	for _, want := range []string{
+		"Unknown column 'emial' in 'field list'",
+		"SELECT id, emial FROM users",
+		"CREATE TABLE users (id INT, email VARCHAR(255))",
+		"mysql",
+	} {
+		if !contains(user, want) {
+			t.Errorf("prompt missing %q:\n%s", want, user)
+		}
+	}
+	// 没有报错文本、没有补充信息时不留下空的段落
+	bare := task.BuildPrompt(&TaskRequest{SQL: "SELECT 1", DatabaseType: "mysql"})
+	if contains(bare[1].Content, "数据库返回的报错") || contains(bare[1].Content, "补充信息") {
+		t.Errorf("empty sections should be omitted:\n%s", bare[1].Content)
+	}
+	// 修正 SQL 必须是整体替换，并由用户决定是否写回：prompt 里要交代清楚
+	if !contains(msgs[0].Content, "整体替换") || !contains(msgs[0].Content, "不要编造列名") {
+		t.Errorf("system prompt lost key constraints:\n%s", msgs[0].Content)
+	}
+}
+
 func TestGetTask_Unknown(t *testing.T) {
 	_, err := GetTask(TaskID("nonexistent"))
 	if err == nil {

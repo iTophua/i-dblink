@@ -264,3 +264,33 @@ describe('ResultGrid 提交', () => {
     expect(glideProps!.isCellModified!(glideProps!.rows[1], 'name')).toBe(false);
   });
 });
+
+describe('ResultGrid 报错时的 AI 诊断入口', () => {
+  it('把数据库的报错和执行失败的语句交给 onDiagnoseError；没传回调就不出现按钮', async () => {
+    const onDiagnoseError = vi.fn();
+    renderGrid({
+      onDiagnoseError,
+      queryResult: {
+        ...baseResult('SELECT id, emial FROM shop.users'),
+        error: "Unknown column 'emial' in 'field list'",
+      },
+    });
+    const btn = screen.getByTestId('result-diagnose-btn');
+    expect(btn).toHaveTextContent('common.aiDiagnose.button');
+    expect(screen.getAllByTestId('result-diagnose-btn')).toHaveLength(1);
+    await userEvent.click(btn);
+    expect(onDiagnoseError).toHaveBeenCalledWith(
+      "Unknown column 'emial' in 'field list'",
+      'SELECT id, emial FROM shop.users'
+    );
+
+    cleanup();
+    renderGrid({
+      queryResult: {
+        ...baseResult('SELECT 1'),
+        error: 'boom',
+      },
+    });
+    expect(screen.queryByTestId('result-diagnose-btn')).toBeNull();
+  });
+});

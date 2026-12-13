@@ -16,6 +16,7 @@ import {
   BgColorsOutlined,
   CopyOutlined,
   EyeOutlined,
+  ThunderboltOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { ResultExportDialog, type ExportFormat } from './ResultExportDialog';
@@ -59,6 +60,8 @@ interface ResultGridProps {
   onDirtyChange?: (dirty: boolean, scope?: number) => void;
   /** 多结果时的结果序号，用于父组件按结果聚合脏状态 */
   dirtyScope?: number;
+  /** 报错时「AI 诊断」入口：参数是数据库返回的报错和执行失败的那条语句 */
+  onDiagnoseError?: (error: string, failedSql: string) => void;
 }
 
 // ── Component ──
@@ -71,6 +74,7 @@ export const ResultGrid = memo(function ResultGrid({
   dbType,
   onDirtyChange,
   dirtyScope,
+  onDiagnoseError,
 }: ResultGridProps) {
   const { t } = useTranslation();
   const { message } = App.useApp();
@@ -719,6 +723,19 @@ export const ResultGrid = memo(function ResultGrid({
         >
           {t('common.sqlEditor.copyError')}
         </Button>
+        {onDiagnoseError && (
+          <Button
+            size="small"
+            type="primary"
+            icon={<ThunderboltOutlined />}
+            data-testid="result-diagnose-btn"
+            onClick={() =>
+              onDiagnoseError(queryResult.error || '', queryResult.executedSql || originalSql || '')
+            }
+          >
+            {t('common.aiDiagnose.button')}
+          </Button>
+        )}
       </div>
     );
   }

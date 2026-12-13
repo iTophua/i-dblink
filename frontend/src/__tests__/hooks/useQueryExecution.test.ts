@@ -1,6 +1,7 @@
 /**
  * 查询执行的生命周期：执行中再次触发、停止、关闭标签页（卸载）时，
- * 后端还在跑的批次必须被取消，被取代的那一轮不能再改共享状态。
+ * 后端还在跑的批次必须被取消，被取代的那一轮不能再改共享状态；
+ * 脚本执行时记下每条失败的语句（「AI 诊断」要用）。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
@@ -35,12 +36,12 @@ interface PendingRun {
   resolve: (value: ScriptResult) => void;
 }
 
-const renderExecution = (onQueryStatusChange = vi.fn()) => {
+const renderExecution = (onQueryStatusChange = vi.fn(), sql = 'SELECT 1') => {
   const hook = renderHook(() =>
     useQueryExecution({
       connectionId: 'c1',
       database: 'db',
-      sql: 'SELECT 1',
+      sql,
       dbType: 'mysql',
       highlightError: vi.fn(),
       clearErrorMarkers: vi.fn(),
@@ -169,5 +170,42 @@ describe('useQueryExecution', () => {
     expect(result.current.loading).toBe(false);
     expect(mocks.cancelScriptBatch).not.toHaveBeenCalled();
     expect(result.current.result?.rows).toEqual([[1]]);
+  });
+
+  // 消息面板里的「AI 诊断」要拿到出错的那一句：批量执行时第 N 条消息对应第 N 条语句
+  it('脚本执行：记下失败语句的原文和报错，按语句序号；重新执行时清空', async () => {
+    const { result } = renderExecution(vi.fn(), 'SELECT 1;\nSELECT x FROM t;\nSELECT 3;');
+    const run = await startRun(result);
+    await act(async () => {
+      run.pending.resolve({
+        results: [
+          { columns: ['1'], rows: [[1]] },
+          { columns: [], rows: [], error: "Unknown column 'x' in 'field list'" },
+          { columns: ['3'], rows: [[3]] },
+        ],
+      });
+      await run.promise;
+    });
+    expect(result.current.messages).toHaveLength(3);
+    expect(result.current.messages[1]).toBe('common.statementFailed');
+    expect(result.current.batchErrors).toEqual({
+      1: { sql: 'SELECT x FROM t', error: "Unknown column 'x' in 'field list'" },
+    });
+
+    // 再执行一次、这次全部成功：上一次的失败记录不能留着
+    const again = await startRun(result);
+    // 重置和绑定调用在同一个同步段里，状态要等 React 提交后才看得到
+    await waitFor(() => expect(result.current.batchErrors).toEqual({}));
+    await act(async () => {
+      again.pending.resolve({
+        results: [
+          { columns: ['1'], rows: [[1]] },
+          { columns: ['x'], rows: [[2]] },
+          { columns: ['3'], rows: [[3]] },
+        ],
+      });
+      await again.promise;
+    });
+    expect(result.current.batchErrors).toEqual({});
   });
 });

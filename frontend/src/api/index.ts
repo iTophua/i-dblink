@@ -406,6 +406,14 @@ export interface AIChatMessage {
   content: string;
 }
 
+/** SQL 报错诊断的上下文（后端收集的涉及表 DDL、找不到的表的相近名字） */
+export interface SQLDiagnoseContext {
+  dbType: string;
+  tableDdl?: string;
+  missingTables?: { table: string; candidates: string[] }[];
+  warnings?: string[];
+}
+
 /** SQL 优化上下文（后端收集的真实执行计划 + 涉及表 DDL） */
 export interface SQLOptimizeContext {
   dbType: string;
@@ -2016,6 +2024,17 @@ export const api = {
     const { PrepareSQLOptimize } = await import('../../bindings/idblink/backend/app');
     const result = await PrepareSQLOptimize(connectionId, sql, database);
     return result as unknown as SQLOptimizeContext;
+  },
+
+  /** SQL 报错诊断的上下文：涉及表 DDL + 找不到的表的相近名字。只读，不执行用户的语句、不跑 EXPLAIN */
+  async prepareSqlDiagnose(
+    connectionId: string,
+    sql: string,
+    database: string
+  ): Promise<SQLDiagnoseContext> {
+    const { PrepareSQLDiagnose } = await import('../../bindings/idblink/backend/app');
+    const result = await PrepareSQLDiagnose(connectionId, sql, database);
+    return result as unknown as SQLDiagnoseContext;
   },
 
   // ── 诊断日志 ──

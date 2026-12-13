@@ -14,9 +14,10 @@ import {
   Segmented,
   Select,
 } from 'antd';
-import { ExpandAltOutlined, CopyOutlined } from '@ant-design/icons';
+import { ExpandAltOutlined, CopyOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { SQLOptimizePanel } from './SQLEditor/components/SQLOptimizePanel';
+import { SQLDiagnosePanel } from './SQLEditor/components/SQLDiagnosePanel';
 import { useThemeColors } from '../hooks/useThemeColors';
 import { isPostgresFamilyType } from '../utils/dbTypes';
 import { api } from '../api';
@@ -29,7 +30,7 @@ import { ResultGrid, ExplainPlanGrid } from './SQLEditor/ResultGrid';
 import { SnippetManager } from './SnippetManager';
 import { ParamDialog } from './ParamDialog';
 import { replaceParams } from '../utils/sqlParams';
-import { SQL_INJECT_EVENT, registerSqlReader } from '../utils/activeSqlRegistry';
+import { SQL_INJECT_EVENT, applySqlInject, registerSqlReader } from '../utils/activeSqlRegistry';
 import type { SqlInjectDetail } from '../utils/activeSqlRegistry';
 import type { DatabaseType } from '../types/api';
 import { SqlDialectBanner } from './SqlDialectBanner';
@@ -78,8 +79,15 @@ interface SQLEditorProps {
   onDraftChange?: (sql: string) => void;
 }
 
-/** 消息面板：错误高亮、自动滚到最新、一键复制全部 */
-function MessagesPanel({ messages }: { messages: string[] }) {
+/** 消息面板：错误高亮、自动滚到最新、一键复制全部；报错的行可以交给 AI 诊断 */
+function MessagesPanel({
+  messages,
+  onDiagnose,
+}: {
+  messages: string[];
+  /** 参数是消息的序号（脚本执行时和语句序号一致） */
+  onDiagnose?: (messageIndex: number) => void;
+}) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -116,16 +124,38 @@ function MessagesPanel({ messages }: { messages: string[] }) {
         </Button>
       </div>
       <div className="result-messages-list">
-        {messages.map((msg, i) => (
-          <div
-            key={i}
-            className={
-              msg.startsWith('✗') ? 'is-error' : msg.startsWith('⚠') ? 'is-warning' : 'is-success'
-            }
-          >
-            {msg}
-          </div>
-        ))}
+        {messages.map((msg, i) => {
+          const isError = msg.startsWith('✗');
+          const withDiagnose = isError && !!onDiagnose;
+          return (
+            <div
+              key={i}
+              className={isError ? 'is-error' : msg.startsWith('⚠') ? 'is-warning' : 'is-success'}
+              // 报错行：文字占满、诊断按钮靠右，长报错不会把按钮挤到看不见的地方
+              style={
+                withDiagnose ? { display: 'flex', alignItems: 'flex-start', gap: 8 } : undefined
+              }
+            >
+              {withDiagnose ? (
+                <>
+                  <span style={{ flex: 1, minWidth: 0 }}>{msg}</span>
+                  <Button
+                    type="link"
+                    size="small"
+                    icon={<ThunderboltOutlined />}
+                    style={{ flexShrink: 0, height: 20, padding: '0 4px' }}
+                    data-testid={`message-diagnose-${i}`}
+                    onClick={() => onDiagnose?.(i)}
+                  >
+                    {t('common.aiDiagnose.button')}
+                  </Button>
+                </>
+              ) : (
+                msg
+              )}
+            </div>
+          );
+        })}
         <div ref={bottomRef} />
       </div>
     </div>
@@ -284,6 +314,7 @@ export function SQLEditor({
     result,
     results,
     messages,
+    batchErrors,
     explainPlan,
     activeTab,
     resultViewMode,
@@ -325,6 +356,42 @@ export function SQLEditor({
     aiConverting,
     handleDismissDialectBanner,
   } = useSqlDialectDetection(connectionId, dbType, sql, setSql);
+
+  // ── AI 诊断修复：把执行失败的语句和数据库报错交给 AI ──
+  // 每次打开换一个 key，抽屉内部的状态（输出、停止标记）随之重来
+  const [diagnose, setDiagnose] = useState<{
+    key: number;
+    open: boolean;
+    sql: string;
+    error: string;
+  } | null>(null);
+  const openDiagnose = useCallback(
+    (failedSql: string, error: string) => {
+      if (!failedSql.trim()) {
+        message.warning(t('common.aiDiagnose.noFailedSql'));
+        return;
+      }
+      setDiagnose((prev) => ({
+        key: (prev?.key ?? 0) + 1,
+        open: true,
+        sql: failedSql.trim(),
+        error,
+      }));
+    },
+    [message, t]
+  );
+  // 从消息面板发起：脚本执行时第 N 条消息对应第 N 条语句；单语句执行的报错在 result 上
+  const openDiagnoseFromMessage = useCallback(
+    (index: number) => {
+      const failed = batchErrors[index];
+      if (failed) {
+        openDiagnose(failed.sql, failed.error);
+        return;
+      }
+      if (result?.error) openDiagnose(result.executedSql || sql, result.error);
+    },
+    [batchErrors, result, sql, openDiagnose]
+  );
 
   // 执行前守卫：结果集里有未提交编辑时先确认——重新执行会重建结果集并丢弃编辑
   // ── AI SQL 优化：选中文本优先，否则整段（后端截取第一句）──
@@ -430,15 +497,18 @@ export function SQLEditor({
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<SqlInjectDetail>).detail;
       if (!detail || (detail.tabKey || null) !== (tabKey || null)) return;
-      if (detail.mode === 'replace') {
-        setSql(detail.sql);
-      } else {
-        setSql((prev) => (prev ? prev + '\n' + detail.sql : detail.sql));
+      // 用当前正文算结果（下面把 sql 放进依赖，事件到来时拿到的是最新值；
+      // 状态更新函数里不做提示这类副作用）
+      const applied = applySqlInject(sql, detail);
+      if (detail.mode === 'replace-sql' && applied.outcome === 'appended') {
+        // 执行之后编辑器内容又改过、找不到原语句了：退回追加，整段替换会连带删掉别的语句
+        message.info(t('common.aiDiagnose.originalMissingAppended'));
       }
+      setSql(applied.text);
     };
     window.addEventListener(SQL_INJECT_EVENT, handler);
     return () => window.removeEventListener(SQL_INJECT_EVENT, handler);
-  }, [tabKey, setSql]);
+  }, [tabKey, setSql, message, t, sql]);
 
   // 向 AI 面板提供本 tab 的全文与选区（「引用当前 SQL」）
   const sqlForReaderRef = useRef(sql);
@@ -680,10 +750,11 @@ export function SQLEditor({
           dbType={dbType}
           onDirtyChange={handleResultDirty}
           dirtyScope={index}
+          onDiagnoseError={openDiagnose}
         />
       );
     },
-    [tc.isDark, connectionId, database, dbType, handleResultDirty]
+    [tc.isDark, connectionId, database, dbType, handleResultDirty, openDiagnose]
   );
 
   // 多语句执行后 result 仍是上一次单语句的旧对象：有 results 时以最后一个结果为准
@@ -719,11 +790,22 @@ export function SQLEditor({
             originalSql={singleResult.executedSql}
             dbType={dbType}
             onDirtyChange={handleResultDirty}
+            onDiagnoseError={openDiagnose}
           />
         )}
       </div>
     ),
-    [loading, connectionId, database, dbType, singleResult, tc.isDark, handleResultDirty, t]
+    [
+      loading,
+      connectionId,
+      database,
+      dbType,
+      singleResult,
+      tc.isDark,
+      handleResultDirty,
+      t,
+      openDiagnose,
+    ]
   );
 
   // 结果面板 Tab items
@@ -862,7 +944,7 @@ export function SQLEditor({
           {t('common.messageLabel')} ({messages.length})
         </span>
       ),
-      children: <MessagesPanel messages={messages} />,
+      children: <MessagesPanel messages={messages} onDiagnose={openDiagnoseFromMessage} />,
     });
 
     if (explainPlan.length > 0) {
@@ -889,6 +971,7 @@ export function SQLEditor({
     resultViewMode,
     activeResultIndex,
     t,
+    openDiagnoseFromMessage,
   ]);
 
   // 当 Tab items 变化导致当前 activeTab 失效时，自动切换到第一个可用 Tab
@@ -1176,6 +1259,19 @@ export function SQLEditor({
         sql={optimizeSql}
         tabKey={tabKey}
       />
+
+      {diagnose && (
+        <SQLDiagnosePanel
+          key={diagnose.key}
+          open={diagnose.open}
+          onClose={() => setDiagnose((prev) => (prev ? { ...prev, open: false } : prev))}
+          connectionId={connectionId}
+          database={database}
+          sql={diagnose.sql}
+          errorMessage={diagnose.error}
+          tabKey={tabKey}
+        />
+      )}
     </div>
   );
 }

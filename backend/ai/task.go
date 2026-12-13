@@ -15,6 +15,7 @@ const (
 	TaskSQLGenerate TaskID = "sql-generate" // 自然语言 → SQL
 	TaskChat        TaskID = "chat"         // 通用 AI 聊天（前端透传 messages）
 	TaskSQLOptimize TaskID = "sql-optimize" // SQL 性能优化（执行计划 + 表结构上下文）
+	TaskSQLDiagnose TaskID = "sql-diagnose" // SQL 报错诊断修复（数据库报错 + 表结构上下文）
 )
 
 // TaskRequest AI 任务请求
@@ -55,6 +56,7 @@ var taskRegistry = map[TaskID]*Task{
 	TaskSQLGenerate: taskSQLGenerate,
 	TaskChat:        taskChat,
 	TaskSQLOptimize: taskSQLOptimize,
+	TaskSQLDiagnose: taskSQLDiagnose,
 }
 
 // taskChat 通用聊天任务占位定义。
@@ -176,6 +178,55 @@ var taskSQLOptimize = &Task{
 		}
 		if req.TableInfo != "" {
 			fmt.Fprintf(&b, "\n\n涉及表结构（含现有索引）：\n%s", req.TableInfo)
+		}
+
+		return []ChatMessage{
+			{Role: "system", Content: system},
+			{Role: "user", Content: b.String()},
+		}
+	},
+}
+
+// ==================== SQL 报错诊断修复 ====================
+
+// taskSQLDiagnose 面向「这条 SQL 在库里报错了」：以数据库返回的报错为准，结合涉及表的结构
+// 定位原因，给出修正后的完整语句。修正 SQL 是原语句的整体替换，前端做差异预览、由用户决定是否写回。
+var taskSQLDiagnose = &Task{
+	ID:          TaskSQLDiagnose,
+	Name:        "SQL 报错诊断修复",
+	Description: "根据数据库报错与表结构定位原因并给出修正后的 SQL",
+	BuildPrompt: func(req *TaskRequest) []ChatMessage {
+		dbType := req.DatabaseType
+		if dbType == "" {
+			dbType = "未知"
+		}
+
+		system := "你是一个数据库排错专家。用户的一条 SQL 在数据库上执行失败，请根据数据库返回的报错和表结构" +
+			"定位原因，并给出修正后的 SQL。\n\n" +
+			"要求：\n" +
+			"- 以报错文本为准定位原因（表名 / 列名写错、语法、类型不匹配、权限、约束冲突、方言差异等），" +
+			"并用表结构核实字段、类型是否真的存在 / 匹配\n" +
+			"- 表结构里没有的信息如实说明是推测，不要编造列名、表名；给了名字相近的候选表时优先考虑是不是写错了表名\n" +
+			"- 修正只针对报错本身：不改变语句的业务语义，不重排格式，不改写无关部分\n" +
+			"- 报错不是改 SQL 能解决的（缺权限、要先建表 / 建索引、数据本身违反约束、连接问题等）就说明需要做什么，" +
+			"这种情况不要给修正 SQL\n\n" +
+			"输出格式（Markdown）：\n" +
+			"## 原因\n" +
+			"一两句话说清楚为什么报错。\n\n" +
+			"## 修正后的 SQL\n" +
+			"给出修正后的完整 SQL（单个 " + codeFence + " 代码块，是原语句的整体替换，不要只给片段）。\n\n" +
+			"保持简洁、可直接操作；不确定的地方明确说不确定。"
+
+		var b strings.Builder
+		fmt.Fprintf(&b, "数据库类型：%s\n\n执行失败的 SQL：\n%s\n%s\n%s", dbType, codeFence, req.SQL, "```")
+		if errMsg := req.Context["error_message"]; errMsg != "" {
+			fmt.Fprintf(&b, "\n\n数据库返回的报错：\n```\n%s\n```", errMsg)
+		}
+		if req.TableInfo != "" {
+			fmt.Fprintf(&b, "\n\n涉及表结构：\n%s", req.TableInfo)
+		}
+		if notes := req.Context["context_notes"]; notes != "" {
+			fmt.Fprintf(&b, "\n\n补充信息：\n%s", notes)
 		}
 
 		return []ChatMessage{

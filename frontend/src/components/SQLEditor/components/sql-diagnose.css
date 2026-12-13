@@ -1,0 +1,180 @@
+/* SQL 报错诊断修复抽屉（SQLDiagnosePanel） */
+.sql-diagnose-drawer .sd-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-error-alpha-15);
+  border: 1px solid var(--color-error-alpha-30);
+  flex-shrink: 0;
+}
+
+.sd-error-icon {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--color-error);
+}
+
+.sd-error-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-family-code);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 132px;
+  overflow: auto;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.sd-block {
+  flex-shrink: 0;
+}
+
+.sd-block-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.sd-pre {
+  margin: 4px 0 0;
+  padding: 6px 10px;
+  font-family: var(--font-family-code);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  /* 全局 pre 是带边框的代码块样式，这里要通铺 */
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.sd-pre.is-clamped {
+  max-height: 72px;
+  overflow: hidden;
+}
+
+.sd-context {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sd-tag {
+  margin: 0 !important;
+  font-size: 11px !important;
+  line-height: 18px !important;
+}
+
+.sd-tag.is-warn {
+  color: var(--color-warning) !important;
+  background: var(--color-warning-alpha-15) !important;
+  border-color: var(--color-warning-alpha-30) !important;
+  font-family: var(--font-family-code);
+}
+
+/* AI 的说明：占掉剩余高度，自己滚动 */
+.sd-diagnosis {
+  flex: 1;
+  min-height: 72px;
+  overflow: auto;
+}
+
+.sd-hint {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
+/* 修正语句：固定在抽屉下半部分，不跟着说明一起滚走 */
+.sd-fix {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.sd-fix-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.sd-fix-meta {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--color-primary);
+}
+
+.sd-fix-body {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background-toolbar);
+  max-height: 220px;
+  overflow: auto;
+}
+
+.sd-diff {
+  font-family: var(--font-family-code);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--text-primary);
+}
+
+.sd-line {
+  display: flex;
+  min-width: max-content;
+  min-height: 20px;
+}
+
+.sd-ln {
+  flex-shrink: 0;
+  width: 36px;
+  padding-right: 8px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  user-select: none;
+}
+
+.sd-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-right: 10px;
+}
+
+.sd-del {
+  background: var(--color-error-alpha-15);
+  color: var(--text-secondary);
+  text-decoration: line-through;
+  border-radius: 2px;
+}
+
+.sd-add {
+  background: var(--color-success-alpha-15);
+  color: var(--text-primary);
+  border-radius: 2px;
+}
+
+.sd-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

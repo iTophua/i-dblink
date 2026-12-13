@@ -85,6 +85,10 @@ export function useQueryExecution({
   const [activeTab, setActiveTab] = useState<'result' | 'messages' | 'explain' | 'chart'>('result');
   const [resultViewMode, setResultViewMode] = useState<'auto' | 'all' | 'single'>('auto');
   const [messages, setMessages] = useState<string[]>([]);
+  // 脚本批量执行时失败的语句：消息序号 → { sql, error }，供「AI 诊断」取到出错的那一句
+  const [batchErrors, setBatchErrors] = useState<Record<number, { sql: string; error: string }>>(
+    {}
+  );
   const [explainPlan, setExplainPlan] = useState<any[]>([]);
   const [execElapsed, setExecElapsed] = useState(0);
 
@@ -170,6 +174,7 @@ export function useQueryExecution({
       try {
         setLoading(true);
         setMessages([]);
+        setBatchErrors({});
 
         setResults([]);
         setExplainPlan([]);
@@ -216,6 +221,7 @@ export function useQueryExecution({
           if (runId !== runSeqRef.current) return;
           if (scriptTokenRef.current === cancelToken) scriptTokenRef.current = null;
 
+          const batchErrs: Record<number, { sql: string; error: string }> = {};
           scriptResult.results.forEach((queryResult, i) => {
             const stmt = statements[i];
             const executionTime = queryResult.execution_time_ms ?? 0;
@@ -233,6 +239,7 @@ export function useQueryExecution({
             }
 
             if (queryResult.error) {
+              batchErrs[i] = { sql: stmt, error: queryResult.error };
               msgs.push(
                 t('common.statementFailed', {
                   index: i + 1,
@@ -291,6 +298,7 @@ export function useQueryExecution({
 
           setResults(multiResults);
           setMessages(msgs);
+          setBatchErrors(batchErrs);
 
           if (totalErrors === 0) {
             message.success(
@@ -561,6 +569,7 @@ export function useQueryExecution({
     result,
     results,
     messages,
+    batchErrors,
     explainPlan,
     activeTab,
     resultViewMode,
