@@ -40,8 +40,8 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
 | 层 | 路径 | 关键文件 |
 |----|------|----------|
 | 入口 | `main.go` | Wails 应用设置、菜单、托盘、单实例、关闭保护、ai-chat 流 |
-| 后端 | `backend/` | `app.go`（332 LOC）+ 16 个 `app_*.go`（按功能拆分的 80+ 绑定方法），`db/`（10 种驱动），`api/`，`localdb/`，`security.go` |
-| 前端 | `frontend/src/` | `api/index.ts`（80 个方法），`components/`（~34 个 + 子目录），`hooks/`（6 个），`stores/`（3 个 Zustand） |
+| 后端 | `backend/` | `app.go`（332 LOC）+ 45 个 `app_*.go`（按功能拆分的 260+ 绑定方法），`db/`（10 种驱动），`api/`，`localdb/`，`security.go` |
+| 前端 | `frontend/src/` | `api/index.ts`（210+ 个方法），`components/`（~60 个 + 子目录），`hooks/`（14 个），`stores/`（3 个 Zustand） |
 | 绑定 | `frontend/bindings/` | `wails3 generate bindings -ts -i` 生成（interfaces 模式），**已 gitignore**，构建/测试前需先生成 |
 | E2E | `e2e/` | Playwright 测试（12 个测试文件） |
 
@@ -419,16 +419,73 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
   底色规则时别把它盖掉。这类问题 jsdom 测不出来（样式表不加载），要在预览里读计算样式
 - **要被假计时器控制的定时器用全局 `setTimeout`**，别用 `window.setTimeout`（vitest 的
   `vi.useFakeTimers()` 只替换全局的）
+- **单元格检视器**（`utils/cellInspector.ts` + `DataTable/ValueInspector.tsx` + `hooks/useValueInspectorPane.ts`）：
+  格子里有改动就离开时由 effect 的清理提交（按 `cellKey` 认格子，换格子 = 提交上一格）。10 / 13 位数字
+  默认按数字显示、只标「可能是时间戳」，列类型是日期 / 时间才直接按时间解析。默认视图跟识别出的类型走
+  （文本 / JSON / 时间 / Base64 / 图片 / 十六进制），用户手选的视图不被类型覆盖。NULL 与空串是两个值，
+  文本列存不了字面量 "NULL"（已知限制）。Glide 是 canvas：jsdom 测试里 mock 掉 `GlideDataTable`、靠回调
+  驱动；`onActiveCellChange` 给出的列号已经减掉了行标列（-1 是行标）
+- **`ai-sql-inject` 有三种模式**（`utils/activeSqlRegistry.ts`）：`replace` 换掉整个编辑器、`append` 追加、
+  `replace-sql` 只换掉指定的那一句（SQL 诊断修复用 `targetSql` 定位到出错的那条，编辑器里有别的语句时
+  不能整页替换）。事件冒泡到 window，所有已挂载的 SQL 标签页都收得到，**必须带 `tabKey`**。诊断的上下文
+  由后端 `PrepareSQLDiagnose` 收集（涉及表的 DDL + 找不到的表的相近名字），不执行用户的语句
+- **AI 助手 ↔ NoSQL 控制台**（`utils/nosqlConsole.ts` + `hooks/useNosqlConsoleBridge.ts` +
+  `utils/aiNosqlContext.ts`）：7 个 NoSQL 工作台的控制台按 `tabKey` 登记，一条命令只由一个控制台接住
+  （`claimNosqlInject`），结果回报给面板。REST 型控制台（ES / Meilisearch / CouchDB）收
+  `METHOD /path` + 空行 + JSON 的文本（也认 `curl …` 和裸 JSON），认不出要回报原因。单行输入的控制台
+  （Redis / Memcached）只能替换、不能追加。AI 面板按连接类型取 `getNosqlProfile`，只有该库语法对应的代码块
+  才能「应用到控制台」。外部入口（ER 图「发给 AI」）设好上下文后要 `setContextSyncHold`，否则会被连接树
+  的选中项覆盖
+- **可视化执行计划**（`utils/explainPlan.ts` + `components/SQLEditor/utils/explainFetch.ts` +
+  `ExplainPlanView`）：先试结构化格式（MySQL 系 `EXPLAIN FORMAT=JSON`、PG 系 `EXPLAIN (FORMAT JSON)`），
+  失败再退回普通 EXPLAIN，所以老版本 / 不支持的库也有表格可看。代价条用的是**自身代价**（用累计代价的话
+  根节点恒为 100% 一片红）；最多渲染 300 个节点。图 / 表视图的切换状态用「渲染期派生」重置，不要写同步
+  effect（`react-hooks/set-state-in-effect`）
+- **查询结果快速图表**（`components/SQLEditor/QuickChart/`）：画图逻辑在 `quickChartRender.ts`（纯函数，
+  和导出 PNG 共用），`QuickChartCanvas` 只负责 canvas、尺寸和 hover。jsdom 里 canvas 没有 2d 上下文，
+  测试要给 `HTMLCanvasElement.prototype.getContext` 装替身。面板开合记在 localStorage
+  `idblink-result-chart-open`；导出 PNG 走 `saveExportFileDialog` + `writeExportFile`
+- **NoSQL 导入 / 导出 / Reindex / BigKey 的弹窗共用一套外壳**（`components/TransferDialog` +
+  `hooks/useTransferTask`）：`TransferDialog` 的底部只有三态（没跑：取消 + 执行；运行中：只有取消执行，
+  右上角 / 遮罩 / Esc 都不响应；跑完：只有完成），结果区用 `TransferOutcome`。弹窗由父组件**条件渲染**
+  （没有 `open` 属性），每次打开都是全新的表单状态。长操作（导出、导入、分析）在 `api/index.ts` 里返回
+  `CancellableTask`，内部调的是 `…Ctx` 绑定：`cancel()` 才会真的让后端那一次调用停下；调非 Ctx 的绑定，
+  取消只在 JS 这边拒绝、后端照跑。取消后 promise 以 `CancelError` 拒绝（`isCancelError`），不算失败。
+  导入 / 导出运行中不许关窗（关了后端还在写）；Reindex 例外（`closableWhileRunning`：任务在服务端跑，
+  关窗只停轮询）。**导入被取消 / 失败后关窗也要刷新列表**——取消前写进去的文档 / 键已经在库里了。
+  文件对话框只在前端（`utils/transferFiles` + `SaveExportFileDialog`，格式名经后端 `exportFileFilter`，
+  加新格式两边一起改），和 `WriteExportFile` 那批一样不进 MCP。Redis BigKey 的「查看」要把分析时选的库
+  一起带回去（可能不是页面当前的库）
+- **连接监控的「服务器状态」是实时采样**（`MonitorOverview` + `hooks/useMonitorSampler`）：采样按
+  「连接 + 库」分桶存在 state 里，换库后旧库晚回的结果不会被当成新库的数据；一条采样链同一时刻只有
+  一个在途请求（这次回来才排下一次，数据库慢也不会堆积）；`isActive`（`TabPanel` 传，非当前标签页 /
+  分屏的另一半为 false）或 `document.hidden` 时停；`supported=false` 的库（SQLite、ES、Oracle…）采一次
+  就停，退回老的 `ServerStatusContent`。指标名按 key 动态拼 i18n（`utils/monitorMetrics.ts`：
+  `common.monitor.metric.<key，点换下划线>`），**后端新增指标 / 信息行 / 活动列表列名要同时补双语文案**，
+  `unit/i18nParity.test.ts` 盯着标准 key 和整体双语对齐。趋势图只画瞬时值（计数器是累计值，画出来只会
+  一直往上走）。活动会话（Redis `CLIENT LIST` / MongoDB `currentOp` / ClickHouse `system.processes`）走
+  `GetMonitorActivity`，取消走 `CancelMonitorOperation`（写操作，只读连接上被拦，操作 id 所在的列按库
+  不同：`id` / `opid` / `query_id`）；PG 系 / MySQL 系仍用 `ProcessListContent`，ClickHouse 没有进程列表
+- **i18n 在测试里是模块级单例**：哪个测试文件先 `import '../../i18n'`，同一个 worker 里后面的文件拿到的
+  `t` 就返回真实词条。要断言文案的组件测试，要么自己引入 i18n 用真实文案，要么 `vi.mock('react-i18next')`
+  让 `t` 原样返回 key；不能依赖「词条没加载所以界面显示 key」——单独跑是绿的、全量跑就红（2026-12 并行
+  写测试时踩过）。双语言对齐与监控词条现在由 `unit/i18nParity.test.ts` 管，不再靠提交前手工比
+- **antd `Segmented` 放在 flex / grid 列里会拉满整行**（选中底色铺成一条通栏的灰条）：要紧凑就包一层
+  `width: 'fit-content'` 的 div。jsdom 里看不出来，预览里才发现
 - **CI 不跑测试**：`.github/workflows/` 仅 `release.yml`（打包发布），无 `test.yml`，以本地验证为准
 
 ## Test quirks
 
-- 前端测试位于 `frontend/src/__tests__/`（62 个文件）
+- 前端测试位于 `frontend/src/__tests__/`（118 个文件）
 - 测试分类：`unit/`、`components/`、`hooks/`、`api/`、`integration/`
 - 所有 Wails 绑定在 `src/__tests__/setupTests.ts` 中 mock，mock 以具名常量导出，直接 import 使用：
   ```ts
   import { mockExecuteQuery } from '../setupTests'
   ```
+  `setupTests.ts` 对绑定模块用的是 `vi.mock` 工厂：**没登记的导出一访问就抛
+  `No "X" export is defined on the mock`**，而且测试文件里再 `vi.mock` 同一个模块盖不掉它。
+  `api/index.ts` 新用到的绑定名（包括动态 `import()` 的，如 `SaveExportFileDialog` / `OpenInFolder`）都要在
+  mock 表里登记；默认的 mock 返回普通 Promise，要测「取消」用 `withCancel(promise)` 补上 `cancel`
 - Vitest 配置：`frontend/vitest.config.ts`，jsdom 环境，globals 启用
 - **Node ≥26 必须关掉原生 webstorage**（2026-11-21 实锤）：Node 26 起默认声明实验性
   `localStorage` 全局，但未传 `--localstorage-file` 时访问为 `undefined`；vitest 看到
@@ -449,7 +506,9 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
 - **lint 基线不是干净的**：`TabPanel/index.tsx`、`TableList.tsx`、`api/index.ts` 等 6 个
   大文件在 HEAD 上就有几十个存量 error/warning（`no-explicit-any`、`exhaustive-deps`、
   react-hooks 编译器规则）。判断自己有没有引入问题，要和 HEAD 逐文件对比数量，
-  新增文件则必须 0 问题。prettier 同理：这 6 个文件在 HEAD 上就没格式化，不要整文件重排。
+  新增文件则必须 0 问题。prettier 同理：这 6 个文件在 HEAD 上就没格式化，不要整文件重排；
+  `--write` 只传具体文件路径，别传目录（2026-12 一次 `prettier --write src/components/ConnectionMonitor`
+  把 `ProcessListContent.tsx` / `ServerStatusContent.tsx` 这两个 HEAD 上没格式化的旧文件整篇重排了）。
   gofmt 也一样：`backend/navicat.go`、`backend/app_query_test.go` 在 HEAD 上就没格式化，
   只对自己改的文件**按路径**跑 `gofmt -w`，别用目录通配（2026-11 一次 `gofmt -w backend/*.go`
   把这两个文件整篇重排了）。`TabPanel/index.tsx` 里别新增模块级组件：哪怕只是放在 `TabPanel` 前面、
