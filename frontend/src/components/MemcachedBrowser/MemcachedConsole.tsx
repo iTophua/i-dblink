@@ -17,7 +17,13 @@ export interface MemcachedConsoleProps {
   connectionId: string;
 }
 
-const QUICK_COMMANDS = ['version', 'stats', 'stats slabs', 'stats items', 'lru_crawler metadump all'];
+const QUICK_COMMANDS = [
+  'version',
+  'stats',
+  'stats slabs',
+  'stats items',
+  'lru_crawler metadump all',
+];
 
 export const MemcachedConsole: React.FC<MemcachedConsoleProps> = ({ connectionId }) => {
   const { t } = useTranslation();
@@ -116,7 +122,12 @@ export const MemcachedConsole: React.FC<MemcachedConsoleProps> = ({ connectionId
           {QUICK_COMMANDS.map((q) => (
             <Tag
               key={q}
-              style={{ cursor: 'pointer', margin: 0, fontFamily: 'var(--font-family-code)', fontSize: 11 }}
+              style={{
+                cursor: 'pointer',
+                margin: 0,
+                fontFamily: 'var(--font-family-code)',
+                fontSize: 11,
+              }}
               onClick={() => void runCommand(q)}
             >
               {q}
@@ -155,8 +166,12 @@ export const MemcachedConsole: React.FC<MemcachedConsoleProps> = ({ connectionId
           entries.map((entry) => (
             <div key={entry.id} style={{ marginBottom: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ color: 'var(--color-primary)', fontWeight: 600 }}>&gt; {entry.command}</span>
-                <span style={{ color: 'var(--text-tertiary)', fontSize: 11 }}>{entry.elapsedMs}ms</span>
+                <span style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+                  &gt; {entry.command}
+                </span>
+                <span style={{ color: 'var(--text-tertiary)', fontSize: 11 }}>
+                  {entry.elapsedMs}ms
+                </span>
               </div>
               {entry.error ? (
                 <pre

@@ -92,6 +92,7 @@ const DB_TYPE_OPTIONS = [
   { value: 'elasticsearch', label: 'Elasticsearch', descKey: 'common.dbDescElasticsearch' },
   { value: 'influxdb', label: 'InfluxDB', descKey: 'common.dbDescInfluxDB' },
   { value: 'memcached', label: 'Memcached', descKey: 'common.dbDescMemcached' },
+  { value: 'couchdb', label: 'CouchDB', descKey: 'common.dbDescCouchDB' },
   { value: 'tidb', label: 'TiDB', descKey: 'common.dbDescTiDB' },
   { value: 'cockroachdb', label: 'CockroachDB', descKey: 'common.dbDescCockroachDB' },
   { value: 'oceanbase', label: 'OceanBase', descKey: 'common.dbDescOceanBase' },
@@ -128,6 +129,7 @@ const DB_SEARCH_ALIASES: Record<string, string[]> = {
   elasticsearch: ['es', 'opensearch', 'search'],
   influxdb: ['influx', 'flux', 'tsdb'],
   memcached: ['mc', 'memcache', 'cache', 'kv'],
+  couchdb: ['couch', 'doc', 'document'],
   tidb: ['pingcap'],
   cockroachdb: ['crdb', 'cockroach'],
   oceanbase: ['ob'],
@@ -147,7 +149,7 @@ const DB_CATEGORIES = [
   },
   {
     nameKey: 'common.dbCategoryNoSQL',
-    dbs: ['redis', 'valkey', 'memcached', 'mongodb', 'elasticsearch', 'influxdb'],
+    dbs: ['redis', 'valkey', 'memcached', 'mongodb', 'couchdb', 'elasticsearch', 'influxdb'],
   },
   {
     nameKey: 'common.dbCategoryDistributed',

@@ -180,6 +180,16 @@ func RegisterRoutes(mux *http.ServeMux, manager *db.Manager) {
 	mux.HandleFunc("POST /memcached/stats", recoverMiddleware(h.MemcachedStats))
 	mux.HandleFunc("POST /memcached/flush", recoverMiddleware(h.MemcachedFlushAll))
 	mux.HandleFunc("POST /memcached/command", recoverMiddleware(h.MemcachedExecuteCommand))
+
+	// CouchDB 原生接口
+	mux.HandleFunc("POST /couchdb/databases", recoverMiddleware(h.CouchDBListDatabases))
+	mux.HandleFunc("POST /couchdb/database/create", recoverMiddleware(h.CouchDBCreateDatabase))
+	mux.HandleFunc("POST /couchdb/database/delete", recoverMiddleware(h.CouchDBDeleteDatabase))
+	mux.HandleFunc("POST /couchdb/docs", recoverMiddleware(h.CouchDBListDocs))
+	mux.HandleFunc("POST /couchdb/find", recoverMiddleware(h.CouchDBFind))
+	mux.HandleFunc("POST /couchdb/doc/put", recoverMiddleware(h.CouchDBPutDoc))
+	mux.HandleFunc("POST /couchdb/doc/delete", recoverMiddleware(h.CouchDBDeleteDoc))
+	mux.HandleFunc("POST /couchdb/request", recoverMiddleware(h.CouchDBRequest))
 }
 
 // Handler HTTP 处理器

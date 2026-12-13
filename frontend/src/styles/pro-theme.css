@@ -278,6 +278,10 @@
   background: linear-gradient(135deg, #166534, #14532D);
 }
 
+.pro-db-couchdb {
+  background: linear-gradient(135deg, #DC2626, #B91C1C);
+}
+
 .pro-db-default {
   background: linear-gradient(135deg, #475569, #334155);
 }

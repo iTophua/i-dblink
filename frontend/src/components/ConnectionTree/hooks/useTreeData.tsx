@@ -32,6 +32,7 @@ import { GroupIcon } from '../components/GroupIcon';
 import { useThemeColors } from '../../../hooks/useThemeColors';
 import { badgeColorsFor, iconColorFor } from '../../../utils/colorContrast';
 import {
+  isCouchDBType,
   isElasticsearchType,
   isInfluxDBType,
   isLeafDatabaseNoSQLType,
@@ -76,6 +77,7 @@ const PRO_BADGE_TEXT: Record<string, string> = {
   elasticsearch: 'ES',
   influxdb: 'Ix',
   memcached: 'MC',
+  couchdb: 'CD',
 };
 
 function getProBadgeClass(dbType: string): string {
@@ -620,6 +622,8 @@ export function useTreeData({
                   <KeyOutlined style={{ color: iconColor, fontSize: 12 }} />
                 ) : isMemcachedType(connDbType) ? (
                   <ThunderboltOutlined style={{ color: iconColor, fontSize: 12 }} />
+                ) : isCouchDBType(connDbType) ? (
+                  <FileTextOutlined style={{ color: iconColor, fontSize: 12 }} />
                 ) : isElasticsearchType(connDbType) ? (
                   <SearchOutlined style={{ color: isSystemDb ? 'var(--text-tertiary)' : 'var(--color-info)', fontSize: 12 }} />
                 ) : isInfluxDBType(connDbType) ? (

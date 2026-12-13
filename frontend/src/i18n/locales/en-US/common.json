@@ -2827,6 +2827,32 @@
       "statValue": "Value",
       "consoleHint": "Enter a Memcached text protocol command (e.g. version, stats, get mykey, set mykey 0 60 hello) and press Enter.",
       "commandPlaceholder": "e.g. get user:1001 or set mykey 0 60 hello"
+    },
+    "dbDescCouchDB": "Document-oriented NoSQL database with native JSON documents and Mango queries",
+    "couchdb": {
+      "openConsole": "Open CouchDB REST Console",
+      "consoleTabTitle": "REST Console",
+      "createDatabase": "Create Database",
+      "databaseName": "Database name (lowercase letters, digits and _$()+-/)",
+      "databaseCreated": "Database \"{{name}}\" created",
+      "browseDocuments": "Browse Documents",
+      "docCount": "{{count}} docs",
+      "newDocument": "New Document",
+      "newDocHint": "Leave _id empty to let CouchDB assign one; the body must be valid JSON.",
+      "docsTab": "Documents",
+      "findTab": "Mango Query",
+      "mangoHint": "Mango query JSON: selector is required; limit / skip / sort / fields are optional.",
+      "noResults": "No matching results",
+      "idPrefixPlaceholder": "Filter by _id prefix",
+      "noDocuments": "No documents",
+      "selectDocTitle": "Select a Document",
+      "selectDocDesc": "Pick a document on the left to view or edit its JSON, or create a new one",
+      "preview": "Preview",
+      "docSaved": "Document saved",
+      "docDeleted": "Document deleted",
+      "pathPlaceholder": "Request path, e.g. mydb/_all_docs?include_docs=true",
+      "bodyPlaceholder": "Request body (JSON, optional)",
+      "consoleHint": "Enter an HTTP method and path to send a CouchDB REST request."
     }
   }
 }

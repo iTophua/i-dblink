@@ -54,4 +54,7 @@ func TestSQLFamilyAndHelpers(t *testing.T) {
 	if !IsMemcached("memcached") || !IsNoSQL("memcached") || DefaultPort("memcached") != 11211 || SupportsTx("memcached") {
 		t.Errorf("memcached family/port/tx mismatch")
 	}
+	if !IsCouchDB("couchdb") || !IsNoSQL("couchdb") || DefaultPort("couchdb") != 5984 || SupportsTx("couchdb") {
+		t.Errorf("couchdb family/port/tx mismatch")
+	}
 }

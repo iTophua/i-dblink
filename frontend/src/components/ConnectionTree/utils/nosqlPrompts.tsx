@@ -111,6 +111,58 @@ export function promptCreateESIndex({ connectionId, message, t, onDone }: Prompt
   });
 }
 
+export function promptCreateCouchDBDatabase({ connectionId, message, t, onDone }: PromptArgs) {
+  let name = '';
+  appModal.confirm({
+    title: t('common.couchdb.createDatabase'),
+    content: renderNamePrompt({
+      label: t('common.couchdb.databaseName'),
+      placeholder: 'mydb',
+      onChange: (value) => {
+        name = value;
+      },
+    }),
+    okText: t('common.confirm'),
+    cancelText: t('common.cancel'),
+    onOk: async () => {
+      const target = name.trim().toLowerCase();
+      if (!target) return;
+      try {
+        await api.couchDBCreateDatabase(connectionId, target);
+        message.success(t('common.couchdb.databaseCreated', { name: target }));
+        onDone?.();
+      } catch (err: unknown) {
+        message.error(getErrorMessage(err));
+      }
+    },
+  });
+}
+
+export function confirmDropCouchDBDatabase({
+  connectionId,
+  database,
+  message,
+  t,
+  onDone,
+}: PromptArgs & { database: string }) {
+  appModal.confirm({
+    title: t('common.tree.confirmDropDatabaseTitle'),
+    content: t('common.tree.confirmDropDatabaseContent', { name: database }),
+    okText: t('common.delete'),
+    okType: 'danger',
+    cancelText: t('common.cancel'),
+    onOk: async () => {
+      try {
+        await api.couchDBDeleteDatabase(connectionId, database);
+        message.success(t('common.tree.databaseDropped', { name: database }));
+        onDone?.();
+      } catch (err: unknown) {
+        message.error(getErrorMessage(err));
+      }
+    },
+  });
+}
+
 export function confirmDropESIndex({
   connectionId,
   index,

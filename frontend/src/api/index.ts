@@ -140,6 +140,14 @@ import {
   MemcachedStats,
   MemcachedFlushAll,
   MemcachedExecuteCommand,
+  CouchDBListDatabases,
+  CouchDBCreateDatabase,
+  CouchDBDeleteDatabase,
+  CouchDBListDocs,
+  CouchDBFind,
+  CouchDBPutDoc,
+  CouchDBDeleteDoc,
+  CouchDBRequest,
 } from '../../bindings/idblink/backend/app';
 import type {
   ConnectionOutput,
@@ -179,6 +187,10 @@ import type {
   MemcachedItem,
   MemcachedSetKeyRequest,
   MemcachedCommandResponse,
+  CouchDBDatabaseInfo,
+  CouchDBDocsResponse,
+  CouchDBPutDocResponse,
+  CouchDBRequestResponse,
 } from '../types/api';
 
 /**
@@ -1599,7 +1611,8 @@ export const api = {
   },
 
   async memcachedSetKey(req: MemcachedSetKeyRequest): Promise<void> {
-    await MemcachedSetKey(req as any);
+    // 前端接口类型与绑定生成的模型字段一致，按结构转换即可
+    await MemcachedSetKey(req as unknown as Parameters<typeof MemcachedSetKey>[0]);
   },
 
   async memcachedDeleteKey(connectionId: string, key: string): Promise<boolean> {
@@ -1621,6 +1634,76 @@ export const api = {
   ): Promise<MemcachedCommandResponse> {
     const result = await MemcachedExecuteCommand(connectionId, command);
     return (result ?? { output: '', execution_time_ms: 0 }) as unknown as MemcachedCommandResponse;
+  },
+
+  // ── CouchDB 原生操作 ──
+
+  async couchDBListDatabases(connectionId: string): Promise<CouchDBDatabaseInfo[]> {
+    const result = await CouchDBListDatabases(connectionId);
+    return (result ?? []) as unknown as CouchDBDatabaseInfo[];
+  },
+
+  async couchDBCreateDatabase(connectionId: string, database: string): Promise<void> {
+    await CouchDBCreateDatabase(connectionId, database);
+  },
+
+  async couchDBDeleteDatabase(connectionId: string, database: string): Promise<void> {
+    await CouchDBDeleteDatabase(connectionId, database);
+  },
+
+  async couchDBListDocs(
+    connectionId: string,
+    database: string,
+    prefix = '',
+    skip = 0,
+    limit = 20
+  ): Promise<CouchDBDocsResponse> {
+    const result = await CouchDBListDocs({
+      connection_id: connectionId,
+      database,
+      prefix,
+      skip,
+      limit,
+    } as unknown as Parameters<typeof CouchDBListDocs>[0]);
+    return (result ?? { documents: [], columns: [], total: 0, execution_time_ms: 0 }) as unknown as CouchDBDocsResponse;
+  },
+
+  async couchDBFind(
+    connectionId: string,
+    database: string,
+    queryJSON: string
+  ): Promise<CouchDBDocsResponse> {
+    const result = await CouchDBFind(connectionId, database, queryJSON);
+    return (result ?? { documents: [], columns: [], total: 0, execution_time_ms: 0 }) as unknown as CouchDBDocsResponse;
+  },
+
+  async couchDBPutDoc(
+    connectionId: string,
+    database: string,
+    docId: string,
+    bodyJSON: string
+  ): Promise<CouchDBPutDocResponse> {
+    const result = await CouchDBPutDoc(connectionId, database, docId, bodyJSON);
+    return (result ?? { id: '', rev: '' }) as unknown as CouchDBPutDocResponse;
+  },
+
+  async couchDBDeleteDoc(
+    connectionId: string,
+    database: string,
+    docId: string,
+    rev: string
+  ): Promise<void> {
+    await CouchDBDeleteDoc(connectionId, database, docId, rev);
+  },
+
+  async couchDBRequest(
+    connectionId: string,
+    method: string,
+    path: string,
+    body = ''
+  ): Promise<CouchDBRequestResponse> {
+    const result = await CouchDBRequest(connectionId, method, path, body);
+    return (result ?? { status_code: 0, body: '', execution_time_ms: 0 }) as unknown as CouchDBRequestResponse;
   },
 
   // ── 数据迁移 ──

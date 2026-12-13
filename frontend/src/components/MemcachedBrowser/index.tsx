@@ -323,7 +323,14 @@ export const MemcachedBrowser: React.FC<MemcachedBrowserProps> = ({ connectionId
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 6 }}>
           <Spin spinning={loadingKeys} size="small">
             {keys.length === 0 ? (
-              <div style={{ padding: '24px 8px', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 12 }}>
+              <div
+                style={{
+                  padding: '24px 8px',
+                  textAlign: 'center',
+                  color: 'var(--text-tertiary)',
+                  fontSize: 12,
+                }}
+              >
                 {t('common.memcached.noKeys')}
               </div>
             ) : (
@@ -345,7 +352,9 @@ export const MemcachedBrowser: React.FC<MemcachedBrowserProps> = ({ connectionId
                       background: active ? 'var(--row-selected-bg)' : 'transparent',
                     }}
                   >
-                    <KeyOutlined style={{ color: 'var(--color-primary)', fontSize: 12, flexShrink: 0 }} />
+                    <KeyOutlined
+                      style={{ color: 'var(--color-primary)', fontSize: 12, flexShrink: 0 }}
+                    />
                     <span
                       title={k.key}
                       style={{
@@ -417,13 +426,26 @@ export const MemcachedBrowser: React.FC<MemcachedBrowserProps> = ({ connectionId
             ]}
           />
           {rightTab === 'stats' && (
-            <Button size="small" icon={<ReloadOutlined />} loading={loadingStats} onClick={() => void loadStats()}>
+            <Button
+              size="small"
+              icon={<ReloadOutlined />}
+              loading={loadingStats}
+              onClick={() => void loadStats()}
+            >
               {t('common.refresh')}
             </Button>
           )}
         </div>
 
-        <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+        <div
+          style={{
+            flex: 1,
+            minHeight: 0,
+            overflow: 'hidden',
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
           {rightTab === 'console' ? (
             <MemcachedConsole connectionId={connectionId} />
           ) : rightTab === 'stats' ? (
@@ -437,7 +459,9 @@ export const MemcachedBrowser: React.FC<MemcachedBrowserProps> = ({ connectionId
               />
             </div>
           ) : !selectedKey ? (
-            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div
+              style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            >
               <EnhancedEmptyState
                 icon={<KeyOutlined />}
                 title={t('common.memcached.selectKeyTitle')}
@@ -445,7 +469,16 @@ export const MemcachedBrowser: React.FC<MemcachedBrowserProps> = ({ connectionId
               />
             </div>
           ) : (
-            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: 12, gap: 10 }}>
+            <div
+              style={{
+                flex: 1,
+                minHeight: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                padding: 12,
+                gap: 10,
+              }}
+            >
               <Spin spinning={loadingItem}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span
@@ -466,7 +499,8 @@ export const MemcachedBrowser: React.FC<MemcachedBrowserProps> = ({ connectionId
                         const meta = keys.find((k) => k.key === selectedKey);
                         return meta ? (
                           <Tag>
-                            {t('common.memcached.expiresAt')}: {formatExp(meta.exp, t('common.memcached.neverExpire'))}
+                            {t('common.memcached.expiresAt')}:{' '}
+                            {formatExp(meta.exp, t('common.memcached.neverExpire'))}
                           </Tag>
                         ) : null;
                       })()}
@@ -507,14 +541,34 @@ export const MemcachedBrowser: React.FC<MemcachedBrowserProps> = ({ connectionId
                   </Space>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10, flexWrap: 'wrap' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    marginTop: 10,
+                    flexWrap: 'wrap',
+                  }}
+                >
                   <Space size={4}>
                     <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Flags:</span>
-                    <InputNumber size="small" min={0} value={flagsDraft} onChange={(v) => setFlagsDraft(v ?? 0)} style={{ width: 90 }} />
+                    <InputNumber
+                      size="small"
+                      min={0}
+                      value={flagsDraft}
+                      onChange={(v) => setFlagsDraft(v ?? 0)}
+                      style={{ width: 90 }}
+                    />
                   </Space>
                   <Space size={4}>
                     <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>TTL (s):</span>
-                    <InputNumber size="small" min={0} value={ttlDraft} onChange={(v) => setTtlDraft(v ?? 0)} style={{ width: 110 }} />
+                    <InputNumber
+                      size="small"
+                      min={0}
+                      value={ttlDraft}
+                      onChange={(v) => setTtlDraft(v ?? 0)}
+                      style={{ width: 110 }}
+                    />
                   </Space>
                   <Button
                     size="small"
@@ -555,7 +609,12 @@ export const MemcachedBrowser: React.FC<MemcachedBrowserProps> = ({ connectionId
         confirmLoading={creating}
         destroyOnHidden
       >
-        <Form form={createForm} layout="vertical" preserve={false} initialValues={{ flags: 0, ttl: 0 }}>
+        <Form
+          form={createForm}
+          layout="vertical"
+          preserve={false}
+          initialValues={{ flags: 0, ttl: 0 }}
+        >
           <Form.Item name="key" label={t('common.memcached.keyName')} rules={[{ required: true }]}>
             <Input placeholder="user:1001" style={{ fontFamily: 'var(--font-family-code)' }} />
           </Form.Item>

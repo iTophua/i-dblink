@@ -28,6 +28,7 @@ import { api } from '../../../api';
 import { getErrorMessage } from '../../../utils/getErrorMessage';
 import {
   canDropDatabase,
+  isCouchDBType,
   isElasticsearchType,
   isInfluxDBType,
   isMemcachedType,
@@ -39,7 +40,9 @@ import {
 } from '../../../utils/dbTypes';
 import { GroupIcon } from '../components/GroupIcon';
 import {
+  confirmDropCouchDBDatabase,
   confirmDropESIndex,
+  promptCreateCouchDBDatabase,
   promptCreateESIndex,
   promptCreateMongoCollection,
   promptRename,
@@ -150,13 +153,15 @@ export function useContextMenuMenus(
         ? t('common.redis.openConsole')
         : isMemcachedType(dbType)
           ? t('common.memcached.openConsole')
-          : isMongoDBType(dbType)
-            ? t('common.mongodb.openConsole')
-            : isElasticsearchType(dbType)
-              ? t('common.elasticsearch.openConsole')
-              : isInfluxDBType(dbType)
-                ? t('common.influxdb.openFlux')
-                : t('common.sqlEditor.newQuery');
+          : isCouchDBType(dbType)
+            ? t('common.couchdb.openConsole')
+            : isMongoDBType(dbType)
+              ? t('common.mongodb.openConsole')
+              : isElasticsearchType(dbType)
+                ? t('common.elasticsearch.openConsole')
+                : isInfluxDBType(dbType)
+                  ? t('common.influxdb.openFlux')
+                  : t('common.sqlEditor.newQuery');
 
       const createItem: MenuProps['items'] = isElasticsearchType(dbType)
         ? [
@@ -166,15 +171,23 @@ export function useContextMenuMenus(
               icon: <PlusOutlined />,
             },
           ]
-        : isNoSQL
-          ? []
-          : [
+        : isCouchDBType(dbType)
+          ? [
               {
-                key: 'create-database',
-                label: t('common.createDatabase'),
-                icon: <DatabaseOutlined />,
+                key: 'couchdb-create-database',
+                label: t('common.couchdb.createDatabase'),
+                icon: <PlusOutlined />,
               },
-            ];
+            ]
+          : isNoSQL
+            ? []
+            : [
+                {
+                  key: 'create-database',
+                  label: t('common.createDatabase'),
+                  icon: <DatabaseOutlined />,
+                },
+              ];
 
       return {
       items:
@@ -330,6 +343,13 @@ export function useContextMenuMenus(
           dialogSetters.setCreateDatabaseOpen(true);
         } else if (key === 'es-create-index') {
           promptCreateESIndex({
+            connectionId: conn.id,
+            message,
+            t,
+            onDone: () => afterNosqlStructureChange(conn.id),
+          });
+        } else if (key === 'couchdb-create-database') {
+          promptCreateCouchDBDatabase({
             connectionId: conn.id,
             message,
             t,
@@ -558,6 +578,43 @@ export function useContextMenuMenus(
                 message,
                 t,
                 onDone: () => afterNosqlStructureChange(connId, dbName),
+              });
+            }
+          },
+        };
+      }
+      if (isCouchDBType(conn?.db_type)) {
+        const isSystemDb = isSystemDatabaseName(dbName, conn?.db_type);
+        return {
+          items: [
+            { key: 'browse-db', label: t('common.couchdb.browseDocuments'), icon: <FolderOpenOutlined /> },
+            { key: 'new-query', label: t('common.couchdb.openConsole'), icon: <PlayCircleOutlined /> },
+            { type: 'divider' },
+            { key: 'refresh-db', label: t('common.refresh'), icon: <ReloadOutlined /> },
+            { key: 'copy-name', label: t('common.tree.copyName'), icon: <CopyOutlined /> },
+            { type: 'divider' },
+            // 系统库（_users / _replicator / _global_changes）删掉会让实例起不来
+            { key: 'couchdb-delete-database', label: t('common.tree.dropDatabase'), icon: <DeleteOutlined />, danger: true, disabled: isSystemDb },
+          ],
+          onClick: ({ key }) => {
+            if (key === 'browse-db') {
+              callbacks.onBrowseDatabase?.(connId, dbName);
+            } else if (key === 'new-query') {
+              callbacks.onNewQuery(connId, dbName);
+            } else if (key === 'refresh-db') {
+              callbacks.onDatabaseRefresh?.(connId, dbName);
+            } else if (key === 'copy-name') {
+              copyText(dbName);
+            } else if (key === 'couchdb-delete-database') {
+              confirmDropCouchDBDatabase({
+                connectionId: connId,
+                database: dbName,
+                message,
+                t,
+                onDone: () => {
+                  callbacks.onDatabaseDropped?.(connId, dbName);
+                  afterNosqlStructureChange(connId, dbName);
+                },
               });
             }
           },

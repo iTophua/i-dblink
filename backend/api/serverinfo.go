@@ -96,6 +96,18 @@ func (h *Handler) GetServerInfo(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode(info)
 			return
 		}
+		if db.IsCouchDB(dbType) {
+			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+			defer cancel()
+			info, err := h.couchdbGetServerInfo(ctx, req.ConnectionID)
+			if err != nil {
+				writeJSONError(w, err.Error())
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(info)
+			return
+		}
 	}
 
 	pool, err := h.mgr.GetPool(req.ConnectionID)

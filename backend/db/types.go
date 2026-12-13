@@ -43,9 +43,15 @@ func IsMemcached(dbType string) bool {
 	return dbType == "memcached"
 }
 
+// IsCouchDB 判定是否为 CouchDB 文档数据库连接。
+func IsCouchDB(dbType string) bool {
+	return dbType == "couchdb"
+}
+
 // IsNoSQL 判定是否为非关系型（非 database/sql）数据库。
 func IsNoSQL(dbType string) bool {
-	return IsRedisFamily(dbType) || IsMongoDB(dbType) || IsElasticsearch(dbType) || IsInfluxDB(dbType) || IsMemcached(dbType)
+	return IsRedisFamily(dbType) || IsMongoDB(dbType) || IsElasticsearch(dbType) || IsInfluxDB(dbType) ||
+		IsMemcached(dbType) || IsCouchDB(dbType)
 }
 
 // SQLFamily 将各类数据库归并到其协议与 SQL 方言家族，供 switch 统一分派：
@@ -103,6 +109,8 @@ func DefaultPort(dbType string) int {
 		return 8086
 	case "memcached":
 		return 11211
+	case "couchdb":
+		return 5984
 	default:
 		return 0
 	}

@@ -25,6 +25,11 @@ export function isMemcachedType(dbType?: string | null): boolean {
   return dbType === 'memcached';
 }
 
+/** 是否为 CouchDB 文档数据库 */
+export function isCouchDBType(dbType?: string | null): boolean {
+  return dbType === 'couchdb';
+}
+
 /** 是否为 NoSQL（非 SQL 工作台）数据库 */
 export function isNoSQLType(dbType?: string | null): boolean {
   return (
@@ -32,7 +37,8 @@ export function isNoSQLType(dbType?: string | null): boolean {
     isMongoDBType(dbType) ||
     isElasticsearchType(dbType) ||
     isInfluxDBType(dbType) ||
-    isMemcachedType(dbType)
+    isMemcachedType(dbType) ||
+    isCouchDBType(dbType)
   );
 }
 
@@ -45,7 +51,8 @@ export function isLeafDatabaseNoSQLType(dbType?: string | null): boolean {
     isRedisType(dbType) ||
     isElasticsearchType(dbType) ||
     isInfluxDBType(dbType) ||
-    isMemcachedType(dbType)
+    isMemcachedType(dbType) ||
+    isCouchDBType(dbType)
   );
 }
 
@@ -88,6 +95,10 @@ export function isSystemDatabaseName(database: string | undefined | null, dbType
     return name.startsWith('.');
   }
   if (isInfluxDBType(dbType)) {
+    return name.startsWith('_');
+  }
+  if (isCouchDBType(dbType)) {
+    // _users / _replicator / _global_changes 是 CouchDB 的系统库
     return name.startsWith('_');
   }
   return false;
@@ -169,4 +180,5 @@ export const DB_DEFAULT_PORTS: Record<DatabaseType, number> = {
   greenplum: 5432,
   timescaledb: 5432,
   memcached: 11211,
+  couchdb: 5984,
 };

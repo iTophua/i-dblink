@@ -26,7 +26,8 @@ export type DatabaseType =
   | 'redshift'
   | 'greenplum'
   | 'timescaledb'
-  | 'memcached';
+  | 'memcached'
+  | 'couchdb';
 
 export type ConnectionStatus = 'connected' | 'disconnected' | 'loading';
 
@@ -579,6 +580,44 @@ export interface MemcachedSetKeyRequest {
 
 export interface MemcachedCommandResponse {
   output: string;
+  execution_time_ms: number;
+  error?: string;
+}
+
+// ── CouchDB（backend/api/couchdb.go） ──
+
+export interface CouchDBDatabaseInfo {
+  name: string;
+  doc_count: number;
+  doc_del_count: number;
+  disk_size: number;
+  is_system: boolean;
+}
+
+export interface CouchDBDocument {
+  id: string;
+  rev?: string;
+  doc: Record<string, unknown>;
+  doc_json: string;
+}
+
+export interface CouchDBDocsResponse {
+  documents: CouchDBDocument[];
+  columns: string[];
+  total: number;
+  execution_time_ms: number;
+  error?: string;
+}
+
+export interface CouchDBPutDocResponse {
+  id: string;
+  rev: string;
+  error?: string;
+}
+
+export interface CouchDBRequestResponse {
+  status_code: number;
+  body: string;
   execution_time_ms: number;
   error?: string;
 }

@@ -34,6 +34,7 @@ import {
   SearchOutlined,
   LineChartOutlined,
   FileTextOutlined,
+  ThunderboltOutlined,
 } from '@ant-design/icons';
 import { SQLEditor } from '../SQLEditor';
 import { DataTable } from '../DataTable';
@@ -71,7 +72,10 @@ import { ElasticsearchConsole } from '../ElasticsearchBrowser/ElasticsearchConso
 import { InfluxBrowser } from '../InfluxBrowser';
 import { MemcachedBrowser } from '../MemcachedBrowser';
 import { MemcachedConsole } from '../MemcachedBrowser/MemcachedConsole';
+import { CouchDBBrowser } from '../CouchDBBrowser';
+import { CouchDBConsole } from '../CouchDBBrowser/CouchDBConsole';
 import {
+  isCouchDBType,
   isElasticsearchType,
   isInfluxDBType,
   isMemcachedType,
@@ -336,6 +340,7 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
       const dbType = getDbType(connectionId);
       if (isRedisType(dbType)) return t('common.redis.consoleTabTitle');
       if (isMemcachedType(dbType)) return t('common.memcached.consoleTabTitle');
+      if (isCouchDBType(dbType)) return t('common.couchdb.consoleTabTitle');
       if (isMongoDBType(dbType)) return t('common.mongodb.consoleTabTitle');
       if (isElasticsearchType(dbType)) return t('common.elasticsearch.consoleTabTitle');
       if (isInfluxDBType(dbType)) return t('common.influxdb.consoleTabTitle');
@@ -1122,6 +1127,7 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
     onActivateConnection,
     t,
     openErTab,
+    getDefaultQueryTitle,
   ]);
 
   // 双击表时调用（来自树或表列表），打开新的数据浏览 Tab。
@@ -1754,6 +1760,10 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
 
       const tabIcon = isRedisType(tabDbType) ? (
         <KeyOutlined style={{ marginRight: 4, flexShrink: 0, color: 'var(--color-primary)' }} />
+      ) : isMemcachedType(tabDbType) ? (
+        <ThunderboltOutlined style={{ marginRight: 4, flexShrink: 0, color: 'var(--color-success)' }} />
+      ) : isCouchDBType(tabDbType) ? (
+        <FileTextOutlined style={{ marginRight: 4, flexShrink: 0, color: 'var(--color-error)' }} />
       ) : isElasticsearchType(tabDbType) ? (
         <SearchOutlined style={{ marginRight: 4, flexShrink: 0, color: 'var(--color-info)' }} />
       ) : isInfluxDBType(tabDbType) ? (
@@ -1809,6 +1819,8 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
             />
           ) : isMemcachedType(tabDbType) ? (
             <MemcachedBrowser connectionId={table.connectionId} />
+          ) : isCouchDBType(tabDbType) ? (
+            <CouchDBBrowser connectionId={table.connectionId} initialDatabase={table.name} />
           ) : isElasticsearchType(tabDbType) ? (
             <ElasticsearchBrowser
               connectionId={table.connectionId}
@@ -1902,6 +1914,11 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
               <RedisConsole
                 connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
                 database={sqlTab.database}
+              />
+            ) : isCouchDBType(getDbType(sqlTab.connectionId || selectedConnectionId)) ? (
+              <CouchDBConsole
+                connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
+                defaultDatabase={sqlTab.database}
               />
             ) : isMemcachedType(getDbType(sqlTab.connectionId || selectedConnectionId)) ? (
               <MemcachedConsole
@@ -2281,6 +2298,12 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
               <MemcachedBrowser
                 key={selectedConnectionId as string}
                 connectionId={selectedConnectionId as string}
+              />
+            ) : isCouchDBType(getDbType(selectedConnectionId)) ? (
+              <CouchDBBrowser
+                key={`${selectedConnectionId}::${selectedDatabase ?? ''}`}
+                connectionId={selectedConnectionId as string}
+                initialDatabase={selectedDatabase}
               />
             ) : isElasticsearchType(getDbType(selectedConnectionId)) ? (
               <ElasticsearchBrowser

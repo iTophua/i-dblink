@@ -2827,6 +2827,32 @@
       "statValue": "数值",
       "consoleHint": "输入 Memcached 文本协议命令（如 version、stats、get mykey、set mykey 0 60 hello）并回车执行。",
       "commandPlaceholder": "例如：get user:1001 或 set mykey 0 60 hello"
+    },
+    "dbDescCouchDB": "面向文档的 NoSQL 数据库，原生 JSON 文档与 Mango 查询",
+    "couchdb": {
+      "openConsole": "打开 CouchDB REST 控制台",
+      "consoleTabTitle": "REST 控制台",
+      "createDatabase": "新建数据库",
+      "databaseName": "数据库名（小写字母、数字及 _$()+-/）",
+      "databaseCreated": "数据库 \"{{name}}\" 已创建",
+      "browseDocuments": "浏览文档",
+      "docCount": "{{count}} 文档",
+      "newDocument": "新建文档",
+      "newDocHint": "留空 _id 由 CouchDB 自动生成；文档内容需为合法 JSON。",
+      "docsTab": "文档",
+      "findTab": "Mango 查询",
+      "mangoHint": "Mango 查询 JSON：selector 必填，可带 limit / skip / sort / fields。",
+      "noResults": "无匹配结果",
+      "idPrefixPlaceholder": "按 _id 前缀过滤",
+      "noDocuments": "暂无文档",
+      "selectDocTitle": "选择一个文档",
+      "selectDocDesc": "从左侧列表选择文档查看或编辑 JSON，或点击右上角新建文档",
+      "preview": "内容预览",
+      "docSaved": "文档已保存",
+      "docDeleted": "文档已删除",
+      "pathPlaceholder": "请求路径，如 mydb/_all_docs?include_docs=true",
+      "bodyPlaceholder": "请求体（JSON，可选）",
+      "consoleHint": "输入 HTTP 方法与路径发送 CouchDB REST 请求。"
     }
   }
 }

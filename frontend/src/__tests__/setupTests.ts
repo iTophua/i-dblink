@@ -205,6 +205,28 @@ export const mockMemcachedExecuteCommand = vi.fn().mockResolvedValue({
   output: 'VERSION 1.6.29',
   execution_time_ms: 1,
 });
+export const mockCouchDBListDatabases = vi.fn().mockResolvedValue([]);
+export const mockCouchDBCreateDatabase = vi.fn().mockResolvedValue(undefined);
+export const mockCouchDBDeleteDatabase = vi.fn().mockResolvedValue(undefined);
+export const mockCouchDBListDocs = vi.fn().mockResolvedValue({
+  documents: [],
+  columns: [],
+  total: 0,
+  execution_time_ms: 1,
+});
+export const mockCouchDBFind = vi.fn().mockResolvedValue({
+  documents: [],
+  columns: [],
+  total: 0,
+  execution_time_ms: 1,
+});
+export const mockCouchDBPutDoc = vi.fn().mockResolvedValue({ id: 'doc1', rev: '1-abc' });
+export const mockCouchDBDeleteDoc = vi.fn().mockResolvedValue(undefined);
+export const mockCouchDBRequest = vi.fn().mockResolvedValue({
+  status_code: 200,
+  body: '{ "couchdb": "Welcome" }',
+  execution_time_ms: 1,
+});
 export const mockSetShortcutRecording = vi.fn().mockResolvedValue(undefined);
 export const mockSetMenuLanguage = vi.fn().mockResolvedValue(undefined);
 export const mockGetConnectionSSHCredentials = vi.fn().mockResolvedValue({ password: '', passphrase: '' });
@@ -384,6 +406,14 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   MemcachedStats: mockMemcachedStats,
   MemcachedFlushAll: mockMemcachedFlushAll,
   MemcachedExecuteCommand: mockMemcachedExecuteCommand,
+  CouchDBListDatabases: mockCouchDBListDatabases,
+  CouchDBCreateDatabase: mockCouchDBCreateDatabase,
+  CouchDBDeleteDatabase: mockCouchDBDeleteDatabase,
+  CouchDBListDocs: mockCouchDBListDocs,
+  CouchDBFind: mockCouchDBFind,
+  CouchDBPutDoc: mockCouchDBPutDoc,
+  CouchDBDeleteDoc: mockCouchDBDeleteDoc,
+  CouchDBRequest: mockCouchDBRequest,
 }));
 
 vi.mock('@wailsio/runtime', () => ({

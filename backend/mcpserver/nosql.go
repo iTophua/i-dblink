@@ -198,6 +198,57 @@ func (s *Server) registerNoSQLTools() {
 		),
 		s.handleMemcachedExecute,
 	)
+
+	// couchdb_read — 只读 CouchDB 查询（库列表 / 文档列表 / Mango 查询 / 取单文档 / 只读请求）
+	s.addTool(
+		mcp.NewTool("couchdb_read",
+			mcp.WithDescription("Read from CouchDB: list databases, list documents in a database, run a Mango (_find) query, "+
+				"fetch a single document, or issue a read-only HTTP request. Document writes need couchdb_execute."),
+			mcp.WithString("connection_id", mcp.Required(),
+				mcp.Description("CouchDB connection ID, or a unique host/name fragment")),
+			mcp.WithString("action", mcp.Required(),
+				mcp.Description("Read action to perform"),
+				mcp.Enum("list_databases", "list_docs", "find", "get_doc", "request")),
+			mcp.WithString("database",
+				mcp.Description("Database name (required for list_docs / find / get_doc)")),
+			mcp.WithString("doc_id", mcp.Description("Document ID (for action='get_doc')")),
+			mcp.WithString("query",
+				mcp.Description("Mango selector JSON for action='find', e.g. '{\"selector\":{\"type\":\"user\"},\"limit\":20}' "+
+					"(a bare selector like '{\"type\":\"user\"}' is also accepted)")),
+			mcp.WithString("prefix", mcp.Description("Only documents whose _id starts with this prefix (for action='list_docs')")),
+			mcp.WithNumber("limit", mcp.Description("Max documents to return (default 20, max 500)")),
+			mcp.WithNumber("skip", mcp.Description("Documents to skip (for action='list_docs')")),
+			mcp.WithString("method", mcp.Description("HTTP method (for action='request'); only GET/HEAD and read-only POST are allowed")),
+			mcp.WithString("path", mcp.Description("Endpoint path (for action='request'), e.g. '_all_dbs' or 'db/_design/ddoc/_info'")),
+			timeoutParam(),
+			mcp.WithReadOnlyHintAnnotation(true),
+		),
+		s.handleCouchDBRead,
+	)
+
+	// couchdb_execute — CouchDB 写操作（建/删库、写入/删除文档、任意 HTTP 请求）
+	s.addTool(
+		mcp.NewTool("couchdb_execute",
+			mcp.WithDescription("Write to CouchDB: create or delete a database, insert/update a document, delete a document, "+
+				"or issue an arbitrary HTTP request against the CouchDB API."),
+			mcp.WithString("connection_id", mcp.Required(),
+				mcp.Description("CouchDB connection ID, or a unique host/name fragment")),
+			mcp.WithString("action", mcp.Required(),
+				mcp.Description("Write action to perform"),
+				mcp.Enum("create_database", "delete_database", "put_doc", "delete_doc", "request")),
+			mcp.WithString("database", mcp.Description("Database name")),
+			mcp.WithString("doc_id",
+				mcp.Description("Document ID (put_doc: optional — omit to let CouchDB assign one; delete_doc: required)")),
+			mcp.WithString("rev", mcp.Description("Current document revision (delete_doc: required)")),
+			mcp.WithString("body",
+				mcp.Description("JSON body: the document for put_doc (include _rev to update an existing document); request body for action='request'")),
+			mcp.WithString("method", mcp.Description("HTTP method (for action='request'): PUT, POST, DELETE, COPY")),
+			mcp.WithString("path", mcp.Description("Endpoint path (for action='request')")),
+			timeoutParam(),
+			mcp.WithDestructiveHintAnnotation(true),
+		),
+		s.handleCouchDBExecute,
+	)
 }
 
 func (s *Server) handleRedisRead(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -488,4 +539,155 @@ func (s *Server) handleMemcachedExecute(ctx context.Context, req mcp.CallToolReq
 		return mcp.NewToolResultError("Memcached error: " + res.Error), nil
 	}
 	return jsonResult(res, nil, "Memcached command failed")
+}
+
+func (s *Server) handleCouchDBRead(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := req.GetArguments()
+	connID := argStr(args, "connection_id")
+	action := strings.ToLower(strings.TrimSpace(argStr(args, "action")))
+	if connID == "" || action == "" {
+		return mcp.NewToolResultError("connection_id and action are required"), nil
+	}
+	if dbType := s.dbTypeOf(connID); !db.IsCouchDB(dbType) {
+		return mcp.NewToolResultError(fmt.Sprintf("connection %s has db_type=%q, not CouchDB", connID, dbType)), nil
+	}
+	callCtx, cancel := callContext(ctx, args)
+	defer cancel()
+	database := argStr(args, "database")
+
+	switch action {
+	case "list_databases":
+		res, err := s.app.CouchDBListDatabases(connID)
+		return jsonResult(res, err, "CouchDB list_databases failed")
+	case "list_docs":
+		if database == "" {
+			return mcp.NewToolResultError("database is required for action='list_docs'"), nil
+		}
+		res, err := s.app.CouchDBListDocsCtx(callCtx, api.CouchDBListDocsRequest{
+			ConnectionID: connID,
+			Database:     database,
+			Prefix:       argStr(args, "prefix"),
+			Skip:         argInt(args, "skip", 0),
+			Limit:        argInt(args, "limit", 20),
+		})
+		return jsonResult(res, err, "CouchDB list_docs failed")
+	case "find":
+		if database == "" {
+			return mcp.NewToolResultError("database is required for action='find'"), nil
+		}
+		query := strings.TrimSpace(argStr(args, "query"))
+		if query == "" {
+			query = `{"selector":{},"limit":20}`
+		}
+		res, err := s.app.CouchDBFindCtx(callCtx, connID, database, query)
+		return jsonResult(res, err, "CouchDB find failed")
+	case "get_doc":
+		docID := argStr(args, "doc_id")
+		if database == "" || docID == "" {
+			return mcp.NewToolResultError("database and doc_id are required for action='get_doc'"), nil
+		}
+		res, err := s.app.CouchDBRequestCtx(callCtx, connID, "GET", database+"/"+docID, "")
+		if err != nil {
+			return mcp.NewToolResultErrorFromErr("CouchDB get_doc failed", err), nil
+		}
+		if res.Error != "" {
+			return mcp.NewToolResultError("CouchDB error: " + res.Error), nil
+		}
+		return jsonResult(res, nil, "CouchDB get_doc failed")
+	case "request":
+		method := strings.ToUpper(strings.TrimSpace(argStr(args, "method")))
+		path := strings.TrimSpace(argStr(args, "path"))
+		if path == "" {
+			return mcp.NewToolResultError("path is required for action='request'"), nil
+		}
+		if method == "" {
+			method = "GET"
+		}
+		// GET/HEAD 以及 _find / _all_docs / _view 这类只读 POST 才放行
+		if !api.IsReadOnlyCouchDBRequest(method, path) {
+			return mcp.NewToolResultError("couchdb_read only allows GET/HEAD requests and read-only POST endpoints (_find, _explain, _all_docs, _view); use couchdb_execute for writes"), nil
+		}
+		res, err := s.app.CouchDBRequestCtx(callCtx, connID, method, path, argStr(args, "body"))
+		if err != nil {
+			return mcp.NewToolResultErrorFromErr("CouchDB request failed", err), nil
+		}
+		if res.Error != "" {
+			return mcp.NewToolResultError("CouchDB error: " + res.Error), nil
+		}
+		return jsonResult(res, nil, "CouchDB request failed")
+	default:
+		return mcp.NewToolResultError(fmt.Sprintf("unsupported action %q", action)), nil
+	}
+}
+
+func (s *Server) handleCouchDBExecute(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := req.GetArguments()
+	connID := argStr(args, "connection_id")
+	action := strings.ToLower(strings.TrimSpace(argStr(args, "action")))
+	if connID == "" || action == "" {
+		return mcp.NewToolResultError("connection_id and action are required"), nil
+	}
+	if dbType := s.dbTypeOf(connID); !db.IsCouchDB(dbType) {
+		return mcp.NewToolResultError(fmt.Sprintf("connection %s has db_type=%q, not CouchDB", connID, dbType)), nil
+	}
+	callCtx, cancel := callContext(ctx, args)
+	defer cancel()
+	database := argStr(args, "database")
+
+	switch action {
+	case "create_database":
+		if database == "" {
+			return mcp.NewToolResultError("database is required"), nil
+		}
+		if err := s.app.CouchDBCreateDatabase(connID, database); err != nil {
+			return mcp.NewToolResultErrorFromErr("CouchDB create_database failed", err), nil
+		}
+		return jsonResult(map[string]any{"status": "ok", "database": database}, nil, "CouchDB create_database failed")
+	case "delete_database":
+		if database == "" {
+			return mcp.NewToolResultError("database is required"), nil
+		}
+		if err := s.app.CouchDBDeleteDatabase(connID, database); err != nil {
+			return mcp.NewToolResultErrorFromErr("CouchDB delete_database failed", err), nil
+		}
+		return jsonResult(map[string]any{"status": "ok", "database": database}, nil, "CouchDB delete_database failed")
+	case "put_doc":
+		body := strings.TrimSpace(argStr(args, "body"))
+		if database == "" || body == "" {
+			return mcp.NewToolResultError("database and body are required for action='put_doc'"), nil
+		}
+		res, err := s.app.CouchDBPutDoc(connID, database, argStr(args, "doc_id"), body)
+		if err != nil {
+			return mcp.NewToolResultErrorFromErr("CouchDB put_doc failed", err), nil
+		}
+		return jsonResult(res, nil, "CouchDB put_doc failed")
+	case "delete_doc":
+		docID, rev := argStr(args, "doc_id"), argStr(args, "rev")
+		if database == "" || docID == "" || rev == "" {
+			return mcp.NewToolResultError("database, doc_id and rev are required for action='delete_doc'"), nil
+		}
+		if err := s.app.CouchDBDeleteDoc(connID, database, docID, rev); err != nil {
+			return mcp.NewToolResultErrorFromErr("CouchDB delete_doc failed", err), nil
+		}
+		return jsonResult(map[string]any{"status": "ok", "id": docID}, nil, "CouchDB delete_doc failed")
+	case "request":
+		method := strings.ToUpper(strings.TrimSpace(argStr(args, "method")))
+		path := strings.TrimSpace(argStr(args, "path"))
+		if path == "" {
+			return mcp.NewToolResultError("path is required for action='request'"), nil
+		}
+		if method == "" {
+			method = "GET"
+		}
+		res, err := s.app.CouchDBRequestCtx(callCtx, connID, method, path, argStr(args, "body"))
+		if err != nil {
+			return mcp.NewToolResultErrorFromErr("CouchDB request failed", err), nil
+		}
+		if res.Error != "" {
+			return mcp.NewToolResultError("CouchDB error: " + res.Error), nil
+		}
+		return jsonResult(res, nil, "CouchDB request failed")
+	default:
+		return mcp.NewToolResultError(fmt.Sprintf("unsupported action %q", action)), nil
+	}
 }

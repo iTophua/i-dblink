@@ -130,6 +130,7 @@ export const DB_TYPE_COLORS: Record<string, string> = {
   greenplum: '#008774', // Greenplum 品牌绿
   timescaledb: '#E5A50A', // TimescaleDB 品牌琥珀黄
   memcached: '#2E7D32', // Memcached 品牌深绿
+  couchdb: '#E42528', // CouchDB 品牌红
   default: '#4479A1',
 };
 
