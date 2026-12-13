@@ -28,7 +28,7 @@
 
 ---
 
-**iDBLink** 是一款基于 Wails（Go + 系统原生 WebView）与 React 构建的轻量桌面数据库管理工具，无 Electron 内存开销。它将多数据库管理、SQL 工作台、高性能数据浏览、ER 图与结构/数据对比、内置 AI 助手以及开箱即用的 MCP Server 整合进同一款应用中。
+**iDBLink** 是一款基于 Wails（Go + 系统原生 WebView）与 React 构建的轻量桌面数据库管理工具，无 Electron 内存开销。它将多数据库管理、SQL 工作台、高性能数据浏览、ER 图与结构/数据对比、NoSQL 导入导出与实时监控、内置 AI 助手以及开箱即用的 MCP Server 整合进同一款应用中。
 
 ## 支持的数据库（30 种）
 
@@ -45,8 +45,10 @@
 
 ### 高效的 SQL 工作台与数据浏览
 - **离线 SQL 编辑器**：多标签页、语法高亮、智能补全、SQL 格式化、多语句按方言切分、方言检测与转换。
-- **灵活的查询与事务**：支持参数化查询、多结果集切换、执行计划（`EXPLAIN`）、会话级手动事务管理、查询结果弹出独立窗口，以及 SQL 片段与执行历史。
+- **灵活的查询与事务**：支持参数化查询、多结果集切换、会话级手动事务管理、查询结果弹出独立窗口，以及 SQL 片段与执行历史。
+- **可视化执行计划**：MySQL / PostgreSQL / SQLite 的 `EXPLAIN` 归一成统一的计划树，自动标注全表扫描、未用索引、额外排序、临时表等瓶颈，节点带自身代价占比、预估行数与实测耗时，可随时切回表格；其他库显示原始 `EXPLAIN` 输出。
 - **高性能数据网格**：流畅浏览大数据量，支持单元格/选区原地编辑、明确区分 `NULL` 与空串，右键菜单一键复制为 `INSERT` / `UPDATE` / `DELETE`。
+- **单元格检视器与快速图表**：检视器跟随活动单元格，自动识别 JSON、时间戳、Base64、图片与 URL 转义，在文本 / JSON 树 / 时间 / Base64 / 图片 / 十六进制视图间切换，可直接改值写回单元格；查询结果一键切换柱状图 / 折线图 / 饼图（分组、堆叠与多种聚合可配），支持导出 PNG。
 
 ### 原生 NoSQL 工作台
 - **Redis / Valkey**：按逻辑库隔离的独立连接池、按 `:` 分层命名空间树与平铺视图、游标 `SCAN` 与类型过滤、String / Hash / List / Set / ZSet / Stream 实时浏览与细粒度编辑、TTL 管理与内置 CLI 控制台。
@@ -57,9 +59,17 @@
 - **Meilisearch**：索引管理与主键配置、即时全文检索（`q` / `filter` / `sort`）、表格/JSON 双视图文档维护、索引 Settings 编辑器与 REST 控制台。
 - **InfluxDB v2**：Token 鉴权与 Org 自动探测、Bucket / Measurement 浏览、Flux 查询表格与 CSV 双视图、Line Protocol 时序写入。
 
+### NoSQL 导入导出与实时监控
+- **MongoDB 集合导入导出**：流式导出为 JSON Lines / JSON / CSV（筛选、投影、排序、条数上限）；导入支持 insert 与 upsert（按业务键），可选「先导入临时集合、全部成功后整体替换」，中途出错时原集合原封不动。
+- **Elasticsearch 导出与 Reindex**：Scroll 流式导出 JSON Lines（query 过滤、仅 `_source`、条数上限）；Reindex 以异步任务提交并实时显示进度，可随时取消，关闭弹窗后任务在服务端继续执行。
+- **Redis / Valkey 键迁移与 BigKey 分析**：键导出为 JSON 或可直接回放的命令脚本（含 TTL），导入支持覆盖 / 跳过、TTL 策略与导入前清空；只读的 BigKey 分析给出 Top N 大键与按类型汇总，可直接跳转到对应的键，并提供慢日志查看。
+- **实时监控**：Redis / Valkey、MongoDB、ClickHouse、PostgreSQL 系、MySQL 系统一为重点指标、趋势折线、标准 / 扩展指标与每秒速率；其中 Redis / Valkey、MongoDB、ClickHouse 可查看活动会话与正在执行的命令，并终止指定的会话或操作（只读连接上不可用）。
+
 ### 内置 AI 助手与多主题外观
 - **多模型接入**：预置 DeepSeek、通义千问、智谱 GLM、Kimi、OpenAI，并支持任意 OpenAI 兼容接口（含本地模型）。
 - **结合表结构对话**：流式多轮对话与历史自动保存，支持勾选库与表作为上下文，覆盖自然语言生成 SQL、方言互转、SQL 解释与性能优化，结果可一键插入或替换至编辑器。
+- **SQL 报错一键诊断**：把数据库报错、出错的语句和涉及表的结构交给 AI（表名写错时附上名字相近的候选表），修正后的语句与原语句做行内差异预览，由你选择替换出错的那一句或追加到编辑器，不会静默改写 SQL。
+- **适配 NoSQL 工作台**：在 Redis、MongoDB、Elasticsearch、Meilisearch、InfluxDB、Memcached、CouchDB 下按该库的语法作答，回复里的命令可一键写回命令控制台。
 - **精致主题与双语**：提供 3 套主题预设 × 浅色 / 深色 / 跟随系统，完整支持简体中文与 English。
 
 <p align="center">
@@ -79,8 +89,9 @@
 </p>
 
 ### 安全与桌面原生体验
-- **连接与安全**：支持分组与颜色标记、SSH 隧道（密码/私钥）、SSL/TLS、本地 AES-256-GCM 加密存储；支持直接导入 **Navicat `.ncx`** 连接配置。
-- **原生体验**：系统托盘快捷连接、关窗常驻后台、单实例运行、`.sql` 文件双击或拖入直接打开，以及 `⌘K` / `Ctrl+K` 命令面板与全局搜索。
+- **连接与安全**：支持分组与颜色标记、环境标签（生产 / 预发 / 测试 / 开发）、**只读保护**（在后端集中拦截，界面与 MCP 同时生效）、粘贴连接串一键填充连接表单、SSH 隧道（密码/私钥）、SSL/TLS、本地 AES-256-GCM 加密存储；支持直接导入 **Navicat `.ncx`** 连接配置。
+- **原生体验**：系统托盘快捷连接、关窗常驻后台、单实例运行、`.sql` 文件双击或拖入直接打开、重启后恢复上次的标签页（含 SQL 草稿）与分屏布局，以及 `⌘K` / `Ctrl+K` 命令面板与全局搜索。
+- **日志中心**：操作审计覆盖连接、查询、脚本、DDL、备份恢复与 NoSQL 执行，带库名、摘要、耗时与影响行数；诊断日志级别可即时切换到 Debug，应用内即可查看、筛选、导出与清理。
 
 ## MCP Server
 
@@ -101,7 +112,7 @@ iDBLink 内置标准 **Model Context Protocol（MCP）Server**，无需部署额
 
 > Windows / Linux 请将 `command` 替换为实际的 `iDBLink` 可执行文件路径。
 
-- **只读安全门禁**：只读查询与执行计划工具按数据库方言词法校验，拦截多语句注入及写操作形态；所有写类工具均标注风险提示。
+- **只读安全门禁**：只读查询与执行计划工具按数据库方言词法校验，拦截多语句注入及写操作形态，NoSQL 命令与 REST 请求同样有只读判定；标记为只读的连接，界面与 MCP 的写操作都会在后端被拦截。所有写类工具均标注风险提示。
 - **开箱即用**：支持通过连接名或主机片段直接定位目标库；应用升级替换后，后台 MCP 进程会自动重启以加载新版本。
 
 <details>
@@ -187,6 +198,10 @@ docker compose -f docker-compose.test.yml up -d
 IDBLINK_TX_SMOKE_MYSQL=1 IDBLINK_TX_SMOKE_PG=1 \
   go test ./backend/db ./backend/api ./backend/mcpserver -run 'Real|SessionScoped' -count=1 -v
 docker compose -f docker-compose.test.yml down -v
+
+# 可选：Redis / MongoDB / Elasticsearch / ClickHouse 的真实库集成测试（容器启动命令见 AGENTS.md）
+IDBLINK_REAL_REDIS_PORT=16379 IDBLINK_REAL_MONGO_PORT=17017 \
+  go test ./backend -run TestRealDB_ -count=1 -v   # 按需设置 IDBLINK_REAL_<DB>_PORT，未设置的库自动跳过
 ```
 
 </details>
