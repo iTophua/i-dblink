@@ -69,9 +69,12 @@ import { MongoConsole } from '../MongoBrowser/MongoConsole';
 import { ElasticsearchBrowser } from '../ElasticsearchBrowser';
 import { ElasticsearchConsole } from '../ElasticsearchBrowser/ElasticsearchConsole';
 import { InfluxBrowser } from '../InfluxBrowser';
+import { MemcachedBrowser } from '../MemcachedBrowser';
+import { MemcachedConsole } from '../MemcachedBrowser/MemcachedConsole';
 import {
   isElasticsearchType,
   isInfluxDBType,
+  isMemcachedType,
   isMongoDBType,
   isRedisType,
 } from '../../utils/dbTypes';
@@ -332,6 +335,7 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
     (connectionId: string | undefined | null): string => {
       const dbType = getDbType(connectionId);
       if (isRedisType(dbType)) return t('common.redis.consoleTabTitle');
+      if (isMemcachedType(dbType)) return t('common.memcached.consoleTabTitle');
       if (isMongoDBType(dbType)) return t('common.mongodb.consoleTabTitle');
       if (isElasticsearchType(dbType)) return t('common.elasticsearch.consoleTabTitle');
       if (isInfluxDBType(dbType)) return t('common.influxdb.consoleTabTitle');
@@ -1803,6 +1807,8 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
               connectionId={table.connectionId}
               database={table.database || table.name}
             />
+          ) : isMemcachedType(tabDbType) ? (
+            <MemcachedBrowser connectionId={table.connectionId} />
           ) : isElasticsearchType(tabDbType) ? (
             <ElasticsearchBrowser
               connectionId={table.connectionId}
@@ -1896,6 +1902,10 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
               <RedisConsole
                 connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
                 database={sqlTab.database}
+              />
+            ) : isMemcachedType(getDbType(sqlTab.connectionId || selectedConnectionId)) ? (
+              <MemcachedConsole
+                connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
               />
             ) : isMongoDBType(getDbType(sqlTab.connectionId || selectedConnectionId)) ? (
               <MongoConsole
@@ -2266,6 +2276,11 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
                 key={`${selectedConnectionId}::${selectedDatabase ?? ''}`}
                 connectionId={selectedConnectionId as string}
                 database={selectedDatabase}
+              />
+            ) : isMemcachedType(getDbType(selectedConnectionId)) ? (
+              <MemcachedBrowser
+                key={selectedConnectionId as string}
+                connectionId={selectedConnectionId as string}
               />
             ) : isElasticsearchType(getDbType(selectedConnectionId)) ? (
               <ElasticsearchBrowser

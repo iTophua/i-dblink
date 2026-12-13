@@ -20,13 +20,19 @@ export function isInfluxDBType(dbType?: string | null): boolean {
   return dbType === 'influxdb';
 }
 
+/** 是否为 Memcached 缓存服务 */
+export function isMemcachedType(dbType?: string | null): boolean {
+  return dbType === 'memcached';
+}
+
 /** 是否为 NoSQL（非 SQL 工作台）数据库 */
 export function isNoSQLType(dbType?: string | null): boolean {
   return (
     isRedisType(dbType) ||
     isMongoDBType(dbType) ||
     isElasticsearchType(dbType) ||
-    isInfluxDBType(dbType)
+    isInfluxDBType(dbType) ||
+    isMemcachedType(dbType)
   );
 }
 
@@ -35,7 +41,12 @@ export function isNoSQLType(dbType?: string | null): boolean {
  * 这类数据库的树子节点不再展开为 SQL 表/视图/例程，而是点击或双击直接打开对应原生工作台。
  */
 export function isLeafDatabaseNoSQLType(dbType?: string | null): boolean {
-  return isRedisType(dbType) || isElasticsearchType(dbType) || isInfluxDBType(dbType);
+  return (
+    isRedisType(dbType) ||
+    isElasticsearchType(dbType) ||
+    isInfluxDBType(dbType) ||
+    isMemcachedType(dbType)
+  );
 }
 
 /**
@@ -157,4 +168,5 @@ export const DB_DEFAULT_PORTS: Record<DatabaseType, number> = {
   redshift: 5439,
   greenplum: 5432,
   timescaledb: 5432,
+  memcached: 11211,
 };

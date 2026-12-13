@@ -106,6 +106,7 @@ const TEXT_ICONS: Record<string, { color: string; text: string }> = {
   redshift: { color: DB_TYPE_COLORS.redshift, text: 'RS' },
   greenplum: { color: DB_TYPE_COLORS.greenplum, text: 'GP' },
   timescaledb: { color: DB_TYPE_COLORS.timescaledb, text: 'TS' },
+  memcached: { color: DB_TYPE_COLORS.memcached, text: 'MC' },
 };
 
 function OfficialSvgIcon({

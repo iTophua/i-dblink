@@ -51,4 +51,7 @@ func TestSQLFamilyAndHelpers(t *testing.T) {
 	if !IsRedisFamily("valkey") || !IsNoSQL("valkey") || DefaultPort("valkey") != 6379 || SupportsTx("valkey") {
 		t.Errorf("valkey family/port/tx mismatch")
 	}
+	if !IsMemcached("memcached") || !IsNoSQL("memcached") || DefaultPort("memcached") != 11211 || SupportsTx("memcached") {
+		t.Errorf("memcached family/port/tx mismatch")
+	}
 }

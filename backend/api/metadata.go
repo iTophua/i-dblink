@@ -77,6 +77,11 @@ func (h *Handler) GetDatabases(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode(buckets)
 			return
 		}
+		if db.IsMemcached(dbType) {
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode([]string{"default"})
+			return
+		}
 	}
 
 	exec, dbType, err := h.getConnAndType(req.ConnectionID)

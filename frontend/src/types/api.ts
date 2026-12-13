@@ -25,7 +25,8 @@ export type DatabaseType =
   | 'gaussdb'
   | 'redshift'
   | 'greenplum'
-  | 'timescaledb';
+  | 'timescaledb'
+  | 'memcached';
 
 export type ConnectionStatus = 'connected' | 'disconnected' | 'loading';
 
@@ -539,6 +540,45 @@ export interface InfluxQueryResponse {
   columns: string[];
   rows: string[][];
   raw_csv?: string;
+  execution_time_ms: number;
+  error?: string;
+}
+
+// ── Memcached（backend/api/memcached.go） ──
+
+export interface MemcachedKeyMeta {
+  key: string;
+  size: number;
+  exp: number;
+  slab_id: number;
+  cas?: number;
+}
+
+export interface MemcachedListKeysResponse {
+  keys: MemcachedKeyMeta[];
+  total_items: number;
+  error?: string;
+}
+
+export interface MemcachedItem {
+  key: string;
+  value: string;
+  flags: number;
+  bytes: number;
+  cas?: number;
+  found: boolean;
+}
+
+export interface MemcachedSetKeyRequest {
+  connection_id: string;
+  key: string;
+  value: string;
+  flags?: number;
+  ttl?: number;
+}
+
+export interface MemcachedCommandResponse {
+  output: string;
   execution_time_ms: number;
   error?: string;
 }

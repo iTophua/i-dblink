@@ -38,9 +38,14 @@ func IsInfluxDB(dbType string) bool {
 	return dbType == "influxdb"
 }
 
+// IsMemcached 判定是否为 Memcached 缓存连接。
+func IsMemcached(dbType string) bool {
+	return dbType == "memcached"
+}
+
 // IsNoSQL 判定是否为非关系型（非 database/sql）数据库。
 func IsNoSQL(dbType string) bool {
-	return IsRedisFamily(dbType) || IsMongoDB(dbType) || IsElasticsearch(dbType) || IsInfluxDB(dbType)
+	return IsRedisFamily(dbType) || IsMongoDB(dbType) || IsElasticsearch(dbType) || IsInfluxDB(dbType) || IsMemcached(dbType)
 }
 
 // SQLFamily 将各类数据库归并到其协议与 SQL 方言家族，供 switch 统一分派：
@@ -96,6 +101,8 @@ func DefaultPort(dbType string) int {
 		return 9200
 	case "influxdb":
 		return 8086
+	case "memcached":
+		return 11211
 	default:
 		return 0
 	}

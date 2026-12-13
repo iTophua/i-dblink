@@ -274,6 +274,10 @@
   background: linear-gradient(135deg, #6D28D9, #4C1D95);
 }
 
+.pro-db-memcached {
+  background: linear-gradient(135deg, #166534, #14532D);
+}
+
 .pro-db-default {
   background: linear-gradient(135deg, #475569, #334155);
 }

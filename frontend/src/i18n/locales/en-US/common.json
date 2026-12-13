@@ -2799,6 +2799,34 @@
     "dbDescGreenplum": "Open-source MPP analytical data warehouse (PostgreSQL compatible)",
     "searchDbTypePlaceholder": "Search database type...",
     "noMatchingDbTypes": "No matching database types",
-    "dbDescTimescaleDB": "High-performance open-source time-series database built on PostgreSQL"
+    "dbDescTimescaleDB": "High-performance open-source time-series database built on PostgreSQL",
+    "dbDescMemcached": "High-performance distributed in-memory key-value cache",
+    "memcached": {
+      "openConsole": "Open Memcached Console",
+      "consoleTabTitle": "Memcached CLI",
+      "flushAll": "Flush All Cache (flush_all)",
+      "confirmFlushTitle": "Confirm Flush All",
+      "confirmFlushContent": "Are you sure you want to run flush_all and clear all cached items in Memcached? This cannot be undone.",
+      "flushed": "Memcached cache flushed",
+      "searchPlaceholder": "Filter keys (Enter to search)",
+      "newKey": "New Cache Key",
+      "keyName": "Key Name",
+      "valueLabel": "Value",
+      "keysCount": "{{count}} keys loaded",
+      "totalItems": "{{count}} total items",
+      "noKeys": "No matching cache keys",
+      "valueTab": "Inspector",
+      "statsTab": "Stats",
+      "selectKeyTitle": "Select a Cache Key",
+      "selectKeyDesc": "Select a key from the list to view or edit its value, or create a new cache key",
+      "expiresAt": "Expires",
+      "neverExpire": "Never",
+      "saved": "Cache item saved",
+      "deleted": "Cache key deleted",
+      "statName": "Metric",
+      "statValue": "Value",
+      "consoleHint": "Enter a Memcached text protocol command (e.g. version, stats, get mykey, set mykey 0 60 hello) and press Enter.",
+      "commandPlaceholder": "e.g. get user:1001 or set mykey 0 60 hello"
+    }
   }
 }

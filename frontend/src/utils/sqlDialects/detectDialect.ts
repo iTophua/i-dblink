@@ -443,4 +443,5 @@ export const DB_VERSIONS: Partial<Record<DatabaseType, string[]>> = {
   mongodb: ['5.0', '6.0', '7.0', '8.0'],
   elasticsearch: ['7.17', '8.15', '9.0'],
   influxdb: ['2.6', '2.7'],
+  memcached: ['1.5', '1.6'],
 };

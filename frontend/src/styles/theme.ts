@@ -129,6 +129,7 @@ export const DB_TYPE_COLORS: Record<string, string> = {
   redshift: '#8C4FFF', // Amazon Redshift 品牌紫
   greenplum: '#008774', // Greenplum 品牌绿
   timescaledb: '#E5A50A', // TimescaleDB 品牌琥珀黄
+  memcached: '#2E7D32', // Memcached 品牌深绿
   default: '#4479A1',
 };
 

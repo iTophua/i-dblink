@@ -189,6 +189,22 @@ export const mockInfluxQuery = vi.fn().mockResolvedValue({
   execution_time_ms: 1,
 });
 export const mockInfluxWrite = vi.fn().mockResolvedValue(undefined);
+export const mockMemcachedListKeys = vi.fn().mockResolvedValue({ keys: [], total_items: 0 });
+export const mockMemcachedGetKey = vi.fn().mockResolvedValue({
+  key: '',
+  value: '',
+  flags: 0,
+  bytes: 0,
+  found: false,
+});
+export const mockMemcachedSetKey = vi.fn().mockResolvedValue(undefined);
+export const mockMemcachedDeleteKey = vi.fn().mockResolvedValue(true);
+export const mockMemcachedStats = vi.fn().mockResolvedValue({});
+export const mockMemcachedFlushAll = vi.fn().mockResolvedValue(undefined);
+export const mockMemcachedExecuteCommand = vi.fn().mockResolvedValue({
+  output: 'VERSION 1.6.29',
+  execution_time_ms: 1,
+});
 export const mockSetShortcutRecording = vi.fn().mockResolvedValue(undefined);
 export const mockSetMenuLanguage = vi.fn().mockResolvedValue(undefined);
 export const mockGetConnectionSSHCredentials = vi.fn().mockResolvedValue({ password: '', passphrase: '' });
@@ -361,6 +377,13 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   InfluxListMeasurements: mockInfluxListMeasurements,
   InfluxQuery: mockInfluxQuery,
   InfluxWrite: mockInfluxWrite,
+  MemcachedListKeys: mockMemcachedListKeys,
+  MemcachedGetKey: mockMemcachedGetKey,
+  MemcachedSetKey: mockMemcachedSetKey,
+  MemcachedDeleteKey: mockMemcachedDeleteKey,
+  MemcachedStats: mockMemcachedStats,
+  MemcachedFlushAll: mockMemcachedFlushAll,
+  MemcachedExecuteCommand: mockMemcachedExecuteCommand,
 }));
 
 vi.mock('@wailsio/runtime', () => ({

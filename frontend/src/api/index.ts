@@ -133,6 +133,13 @@ import {
   InfluxListMeasurements,
   InfluxQuery,
   InfluxWrite,
+  MemcachedListKeys,
+  MemcachedGetKey,
+  MemcachedSetKey,
+  MemcachedDeleteKey,
+  MemcachedStats,
+  MemcachedFlushAll,
+  MemcachedExecuteCommand,
 } from '../../bindings/idblink/backend/app';
 import type {
   ConnectionOutput,
@@ -168,6 +175,10 @@ import type {
   ESRequestResponse,
   InfluxBucketInfo,
   InfluxQueryResponse,
+  MemcachedListKeysResponse,
+  MemcachedItem,
+  MemcachedSetKeyRequest,
+  MemcachedCommandResponse,
 } from '../types/api';
 
 /**
@@ -1563,6 +1574,53 @@ export const api = {
     precision = 'ns'
   ): Promise<void> {
     await InfluxWrite(connectionId, bucket, lineProtocol, precision);
+  },
+
+  // ── Memcached 原生操作 ──
+
+  async memcachedListKeys(
+    connectionId: string,
+    pattern = '',
+    limit = 200
+  ): Promise<MemcachedListKeysResponse> {
+    const result = await MemcachedListKeys(connectionId, pattern, limit);
+    return (result ?? { keys: [], total_items: 0 }) as unknown as MemcachedListKeysResponse;
+  },
+
+  async memcachedGetKey(connectionId: string, key: string): Promise<MemcachedItem> {
+    const result = await MemcachedGetKey(connectionId, key);
+    return (result ?? {
+      key,
+      value: '',
+      flags: 0,
+      bytes: 0,
+      found: false,
+    }) as unknown as MemcachedItem;
+  },
+
+  async memcachedSetKey(req: MemcachedSetKeyRequest): Promise<void> {
+    await MemcachedSetKey(req as any);
+  },
+
+  async memcachedDeleteKey(connectionId: string, key: string): Promise<boolean> {
+    return (await MemcachedDeleteKey(connectionId, key)) ?? false;
+  },
+
+  async memcachedStats(connectionId: string, subcommand = ''): Promise<Record<string, string>> {
+    const result = await MemcachedStats(connectionId, subcommand);
+    return (result ?? {}) as Record<string, string>;
+  },
+
+  async memcachedFlushAll(connectionId: string): Promise<void> {
+    await MemcachedFlushAll(connectionId);
+  },
+
+  async memcachedExecuteCommand(
+    connectionId: string,
+    command: string
+  ): Promise<MemcachedCommandResponse> {
+    const result = await MemcachedExecuteCommand(connectionId, command);
+    return (result ?? { output: '', execution_time_ms: 0 }) as unknown as MemcachedCommandResponse;
   },
 
   // ── 数据迁移 ──

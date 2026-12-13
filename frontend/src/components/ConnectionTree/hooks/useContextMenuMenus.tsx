@@ -30,6 +30,7 @@ import {
   canDropDatabase,
   isElasticsearchType,
   isInfluxDBType,
+  isMemcachedType,
   isMongoDBType,
   isNoSQLType,
   isRedisType,
@@ -147,13 +148,15 @@ export function useContextMenuMenus(
       const isNoSQL = isNoSQLType(dbType);
       const queryLabel = isRedisType(dbType)
         ? t('common.redis.openConsole')
-        : isMongoDBType(dbType)
-          ? t('common.mongodb.openConsole')
-          : isElasticsearchType(dbType)
-            ? t('common.elasticsearch.openConsole')
-            : isInfluxDBType(dbType)
-              ? t('common.influxdb.openFlux')
-              : t('common.sqlEditor.newQuery');
+        : isMemcachedType(dbType)
+          ? t('common.memcached.openConsole')
+          : isMongoDBType(dbType)
+            ? t('common.mongodb.openConsole')
+            : isElasticsearchType(dbType)
+              ? t('common.elasticsearch.openConsole')
+              : isInfluxDBType(dbType)
+                ? t('common.influxdb.openFlux')
+                : t('common.sqlEditor.newQuery');
 
       const createItem: MenuProps['items'] = isElasticsearchType(dbType)
         ? [
@@ -555,6 +558,51 @@ export function useContextMenuMenus(
                 message,
                 t,
                 onDone: () => afterNosqlStructureChange(connId, dbName),
+              });
+            }
+          },
+        };
+      }
+      if (isMemcachedType(conn?.db_type)) {
+        return {
+          items: [
+            { key: 'browse-db', label: t('common.tree.browseKeys'), icon: <FolderOpenOutlined /> },
+            { key: 'new-query', label: t('common.memcached.openConsole'), icon: <PlayCircleOutlined /> },
+            { type: 'divider' },
+            { key: 'refresh-db', label: t('common.refresh'), icon: <ReloadOutlined /> },
+            { key: 'server-status', label: t('common.serverStatus.title'), icon: <CloudServerOutlined /> },
+            { type: 'divider' },
+            { key: 'flush-memcached', label: t('common.memcached.flushAll'), icon: <DeleteOutlined />, danger: true },
+          ],
+          onClick: ({ key }) => {
+            if (key === 'browse-db') {
+              callbacks.onBrowseDatabase?.(connId, dbName);
+            } else if (key === 'new-query') {
+              callbacks.onNewQuery(connId, dbName);
+            } else if (key === 'refresh-db') {
+              callbacks.onDatabaseRefresh?.(connId, dbName);
+            } else if (key === 'server-status') {
+              window.dispatchEvent(
+                new CustomEvent('tab-action', {
+                  detail: { action: 'open-monitor-tab', connectionId: connId, view: 'server' },
+                })
+              );
+            } else if (key === 'flush-memcached') {
+              appModal.confirm({
+                title: t('common.memcached.confirmFlushTitle'),
+                content: t('common.memcached.confirmFlushContent'),
+                okText: t('common.confirm'),
+                okType: 'danger',
+                cancelText: t('common.cancel'),
+                onOk: async () => {
+                  try {
+                    await api.memcachedFlushAll(connId);
+                    message.success(t('common.memcached.flushed'));
+                    callbacks.onDatabaseRefresh?.(connId, dbName);
+                  } catch (err: unknown) {
+                    message.error(getErrorMessage(err));
+                  }
+                },
               });
             }
           },

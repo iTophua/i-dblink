@@ -2799,6 +2799,34 @@
     "dbDescGreenplum": "开源 MPP 分布式数据仓库（PostgreSQL 兼容）",
     "searchDbTypePlaceholder": "搜索数据库类型...",
     "noMatchingDbTypes": "未找到匹配的数据库类型",
-    "dbDescTimescaleDB": "基于 PostgreSQL 的高性能开源时序数据库"
+    "dbDescTimescaleDB": "基于 PostgreSQL 的高性能开源时序数据库",
+    "dbDescMemcached": "高性能分布式内存键值缓存系统（原生文本协议）",
+    "memcached": {
+      "openConsole": "打开 Memcached 控制台",
+      "consoleTabTitle": "Memcached CLI",
+      "flushAll": "清空全部缓存 (flush_all)",
+      "confirmFlushTitle": "确认清空全部缓存",
+      "confirmFlushContent": "确定要执行 flush_all 清空 Memcached 中的全部缓存项吗？此操作不可撤销。",
+      "flushed": "已清空 Memcached 全部缓存",
+      "searchPlaceholder": "过滤键名（回车搜索）",
+      "newKey": "新建缓存键",
+      "keyName": "键名",
+      "valueLabel": "值内容",
+      "keysCount": "已加载 {{count}} 键",
+      "totalItems": "实例总项 {{count}}",
+      "noKeys": "暂无匹配的缓存键",
+      "valueTab": "键值查看",
+      "statsTab": "运行统计",
+      "selectKeyTitle": "选择一个缓存键",
+      "selectKeyDesc": "从左侧列表中选择键查看或编辑内容，或点击右上角新建缓存键",
+      "expiresAt": "过期时间",
+      "neverExpire": "永不过期",
+      "saved": "缓存已保存",
+      "deleted": "缓存键已删除",
+      "statName": "指标",
+      "statValue": "数值",
+      "consoleHint": "输入 Memcached 文本协议命令（如 version、stats、get mykey、set mykey 0 60 hello）并回车执行。",
+      "commandPlaceholder": "例如：get user:1001 或 set mykey 0 60 hello"
+    }
   }
 }

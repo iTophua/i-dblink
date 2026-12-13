@@ -898,6 +898,9 @@ func (s *Server) handleExecuteQuery(ctx context.Context, req mcp.CallToolRequest
 	if db.IsInfluxDB(s.dbTypeOf(connID)) {
 		return mcp.NewToolResultError("this is an InfluxDB connection; use influx_query (read-only) or influx_write instead of execute_query"), nil
 	}
+	if db.IsMemcached(s.dbTypeOf(connID)) {
+		return mcp.NewToolResultError("this is a Memcached connection; use memcached_read (read-only) or memcached_execute instead of execute_query"), nil
+	}
 
 	// 安全检查：强制只读。按连接的方言判（字符串怎么转义、认不认 $tag$ 各库不同）
 	if !IsReadOnlyQuery(s.dbTypeOf(connID), sqlText) {

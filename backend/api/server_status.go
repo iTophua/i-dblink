@@ -99,6 +99,18 @@ func (h *Handler) GetServerStatus(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode(status)
 			return
 		}
+		if db.IsMemcached(dbType) {
+			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+			defer cancel()
+			status, err := h.memcachedGetServerStatus(ctx, req.ConnectionID)
+			if err != nil {
+				writeJSONError(w, err.Error())
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(status)
+			return
+		}
 	}
 
 	exec, dbType, err := h.getConnAndType(req.ConnectionID)

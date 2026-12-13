@@ -171,6 +171,15 @@ func RegisterRoutes(mux *http.ServeMux, manager *db.Manager) {
 	mux.HandleFunc("POST /influx/measurements", recoverMiddleware(h.InfluxListMeasurements))
 	mux.HandleFunc("POST /influx/query", recoverMiddleware(h.InfluxQuery))
 	mux.HandleFunc("POST /influx/write", recoverMiddleware(h.InfluxWrite))
+
+	// Memcached 原生接口
+	mux.HandleFunc("POST /memcached/keys", recoverMiddleware(h.MemcachedListKeys))
+	mux.HandleFunc("POST /memcached/key/get", recoverMiddleware(h.MemcachedGetKey))
+	mux.HandleFunc("POST /memcached/key/set", recoverMiddleware(h.MemcachedSetKey))
+	mux.HandleFunc("POST /memcached/key/delete", recoverMiddleware(h.MemcachedDeleteKey))
+	mux.HandleFunc("POST /memcached/stats", recoverMiddleware(h.MemcachedStats))
+	mux.HandleFunc("POST /memcached/flush", recoverMiddleware(h.MemcachedFlushAll))
+	mux.HandleFunc("POST /memcached/command", recoverMiddleware(h.MemcachedExecuteCommand))
 }
 
 // Handler HTTP 处理器

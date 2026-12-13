@@ -163,6 +163,41 @@ func (s *Server) registerNoSQLTools() {
 		),
 		s.handleInfluxWrite,
 	)
+
+	// memcached_read — 只读 Memcached 查询（list_keys / get / stats / version / 只读命令）
+	s.addTool(
+		mcp.NewTool("memcached_read",
+			mcp.WithDescription("Inspect a Memcached server in read-only mode. "+
+				"Pass action='list_keys' (optional pattern, limit), action='get' (with key), action='stats' (optional subcommand: '', 'slabs', 'items', 'settings'), or action='command' (read-only command like 'version', 'get k', 'stats')."),
+			mcp.WithString("connection_id", mcp.Required(),
+				mcp.Description("Memcached connection ID, or a unique host/name fragment")),
+			mcp.WithString("action", mcp.Required(),
+				mcp.Description("Read-only action to perform"),
+				mcp.Enum("list_keys", "get", "stats", "command")),
+			mcp.WithString("key", mcp.Description("Cache key name (for action='get')")),
+			mcp.WithString("pattern", mcp.Description("Optional substring filter (for action='list_keys')")),
+			mcp.WithNumber("limit", mcp.Description("Max keys to return (for action='list_keys', default 200)")),
+			mcp.WithString("subcommand", mcp.Description("Optional stats subcommand (for action='stats')")),
+			mcp.WithString("command", mcp.Description("Read-only text command (for action='command')")),
+			timeoutParam(),
+			mcp.WithReadOnlyHintAnnotation(true),
+		),
+		s.handleMemcachedRead,
+	)
+
+	// memcached_execute — Memcached 写操作或任意文本协议命令
+	s.addTool(
+		mcp.NewTool("memcached_execute",
+			mcp.WithDescription("Execute a write or administrative command on Memcached (e.g. 'set k 0 60 hello', 'delete k', 'incr counter 1', 'flush_all')."),
+			mcp.WithString("connection_id", mcp.Required(),
+				mcp.Description("Memcached connection ID, or a unique host/name fragment")),
+			mcp.WithString("command", mcp.Required(),
+				mcp.Description("Memcached text protocol command; set/add/replace accept single-line 'set <key> <flags> <ttl> <value>'")),
+			timeoutParam(),
+			mcp.WithDestructiveHintAnnotation(true),
+		),
+		s.handleMemcachedExecute,
+	)
 }
 
 func (s *Server) handleRedisRead(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -382,4 +417,75 @@ func (s *Server) handleInfluxWrite(ctx context.Context, req mcp.CallToolRequest)
 		return mcp.NewToolResultErrorFromErr("InfluxDB write failed", err), nil
 	}
 	return jsonResult(map[string]any{"status": "ok", "bucket": bucket}, nil, "InfluxDB write failed")
+}
+
+func (s *Server) handleMemcachedRead(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := req.GetArguments()
+	connID := argStr(args, "connection_id")
+	action := strings.ToLower(strings.TrimSpace(argStr(args, "action")))
+	if connID == "" || action == "" {
+		return mcp.NewToolResultError("connection_id and action are required"), nil
+	}
+	if dbType := s.dbTypeOf(connID); !db.IsMemcached(dbType) {
+		return mcp.NewToolResultError(fmt.Sprintf("connection %s has db_type=%q, not Memcached", connID, dbType)), nil
+	}
+	callCtx, cancel := callContext(ctx, args)
+	defer cancel()
+
+	switch action {
+	case "list_keys":
+		limit := argInt(args, "limit", 200)
+		res, err := s.app.MemcachedListKeysCtx(callCtx, connID, argStr(args, "pattern"), limit)
+		return jsonResult(res, err, "Memcached list_keys failed")
+	case "get":
+		key := argStr(args, "key")
+		if key == "" {
+			return mcp.NewToolResultError("key is required for action='get'"), nil
+		}
+		res, err := s.app.MemcachedGetKeyCtx(callCtx, connID, key)
+		return jsonResult(res, err, "Memcached get failed")
+	case "stats":
+		res, err := s.app.MemcachedStatsCtx(callCtx, connID, argStr(args, "subcommand"))
+		return jsonResult(res, err, "Memcached stats failed")
+	case "command":
+		cmd := strings.TrimSpace(argStr(args, "command"))
+		if cmd == "" {
+			return mcp.NewToolResultError("command is required for action='command'"), nil
+		}
+		if !api.IsReadOnlyMemcachedCommand(cmd) {
+			return mcp.NewToolResultError("memcached_read only allows read-only commands (get/gets/version/stats/lru_crawler metadump); use memcached_execute for writes"), nil
+		}
+		res, err := s.app.MemcachedExecuteCommandCtx(callCtx, connID, cmd)
+		if err != nil {
+			return mcp.NewToolResultErrorFromErr("Memcached command failed", err), nil
+		}
+		if res.Error != "" {
+			return mcp.NewToolResultError("Memcached error: " + res.Error), nil
+		}
+		return jsonResult(res, nil, "Memcached command failed")
+	default:
+		return mcp.NewToolResultError(fmt.Sprintf("unsupported action %q; expected list_keys, get, stats, or command", action)), nil
+	}
+}
+
+func (s *Server) handleMemcachedExecute(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := req.GetArguments()
+	connID := argStr(args, "connection_id")
+	cmd := strings.TrimSpace(argStr(args, "command"))
+	if connID == "" || cmd == "" {
+		return mcp.NewToolResultError("connection_id and command are required"), nil
+	}
+	if dbType := s.dbTypeOf(connID); !db.IsMemcached(dbType) {
+		return mcp.NewToolResultError(fmt.Sprintf("connection %s has db_type=%q, not Memcached", connID, dbType)), nil
+	}
+	callCtx, cancel := callContext(ctx, args)
+	defer cancel()
+	res, err := s.app.MemcachedExecuteCommandCtx(callCtx, connID, cmd)
+	if err != nil {
+		return mcp.NewToolResultErrorFromErr("Memcached command failed", err), nil
+	}
+	if res.Error != "" {
+		return mcp.NewToolResultError("Memcached error: " + res.Error), nil
+	}
+	return jsonResult(res, nil, "Memcached command failed")
 }
