@@ -49,6 +49,14 @@ func (a *App) StreamExportTable(connectionID string, tableName string, database 
 
 // ==================== 查询结果全量服务端导出 ====================
 
+// truncatedNote 审计明细里的「是否截断」注记：导出带 Limit / MaxDocs 提前停了才写
+func truncatedNote(truncated bool) string {
+	if truncated {
+		return ", truncated"
+	}
+	return ""
+}
+
 // ExportQueryResultToFileResult 服务端全量导出结果
 type ExportQueryResultToFileResult struct {
 	Rows    int64 `json:"rows"`

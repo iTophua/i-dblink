@@ -67,6 +67,7 @@ var readOnlyHandlers = map[string]bool{
 	"GetTriggers": true, "GetEvents": true, "GetSequences": true, "GetSchemas": true,
 	"GetCheckConstraints": true, "GetERDiagram": true, "GetTransactionStatus": true,
 	"GetServerInfo": true, "GetServerStatus": true, "GetProcessList": true,
+	"GetMonitorSample": true, "GetMonitorActivity": true,
 	// 用户与权限的查看
 	"GetUsers": true, "GetPrivileges": true, "GetTablePrivileges": true,
 	// 只读出的导出、备份、比对与预览
@@ -76,10 +77,12 @@ var readOnlyHandlers = map[string]bool{
 	"RollbackTransaction": true,
 	// Redis
 	"RedisListDatabases": true, "RedisScanKeys": true, "RedisGetKey": true,
+	"RedisExportKeysToFile": true, "RedisAnalyzeBigKeys": true, "GetRedisSlowLog": true,
 	// MongoDB
-	"MongoFindDocuments": true,
+	"MongoFindDocuments": true, "MongoExportCollectionToFile": true,
 	// Elasticsearch
 	"ESListIndices": true, "ESSearch": true, "ESGetMapping": true,
+	"ESExportIndexToFile": true, "ESGetTaskStatus": true,
 	// Meilisearch
 	"MeiliListIndices": true, "MeiliSearch": true, "MeiliGetSettings": true,
 	// CouchDB

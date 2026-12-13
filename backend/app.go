@@ -689,6 +689,6 @@ func (a *App) recordOpHistory(connID, database, action, detail string, durationM
 		DurationMs:     durationMs,
 		AffectedRows:   affectedRows,
 		Success:        success,
-		ErrorMessage:   truncateRunes(strings.TrimSpace(errMsg), 1000),
+		ErrorMessage:   truncateRunes(redactSecrets(dbType, strings.TrimSpace(errMsg)), 1000),
 	})
 }

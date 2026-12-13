@@ -3,7 +3,10 @@ package backend
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"idblink/backend/api"
@@ -183,4 +186,111 @@ func (a *App) RedisExecuteCommandCtx(ctx context.Context, connectionID string, d
 	}
 	a.recordOpHistory(connectionID, fmt.Sprintf("db%d", dbIndex), "nosql", command, time.Since(start).Milliseconds(), 0, resp.Error == "", resp.Error)
 	return &resp, nil
+}
+
+// RedisExportKeysToFile 将 Redis 键流式导出到本地文件（json / commands）。
+func (a *App) RedisExportKeysToFile(connectionID string, opts api.RedisExportOptions, path string) (api.TransferResult, error) {
+	return a.RedisExportKeysToFileCtx(context.Background(), connectionID, opts, path)
+}
+
+// RedisExportKeysToFileCtx 带 ctx 的 Redis 键导出。
+func (a *App) RedisExportKeysToFileCtx(ctx context.Context, connectionID string, opts api.RedisExportOptions, path string) (api.TransferResult, error) {
+	if err := a.ensureConnected(connectionID); err != nil {
+		return api.TransferResult{}, err
+	}
+	start := time.Now()
+	respBytes, err := callHandlerCtx(ctx, a.handler.RedisExportKeysToFile, api.RedisExportFileRequest{
+		ConnectionID: connectionID,
+		Options:      opts,
+		Path:         path,
+	})
+	if err != nil {
+		// 只读拦截已记录一条 blocked 审计，不再重复记录
+		if !errors.Is(err, errReadOnly) {
+			a.recordOpHistory(connectionID, fmt.Sprintf("db%d", opts.DB), "export", fmt.Sprintf("redis export -> %s", filepath.Base(path)), time.Since(start).Milliseconds(), 0, false, err.Error())
+		}
+		return api.TransferResult{}, err
+	}
+	var resp api.TransferResult
+	if err := json.Unmarshal(respBytes, &resp); err != nil {
+		return api.TransferResult{}, err
+	}
+	a.recordOpHistory(connectionID, fmt.Sprintf("db%d", opts.DB), "export", fmt.Sprintf("redis export -> %s (%d keys%s)", filepath.Base(path), resp.Rows, truncatedNote(resp.Truncated)), time.Since(start).Milliseconds(), resp.Rows, true, "")
+	return resp, nil
+}
+
+// RedisImportFile 从本工具导出的 json 文件流式导入键到指定 Redis 逻辑库。
+func (a *App) RedisImportFile(connectionID string, opts api.RedisImportOptions) (api.ImportResult, error) {
+	return a.RedisImportFileCtx(context.Background(), connectionID, opts)
+}
+
+// RedisImportFileCtx 带 ctx 的 Redis 文件导入。
+func (a *App) RedisImportFileCtx(ctx context.Context, connectionID string, opts api.RedisImportOptions) (api.ImportResult, error) {
+	if err := a.ensureConnected(connectionID); err != nil {
+		return api.ImportResult{Errors: []string{}}, err
+	}
+	start := time.Now()
+	mode := strings.TrimSpace(opts.Mode)
+	if mode == "" {
+		mode = "overwrite"
+	}
+	dbName := fmt.Sprintf("db%d", opts.DB)
+	fileName := filepath.Base(strings.TrimSpace(opts.Path))
+	if fileName == "." || fileName == string(filepath.Separator) {
+		fileName = ""
+	}
+
+	respBytes, err := callHandlerCtx(ctx, a.handler.RedisImportFile, api.RedisImportFileRequest{
+		ConnectionID: connectionID,
+		Options:      opts,
+	})
+	if err != nil {
+		// 只读拦截已记录一条 blocked 审计，不再重复记录
+		if !errors.Is(err, errReadOnly) {
+			detail := fmt.Sprintf("redis import %s %s (mode=%s)", dbName, fileName, mode)
+			a.recordOpHistory(connectionID, dbName, "nosql", detail, time.Since(start).Milliseconds(), 0, false, err.Error())
+		}
+		return api.ImportResult{Errors: []string{}}, err
+	}
+	var resp api.ImportResult
+	if err := json.Unmarshal(respBytes, &resp); err != nil {
+		return api.ImportResult{Errors: []string{}}, err
+	}
+	if resp.Errors == nil {
+		resp.Errors = []string{}
+	}
+	detail := fmt.Sprintf("redis import %s %s (mode=%s, read=%d, inserted=%d, modified=%d, failed=%d)",
+		dbName, fileName, mode, resp.Read, resp.Inserted, resp.Modified, resp.Failed)
+	a.recordOpHistory(connectionID, dbName, "nosql", detail, time.Since(start).Milliseconds(), resp.Inserted, true, "")
+	return resp, nil
+}
+
+// RedisAnalyzeBigKeys 以只读命令扫描指定 Redis 逻辑库并统计 BigKey TopN 与按类型汇总。
+func (a *App) RedisAnalyzeBigKeys(connectionID string, opts api.RedisBigKeyOptions) (api.RedisBigKeyResult, error) {
+	return a.RedisAnalyzeBigKeysCtx(context.Background(), connectionID, opts)
+}
+
+// RedisAnalyzeBigKeysCtx 带 ctx 的 Redis BigKey 分析。
+func (a *App) RedisAnalyzeBigKeysCtx(ctx context.Context, connectionID string, opts api.RedisBigKeyOptions) (api.RedisBigKeyResult, error) {
+	if err := a.ensureConnected(connectionID); err != nil {
+		return api.RedisBigKeyResult{Keys: []api.RedisBigKey{}, ByType: []api.RedisBigKeyTypeStat{}}, err
+	}
+	respBytes, err := callHandlerCtx(ctx, a.handler.RedisAnalyzeBigKeys, api.RedisAnalyzeBigKeysRequest{
+		ConnectionID: connectionID,
+		Options:      opts,
+	})
+	if err != nil {
+		return api.RedisBigKeyResult{Keys: []api.RedisBigKey{}, ByType: []api.RedisBigKeyTypeStat{}}, err
+	}
+	var resp api.RedisBigKeyResult
+	if err := json.Unmarshal(respBytes, &resp); err != nil {
+		return api.RedisBigKeyResult{Keys: []api.RedisBigKey{}, ByType: []api.RedisBigKeyTypeStat{}}, err
+	}
+	if resp.Keys == nil {
+		resp.Keys = []api.RedisBigKey{}
+	}
+	if resp.ByType == nil {
+		resp.ByType = []api.RedisBigKeyTypeStat{}
+	}
+	return resp, nil
 }

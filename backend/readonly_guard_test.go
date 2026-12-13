@@ -94,11 +94,11 @@ func TestNormalizeEnvironment(t *testing.T) {
 var readOnlyWriteHandlers = []string{
 	"ExecuteDDL", "TruncateTable", "DropTable", "DropDatabase", "DropView", "RenameTable",
 	"MaintainTable", "Restore", "BatchImport", "ExecuteMigration",
-	"CreateUser", "DropUser", "GrantPrivilege", "RevokePrivilege", "KillProcess",
+	"CreateUser", "DropUser", "GrantPrivilege", "RevokePrivilege", "KillProcess", "CancelMonitorOperation",
 	"ResetSequence", "CreateSchema", "DropSchema", "BeginTransaction", "CommitTransaction",
-	"RedisSetKey", "RedisMutateKey", "RedisSetTTL", "RedisRenameKey", "RedisDeleteKeys", "RedisFlushDB",
-	"MongoInsertDocument", "MongoUpdateDocument", "MongoDeleteDocuments", "MongoCreateCollection",
-	"ESPutDocument", "ESDeleteDocument", "ESCreateIndex", "ESDeleteIndex",
+	"RedisSetKey", "RedisMutateKey", "RedisSetTTL", "RedisRenameKey", "RedisDeleteKeys", "RedisFlushDB", "RedisImportFile",
+	"MongoInsertDocument", "MongoUpdateDocument", "MongoDeleteDocuments", "MongoCreateCollection", "MongoImportFile",
+	"ESPutDocument", "ESDeleteDocument", "ESCreateIndex", "ESDeleteIndex", "ESReindex", "ESCancelTask",
 	"MeiliCreateIndex", "MeiliDeleteIndex", "MeiliPutDocuments", "MeiliDeleteDocument", "MeiliUpdateSettings",
 	"CouchDBCreateDatabase", "CouchDBDeleteDatabase", "CouchDBPutDoc", "CouchDBDeleteDoc",
 	"MemcachedSetKey", "MemcachedDeleteKey", "MemcachedFlushAll", "InfluxWrite",
@@ -167,6 +167,14 @@ func TestReadOnlyGuardHandlerCalls(t *testing.T) {
 	mustBlock(t, withConn("DropTable", ro.ID, map[string]any{"table_name": "orders"}), "DropTable on read-only")
 	mustBlock(t, withConn("Restore", ro.ID, nil), "Restore on read-only")
 	mustBlock(t, withConn("InfluxWrite", ro.ID, nil), "InfluxWrite on read-only")
+	mustBlock(t, withConn("RedisImportFile", ro.ID, nil), "RedisImportFile on read-only")
+	mustBlock(t, withConn("CancelMonitorOperation", ro.ID, map[string]any{"operation_id": "42"}), "CancelMonitorOperation on read-only")
+	mustPass(t, withConn("CancelMonitorOperation", rw.ID, map[string]any{"operation_id": "42"}), "CancelMonitorOperation on writable")
+	mustPass(t, withConn("GetMonitorSample", ro.ID, nil), "GetMonitorSample on read-only")
+	mustPass(t, withConn("GetMonitorActivity", ro.ID, nil), "GetMonitorActivity on read-only")
+	mustPass(t, withConn("GetRedisSlowLog", ro.ID, nil), "GetRedisSlowLog on read-only")
+	mustPass(t, withConn("RedisExportKeysToFile", ro.ID, nil), "RedisExportKeysToFile on read-only")
+	mustPass(t, withConn("RedisAnalyzeBigKeys", ro.ID, nil), "RedisAnalyzeBigKeys on read-only")
 	mustPass(t, withConn("GetTables", ro.ID, nil), "GetTables on read-only")
 	mustPass(t, withConn("Backup", ro.ID, nil), "Backup on read-only")
 	// 连接自身的操作不动数据：只读连接也得能断开、能重连、能测连通

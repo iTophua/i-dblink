@@ -85,6 +85,11 @@ func RegisterRoutes(mux *http.ServeMux, manager *db.Manager) {
 	mux.HandleFunc("POST /server-info", recoverMiddleware(h.GetServerInfo))
 	mux.HandleFunc("POST /server-status", recoverMiddleware(h.GetServerStatus))
 
+	// 实时监控与运行中操作
+	mux.HandleFunc("POST /monitor/sample", recoverMiddleware(h.GetMonitorSample))
+	mux.HandleFunc("POST /monitor/activity", recoverMiddleware(h.GetMonitorActivity))
+	mux.HandleFunc("POST /monitor/cancel-operation", recoverMiddleware(h.CancelMonitorOperation))
+
 	// 触发器/事件
 	mux.HandleFunc("POST /triggers", recoverMiddleware(h.GetTriggers))
 	mux.HandleFunc("POST /events", recoverMiddleware(h.GetEvents))
@@ -146,6 +151,10 @@ func RegisterRoutes(mux *http.ServeMux, manager *db.Manager) {
 	mux.HandleFunc("POST /redis/key/delete", recoverMiddleware(h.RedisDeleteKeys))
 	mux.HandleFunc("POST /redis/db/flush", recoverMiddleware(h.RedisFlushDB))
 	mux.HandleFunc("POST /redis/command", recoverMiddleware(h.RedisExecuteCommand))
+	mux.HandleFunc("POST /redis/export-file", recoverMiddleware(h.RedisExportKeysToFile))
+	mux.HandleFunc("POST /redis/import-file", recoverMiddleware(h.RedisImportFile))
+	mux.HandleFunc("POST /redis/analyze-bigkeys", recoverMiddleware(h.RedisAnalyzeBigKeys))
+	mux.HandleFunc("POST /redis/slowlog", recoverMiddleware(h.GetRedisSlowLog))
 
 	// MongoDB 原生接口
 	mux.HandleFunc("POST /mongo/find", recoverMiddleware(h.MongoFindDocuments))
@@ -155,6 +164,8 @@ func RegisterRoutes(mux *http.ServeMux, manager *db.Manager) {
 	mux.HandleFunc("POST /mongo/aggregate", recoverMiddleware(h.MongoAggregate))
 	mux.HandleFunc("POST /mongo/create-collection", recoverMiddleware(h.MongoCreateCollection))
 	mux.HandleFunc("POST /mongo/command", recoverMiddleware(h.MongoRunCommand))
+	mux.HandleFunc("POST /mongo/export-file", recoverMiddleware(h.MongoExportCollectionToFile))
+	mux.HandleFunc("POST /mongo/import-file", recoverMiddleware(h.MongoImportFile))
 
 	// Elasticsearch 原生接口
 	mux.HandleFunc("POST /es/indices", recoverMiddleware(h.ESListIndices))
@@ -165,6 +176,10 @@ func RegisterRoutes(mux *http.ServeMux, manager *db.Manager) {
 	mux.HandleFunc("POST /es/index/create", recoverMiddleware(h.ESCreateIndex))
 	mux.HandleFunc("POST /es/index/delete", recoverMiddleware(h.ESDeleteIndex))
 	mux.HandleFunc("POST /es/request", recoverMiddleware(h.ESRequest))
+	mux.HandleFunc("POST /es/export-file", recoverMiddleware(h.ESExportIndexToFile))
+	mux.HandleFunc("POST /es/reindex", recoverMiddleware(h.ESReindex))
+	mux.HandleFunc("POST /es/task/status", recoverMiddleware(h.ESGetTaskStatus))
+	mux.HandleFunc("POST /es/task/cancel", recoverMiddleware(h.ESCancelTask))
 
 	// InfluxDB v2 原生接口
 	mux.HandleFunc("POST /influx/buckets", recoverMiddleware(h.InfluxListBuckets))

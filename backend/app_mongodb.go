@@ -3,7 +3,9 @@ package backend
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"idblink/backend/api"
@@ -177,4 +179,79 @@ func (a *App) MongoRunCommandCtx(ctx context.Context, connectionID, database, co
 	}
 	a.recordOpHistory(connectionID, database, "nosql", command, time.Since(start).Milliseconds(), 0, resp.Error == "", resp.Error)
 	return &resp, nil
+}
+
+// MongoExportCollectionToFile 将 MongoDB 集合流式导出到本地文件（jsonl / json / csv）。
+func (a *App) MongoExportCollectionToFile(connectionID, database, collection string, opts api.MongoExportOptions, path string) (api.TransferResult, error) {
+	return a.MongoExportCollectionToFileCtx(context.Background(), connectionID, database, collection, opts, path)
+}
+
+// MongoExportCollectionToFileCtx 带 ctx 的 MongoDB 集合导出。
+func (a *App) MongoExportCollectionToFileCtx(ctx context.Context, connectionID, database, collection string, opts api.MongoExportOptions, path string) (api.TransferResult, error) {
+	if err := a.ensureConnected(connectionID); err != nil {
+		return api.TransferResult{}, err
+	}
+	start := time.Now()
+	respBytes, err := callHandlerCtx(ctx, a.handler.MongoExportCollectionToFile, api.MongoExportFileRequest{
+		ConnectionID: connectionID,
+		Database:     database,
+		Collection:   collection,
+		Options:      opts,
+		Path:         path,
+	})
+	if err != nil {
+		// 只读拦截已记录一条 blocked 审计，不再重复记录
+		if !errors.Is(err, errReadOnly) {
+			a.recordOpHistory(connectionID, database, "export", fmt.Sprintf("mongo export %s -> %s", collection, filepath.Base(path)), time.Since(start).Milliseconds(), 0, false, err.Error())
+		}
+		return api.TransferResult{}, err
+	}
+	var resp api.TransferResult
+	if err := json.Unmarshal(respBytes, &resp); err != nil {
+		return api.TransferResult{}, err
+	}
+	a.recordOpHistory(connectionID, database, "export", fmt.Sprintf("mongo export %s -> %s (%d docs%s)", collection, filepath.Base(path), resp.Rows, truncatedNote(resp.Truncated)), time.Since(start).Milliseconds(), resp.Rows, true, "")
+	return resp, nil
+}
+
+// MongoImportFile 从本地文件流式导入文档到 MongoDB 集合（自动识别 jsonl / json / csv）。
+func (a *App) MongoImportFile(connectionID, database, collection string, opts api.MongoImportOptions) (api.ImportResult, error) {
+	return a.MongoImportFileCtx(context.Background(), connectionID, database, collection, opts)
+}
+
+// MongoImportFileCtx 带 ctx 的 MongoDB 文件导入。
+func (a *App) MongoImportFileCtx(ctx context.Context, connectionID, database, collection string, opts api.MongoImportOptions) (api.ImportResult, error) {
+	if err := a.ensureConnected(connectionID); err != nil {
+		return api.ImportResult{Errors: []string{}}, err
+	}
+	start := time.Now()
+	mode := opts.Mode
+	if mode == "" {
+		mode = "insert"
+	}
+	respBytes, err := callHandlerCtx(ctx, a.handler.MongoImportFile, api.MongoImportFileRequest{
+		ConnectionID: connectionID,
+		Database:     database,
+		Collection:   collection,
+		Options:      opts,
+	})
+	if err != nil {
+		// 只读拦截已记录一条 blocked 审计，不再重复记录
+		if !errors.Is(err, errReadOnly) {
+			detail := fmt.Sprintf("mongo import %s (mode=%s)", collection, mode)
+			a.recordOpHistory(connectionID, database, "nosql", detail, time.Since(start).Milliseconds(), 0, false, err.Error())
+		}
+		return api.ImportResult{Errors: []string{}}, err
+	}
+	var resp api.ImportResult
+	if err := json.Unmarshal(respBytes, &resp); err != nil {
+		return api.ImportResult{Errors: []string{}}, err
+	}
+	if resp.Errors == nil {
+		resp.Errors = []string{}
+	}
+	detail := fmt.Sprintf("mongo import %s (mode=%s, read=%d, inserted=%d, modified=%d, failed=%d)",
+		collection, mode, resp.Read, resp.Inserted, resp.Modified, resp.Failed)
+	a.recordOpHistory(connectionID, database, "nosql", detail, time.Since(start).Milliseconds(), resp.Inserted+resp.Modified, true, "")
+	return resp, nil
 }
