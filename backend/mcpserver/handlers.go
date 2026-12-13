@@ -904,6 +904,9 @@ func (s *Server) handleExecuteQuery(ctx context.Context, req mcp.CallToolRequest
 	if db.IsCouchDB(s.dbTypeOf(connID)) {
 		return mcp.NewToolResultError("this is a CouchDB connection; use couchdb_read (read-only) or couchdb_execute instead of execute_query"), nil
 	}
+	if db.IsMeilisearch(s.dbTypeOf(connID)) {
+		return mcp.NewToolResultError("this is a Meilisearch connection; use meilisearch_search (read-only) or meilisearch_request instead of execute_query"), nil
+	}
 
 	// 安全检查：强制只读。按连接的方言判（字符串怎么转义、认不认 $tag$ 各库不同）
 	if !IsReadOnlyQuery(s.dbTypeOf(connID), sqlText) {

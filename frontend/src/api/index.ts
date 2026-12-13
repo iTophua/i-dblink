@@ -148,6 +148,15 @@ import {
   CouchDBPutDoc,
   CouchDBDeleteDoc,
   CouchDBRequest,
+  MeiliListIndices,
+  MeiliCreateIndex,
+  MeiliDeleteIndex,
+  MeiliSearch,
+  MeiliPutDocuments,
+  MeiliDeleteDocument,
+  MeiliGetSettings,
+  MeiliUpdateSettings,
+  MeiliRequest,
 } from '../../bindings/idblink/backend/app';
 import type {
   ConnectionOutput,
@@ -191,6 +200,10 @@ import type {
   CouchDBDocsResponse,
   CouchDBPutDocResponse,
   CouchDBRequestResponse,
+  MeiliIndexInfo,
+  MeiliSearchRequest,
+  MeiliSearchResponse,
+  MeiliRequestResponse,
 } from '../types/api';
 
 /**
@@ -1704,6 +1717,71 @@ export const api = {
   ): Promise<CouchDBRequestResponse> {
     const result = await CouchDBRequest(connectionId, method, path, body);
     return (result ?? { status_code: 0, body: '', execution_time_ms: 0 }) as unknown as CouchDBRequestResponse;
+  },
+
+  // ── Meilisearch 原生操作 ──
+
+  async meiliListIndices(connectionId: string): Promise<MeiliIndexInfo[]> {
+    const result = await MeiliListIndices(connectionId);
+    return (result ?? []) as unknown as MeiliIndexInfo[];
+  },
+
+  async meiliCreateIndex(connectionId: string, uid: string, primaryKey = ''): Promise<void> {
+    await MeiliCreateIndex(connectionId, uid, primaryKey);
+  },
+
+  async meiliDeleteIndex(connectionId: string, uid: string): Promise<void> {
+    await MeiliDeleteIndex(connectionId, uid);
+  },
+
+  async meiliSearch(req: MeiliSearchRequest): Promise<MeiliSearchResponse> {
+    const result = await MeiliSearch(req as unknown as Parameters<typeof MeiliSearch>[0]);
+    return (result ?? {
+      hits: [],
+      columns: [],
+      estimated_total_hits: 0,
+      processing_time_ms: 0,
+      execution_time_ms: 0,
+    }) as unknown as MeiliSearchResponse;
+  },
+
+  async meiliPutDocuments(
+    connectionId: string,
+    index: string,
+    documentsJSON: string,
+    primaryKey = ''
+  ): Promise<void> {
+    await MeiliPutDocuments(connectionId, index, documentsJSON, primaryKey);
+  },
+
+  async meiliDeleteDocument(connectionId: string, index: string, docId: string): Promise<void> {
+    await MeiliDeleteDocument(connectionId, index, docId);
+  },
+
+  async meiliGetSettings(connectionId: string, index: string): Promise<string> {
+    return (await MeiliGetSettings(connectionId, index)) ?? '{}';
+  },
+
+  async meiliUpdateSettings(
+    connectionId: string,
+    index: string,
+    settingsJSON: string
+  ): Promise<void> {
+    await MeiliUpdateSettings(connectionId, index, settingsJSON);
+  },
+
+  async meiliRequest(
+    connectionId: string,
+    method: string,
+    path: string,
+    body = ''
+  ): Promise<MeiliRequestResponse> {
+    const result = await MeiliRequest(connectionId, method, path, body);
+    return (result ?? {
+      status_code: 0,
+      body: '',
+      execution_time_ms: 0,
+    }) as unknown as MeiliRequestResponse;
   },
 
   // ── 数据迁移 ──

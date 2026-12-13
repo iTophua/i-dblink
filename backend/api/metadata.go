@@ -94,6 +94,18 @@ func (h *Handler) GetDatabases(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode(names)
 			return
 		}
+		if db.IsMeilisearch(dbType) {
+			ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+			defer cancel()
+			names, err := h.meiliListIndexNames(ctx, req.ConnectionID)
+			w.Header().Set("Content-Type", "application/json")
+			if err != nil {
+				writeJSONError(w, err.Error())
+				return
+			}
+			json.NewEncoder(w).Encode(names)
+			return
+		}
 	}
 
 	exec, dbType, err := h.getConnAndType(req.ConnectionID)

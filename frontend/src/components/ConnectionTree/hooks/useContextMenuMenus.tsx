@@ -31,6 +31,7 @@ import {
   isCouchDBType,
   isElasticsearchType,
   isInfluxDBType,
+  isMeilisearchType,
   isMemcachedType,
   isMongoDBType,
   isNoSQLType,
@@ -42,8 +43,10 @@ import { GroupIcon } from '../components/GroupIcon';
 import {
   confirmDropCouchDBDatabase,
   confirmDropESIndex,
+  confirmDropMeiliIndex,
   promptCreateCouchDBDatabase,
   promptCreateESIndex,
+  promptCreateMeiliIndex,
   promptCreateMongoCollection,
   promptRename,
 } from '../utils/nosqlPrompts';
@@ -159,9 +162,11 @@ export function useContextMenuMenus(
               ? t('common.mongodb.openConsole')
               : isElasticsearchType(dbType)
                 ? t('common.elasticsearch.openConsole')
-                : isInfluxDBType(dbType)
-                  ? t('common.influxdb.openFlux')
-                  : t('common.sqlEditor.newQuery');
+                : isMeilisearchType(dbType)
+                  ? t('common.meilisearch.openConsole')
+                  : isInfluxDBType(dbType)
+                    ? t('common.influxdb.openFlux')
+                    : t('common.sqlEditor.newQuery');
 
       const createItem: MenuProps['items'] = isElasticsearchType(dbType)
         ? [
@@ -171,7 +176,15 @@ export function useContextMenuMenus(
               icon: <PlusOutlined />,
             },
           ]
-        : isCouchDBType(dbType)
+        : isMeilisearchType(dbType)
+          ? [
+              {
+                key: 'meili-create-index',
+                label: t('common.meilisearch.createIndex'),
+                icon: <PlusOutlined />,
+              },
+            ]
+          : isCouchDBType(dbType)
           ? [
               {
                 key: 'couchdb-create-database',
@@ -343,6 +356,13 @@ export function useContextMenuMenus(
           dialogSetters.setCreateDatabaseOpen(true);
         } else if (key === 'es-create-index') {
           promptCreateESIndex({
+            connectionId: conn.id,
+            message,
+            t,
+            onDone: () => afterNosqlStructureChange(conn.id),
+          });
+        } else if (key === 'meili-create-index') {
+          promptCreateMeiliIndex({
             connectionId: conn.id,
             message,
             t,
@@ -578,6 +598,49 @@ export function useContextMenuMenus(
                 message,
                 t,
                 onDone: () => afterNosqlStructureChange(connId, dbName),
+              });
+            }
+          },
+        };
+      }
+      if (isMeilisearchType(conn?.db_type)) {
+        return {
+          items: [
+            { key: 'browse-db', label: t('common.tree.browseIndex'), icon: <FolderOpenOutlined /> },
+            { key: 'new-query', label: t('common.meilisearch.openConsole'), icon: <PlayCircleOutlined /> },
+            { type: 'divider' },
+            { key: 'meili-create-index', label: t('common.meilisearch.createIndex'), icon: <PlusOutlined /> },
+            { key: 'refresh-db', label: t('common.refresh'), icon: <ReloadOutlined /> },
+            { key: 'copy-name', label: t('common.tree.copyName'), icon: <CopyOutlined /> },
+            { type: 'divider' },
+            { key: 'meili-delete-index', label: t('common.meilisearch.deleteIndex'), icon: <DeleteOutlined />, danger: true },
+          ],
+          onClick: ({ key }) => {
+            if (key === 'browse-db') {
+              callbacks.onBrowseDatabase?.(connId, dbName);
+            } else if (key === 'new-query') {
+              callbacks.onNewQuery(connId, dbName);
+            } else if (key === 'meili-create-index') {
+              promptCreateMeiliIndex({
+                connectionId: connId,
+                message,
+                t,
+                onDone: () => afterNosqlStructureChange(connId),
+              });
+            } else if (key === 'refresh-db') {
+              callbacks.onDatabaseRefresh?.(connId, dbName);
+            } else if (key === 'copy-name') {
+              copyText(dbName);
+            } else if (key === 'meili-delete-index') {
+              confirmDropMeiliIndex({
+                connectionId: connId,
+                index: dbName,
+                message,
+                t,
+                onDone: () => {
+                  callbacks.onDatabaseDropped?.(connId, dbName);
+                  afterNosqlStructureChange(connId, dbName);
+                },
               });
             }
           },

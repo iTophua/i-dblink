@@ -108,6 +108,7 @@ const TEXT_ICONS: Record<string, { color: string; text: string }> = {
   timescaledb: { color: DB_TYPE_COLORS.timescaledb, text: 'TS' },
   memcached: { color: DB_TYPE_COLORS.memcached, text: 'MC' },
   couchdb: { color: DB_TYPE_COLORS.couchdb, text: 'CD' },
+  meilisearch: { color: DB_TYPE_COLORS.meilisearch, text: 'MS' },
 };
 
 function OfficialSvgIcon({

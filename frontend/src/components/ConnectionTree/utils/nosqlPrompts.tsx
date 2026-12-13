@@ -163,6 +163,98 @@ export function confirmDropCouchDBDatabase({
   });
 }
 
+export function promptCreateMeiliIndex({ connectionId, message, t, onDone }: PromptArgs) {
+  let uid = '';
+  let pk = 'id';
+  appModal.confirm({
+    title: t('common.meilisearch.createIndex'),
+    content: (
+      <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div>
+          <label style={{ display: 'block', marginBottom: 4, fontSize: 12 }}>
+            {t('common.meilisearch.indexUid')}
+          </label>
+          <input
+            autoFocus
+            placeholder="movies"
+            onChange={(e) => {
+              uid = e.target.value;
+            }}
+            style={{
+              width: '100%',
+              padding: '6px 8px',
+              border: '1px solid var(--border)',
+              borderRadius: 6,
+              background: 'var(--background)',
+              color: 'var(--text-primary)',
+              fontFamily: 'var(--font-family-code)',
+            }}
+          />
+        </div>
+        <div>
+          <label style={{ display: 'block', marginBottom: 4, fontSize: 12 }}>
+            {t('common.meilisearch.primaryKeyOptional')}
+          </label>
+          <input
+            defaultValue="id"
+            placeholder="id"
+            onChange={(e) => {
+              pk = e.target.value;
+            }}
+            style={{
+              width: '100%',
+              padding: '6px 8px',
+              border: '1px solid var(--border)',
+              borderRadius: 6,
+              background: 'var(--background)',
+              color: 'var(--text-primary)',
+              fontFamily: 'var(--font-family-code)',
+            }}
+          />
+        </div>
+      </div>
+    ),
+    okText: t('common.confirm'),
+    cancelText: t('common.cancel'),
+    onOk: async () => {
+      const target = uid.trim();
+      if (!target) return;
+      try {
+        await api.meiliCreateIndex(connectionId, target, pk.trim());
+        message.success(t('common.meilisearch.indexCreated', { name: target }));
+        onDone?.();
+      } catch (err: unknown) {
+        message.error(getErrorMessage(err));
+      }
+    },
+  });
+}
+
+export function confirmDropMeiliIndex({
+  connectionId,
+  index,
+  message,
+  t,
+  onDone,
+}: PromptArgs & { index: string }) {
+  appModal.confirm({
+    title: t('common.meilisearch.confirmDeleteIndex'),
+    content: index,
+    okText: t('common.delete'),
+    okType: 'danger',
+    cancelText: t('common.cancel'),
+    onOk: async () => {
+      try {
+        await api.meiliDeleteIndex(connectionId, index);
+        message.success(t('common.meilisearch.indexDeleted', { name: index }));
+        onDone?.();
+      } catch (err: unknown) {
+        message.error(getErrorMessage(err));
+      }
+    },
+  });
+}
+
 export function confirmDropESIndex({
   connectionId,
   index,

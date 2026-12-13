@@ -131,6 +131,7 @@ export const DB_TYPE_COLORS: Record<string, string> = {
   timescaledb: '#E5A50A', // TimescaleDB 品牌琥珀黄
   memcached: '#2E7D32', // Memcached 品牌深绿
   couchdb: '#E42528', // CouchDB 品牌红
+  meilisearch: '#FF5CAA', // Meilisearch 品牌粉
   default: '#4479A1',
 };
 

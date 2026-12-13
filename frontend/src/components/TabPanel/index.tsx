@@ -74,10 +74,13 @@ import { MemcachedBrowser } from '../MemcachedBrowser';
 import { MemcachedConsole } from '../MemcachedBrowser/MemcachedConsole';
 import { CouchDBBrowser } from '../CouchDBBrowser';
 import { CouchDBConsole } from '../CouchDBBrowser/CouchDBConsole';
+import { MeilisearchBrowser } from '../MeilisearchBrowser';
+import { MeilisearchConsole } from '../MeilisearchBrowser/MeilisearchConsole';
 import {
   isCouchDBType,
   isElasticsearchType,
   isInfluxDBType,
+  isMeilisearchType,
   isMemcachedType,
   isMongoDBType,
   isRedisType,
@@ -343,6 +346,7 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
       if (isCouchDBType(dbType)) return t('common.couchdb.consoleTabTitle');
       if (isMongoDBType(dbType)) return t('common.mongodb.consoleTabTitle');
       if (isElasticsearchType(dbType)) return t('common.elasticsearch.consoleTabTitle');
+      if (isMeilisearchType(dbType)) return t('common.meilisearch.consoleTabTitle');
       if (isInfluxDBType(dbType)) return t('common.influxdb.consoleTabTitle');
       return t('common.sqlQuery');
     },
@@ -1764,7 +1768,7 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
         <ThunderboltOutlined style={{ marginRight: 4, flexShrink: 0, color: 'var(--color-success)' }} />
       ) : isCouchDBType(tabDbType) ? (
         <FileTextOutlined style={{ marginRight: 4, flexShrink: 0, color: 'var(--color-error)' }} />
-      ) : isElasticsearchType(tabDbType) ? (
+      ) : isElasticsearchType(tabDbType) || isMeilisearchType(tabDbType) ? (
         <SearchOutlined style={{ marginRight: 4, flexShrink: 0, color: 'var(--color-info)' }} />
       ) : isInfluxDBType(tabDbType) ? (
         <LineChartOutlined style={{ marginRight: 4, flexShrink: 0, color: 'var(--color-primary)' }} />
@@ -1823,6 +1827,11 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
             <CouchDBBrowser connectionId={table.connectionId} initialDatabase={table.name} />
           ) : isElasticsearchType(tabDbType) ? (
             <ElasticsearchBrowser
+              connectionId={table.connectionId}
+              initialIndex={table.name}
+            />
+          ) : isMeilisearchType(tabDbType) ? (
+            <MeilisearchBrowser
               connectionId={table.connectionId}
               initialIndex={table.name}
             />
@@ -1936,6 +1945,11 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
               />
             ) : isElasticsearchType(getDbType(sqlTab.connectionId || selectedConnectionId)) ? (
               <ElasticsearchConsole
+                connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
+                defaultIndex={sqlTab.database}
+              />
+            ) : isMeilisearchType(getDbType(sqlTab.connectionId || selectedConnectionId)) ? (
+              <MeilisearchConsole
                 connectionId={(sqlTab.connectionId || selectedConnectionId) as string}
                 defaultIndex={sqlTab.database}
               />
@@ -2307,6 +2321,12 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
               />
             ) : isElasticsearchType(getDbType(selectedConnectionId)) ? (
               <ElasticsearchBrowser
+                key={`${selectedConnectionId}::${selectedDatabase ?? ''}`}
+                connectionId={selectedConnectionId as string}
+                initialIndex={selectedDatabase}
+              />
+            ) : isMeilisearchType(getDbType(selectedConnectionId)) ? (
+              <MeilisearchBrowser
                 key={`${selectedConnectionId}::${selectedDatabase ?? ''}`}
                 connectionId={selectedConnectionId as string}
                 initialIndex={selectedDatabase}

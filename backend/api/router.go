@@ -190,6 +190,17 @@ func RegisterRoutes(mux *http.ServeMux, manager *db.Manager) {
 	mux.HandleFunc("POST /couchdb/doc/put", recoverMiddleware(h.CouchDBPutDoc))
 	mux.HandleFunc("POST /couchdb/doc/delete", recoverMiddleware(h.CouchDBDeleteDoc))
 	mux.HandleFunc("POST /couchdb/request", recoverMiddleware(h.CouchDBRequest))
+
+	// Meilisearch 原生接口
+	mux.HandleFunc("POST /meili/indices", recoverMiddleware(h.MeiliListIndices))
+	mux.HandleFunc("POST /meili/index/create", recoverMiddleware(h.MeiliCreateIndex))
+	mux.HandleFunc("POST /meili/index/delete", recoverMiddleware(h.MeiliDeleteIndex))
+	mux.HandleFunc("POST /meili/search", recoverMiddleware(h.MeiliSearch))
+	mux.HandleFunc("POST /meili/docs/put", recoverMiddleware(h.MeiliPutDocuments))
+	mux.HandleFunc("POST /meili/doc/delete", recoverMiddleware(h.MeiliDeleteDocument))
+	mux.HandleFunc("POST /meili/settings/get", recoverMiddleware(h.MeiliGetSettings))
+	mux.HandleFunc("POST /meili/settings/update", recoverMiddleware(h.MeiliUpdateSettings))
+	mux.HandleFunc("POST /meili/request", recoverMiddleware(h.MeiliRequest))
 }
 
 // Handler HTTP 处理器

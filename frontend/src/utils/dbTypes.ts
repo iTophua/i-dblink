@@ -30,6 +30,11 @@ export function isCouchDBType(dbType?: string | null): boolean {
   return dbType === 'couchdb';
 }
 
+/** 是否为 Meilisearch 全文搜索引擎 */
+export function isMeilisearchType(dbType?: string | null): boolean {
+  return dbType === 'meilisearch';
+}
+
 /** 是否为 NoSQL（非 SQL 工作台）数据库 */
 export function isNoSQLType(dbType?: string | null): boolean {
   return (
@@ -38,7 +43,8 @@ export function isNoSQLType(dbType?: string | null): boolean {
     isElasticsearchType(dbType) ||
     isInfluxDBType(dbType) ||
     isMemcachedType(dbType) ||
-    isCouchDBType(dbType)
+    isCouchDBType(dbType) ||
+    isMeilisearchType(dbType)
   );
 }
 
@@ -52,7 +58,8 @@ export function isLeafDatabaseNoSQLType(dbType?: string | null): boolean {
     isElasticsearchType(dbType) ||
     isInfluxDBType(dbType) ||
     isMemcachedType(dbType) ||
-    isCouchDBType(dbType)
+    isCouchDBType(dbType) ||
+    isMeilisearchType(dbType)
   );
 }
 
@@ -181,4 +188,5 @@ export const DB_DEFAULT_PORTS: Record<DatabaseType, number> = {
   timescaledb: 5432,
   memcached: 11211,
   couchdb: 5984,
+  meilisearch: 7700,
 };

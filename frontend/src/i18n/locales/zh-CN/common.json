@@ -2853,6 +2853,37 @@
       "pathPlaceholder": "请求路径，如 mydb/_all_docs?include_docs=true",
       "bodyPlaceholder": "请求体（JSON，可选）",
       "consoleHint": "输入 HTTP 方法与路径发送 CouchDB REST 请求。"
+    },
+    "dbDescMeilisearch": "轻量极速的开源全文搜索引擎（REST API / 即时检索）",
+    "meilisearch": {
+      "apiKeyLabel": "Master / API Key（可选）",
+      "openConsole": "打开 Meilisearch REST 控制台",
+      "consoleTabTitle": "Meili REST",
+      "createIndex": "新建索引",
+      "indexUid": "索引 UID",
+      "primaryKeyOptional": "主键字段（可选，如 id）",
+      "indexCreated": "索引 \"{{name}}\" 已创建",
+      "deleteIndex": "删除索引",
+      "confirmDeleteIndex": "确认删除索引",
+      "indexDeleted": "索引 \"{{name}}\" 已删除",
+      "addDocument": "添加 / 更新文档",
+      "docModalHint": "支持单个 JSON 对象或 JSON 对象数组（需包含主键字段）。",
+      "docSaved": "文档已提交索引",
+      "docDeleted": "文档已删除",
+      "searchTab": "全文检索",
+      "settingsTab": "索引设置",
+      "settingsHint": "编辑索引设置 JSON（searchableAttributes / filterableAttributes / sortableAttributes 等）后保存生效。",
+      "settingsSaved": "索引设置已更新",
+      "queryPlaceholder": "输入关键词即时检索...",
+      "filterPlaceholder": "filter（如 year > 2020）",
+      "sortPlaceholder": "sort（如 year:desc）",
+      "hitsSummary": "命中约 {{count}} 条 · {{ms}}ms",
+      "noHits": "无匹配文档",
+      "noIndexTitle": "暂无 Meilisearch 索引",
+      "noIndexDesc": "点击上方 + 新建索引，或通过 REST 控制台写入数据",
+      "pathPlaceholder": "请求路径，如 indexes/movies/search",
+      "bodyPlaceholder": "请求体（JSON，可选）",
+      "consoleHint": "选择 HTTP 方法与路径发送 Meilisearch REST 请求。"
     }
   }
 }

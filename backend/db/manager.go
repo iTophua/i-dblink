@@ -38,6 +38,7 @@ type connInfo struct {
 	influx    *InfluxClient
 	memcached *MemcachedClient
 	couchdb   *CouchDBClient
+	meili     *MeiliClient
 }
 
 func (c *connInfo) close() error {
@@ -84,6 +85,11 @@ func (c *connInfo) close() error {
 	}
 	if c.couchdb != nil {
 		if err := c.couchdb.Close(); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	if c.meili != nil {
+		if err := c.meili.Close(); err != nil && firstErr == nil {
 			firstErr = err
 		}
 	}
@@ -234,6 +240,9 @@ func (m *Manager) Connect(connectionID string, req ConnectArgs) error {
 	}
 	if IsCouchDB(req.DbType) {
 		return m.connectCouchDB(connectionID, req)
+	}
+	if IsMeilisearch(req.DbType) {
+		return m.connectMeilisearch(connectionID, req)
 	}
 
 	db, err := openDB(req)
@@ -654,6 +663,61 @@ func (m *Manager) connectCouchDB(connectionID string, req ConnectArgs) error {
 	return nil
 }
 
+func (m *Manager) connectMeilisearch(connectionID string, req ConnectArgs) error {
+	client, err := openMeilisearch(req)
+	if err != nil {
+		return err
+	}
+
+	pingCtx, cancelPing := context.WithCancel(context.Background())
+	cancelEntry := &connectCancelEntry{cancel: cancelPing}
+	m.mu.Lock()
+	m.connectCancels[connectionID] = cancelEntry
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		if cur, ok := m.connectCancels[connectionID]; ok && cur == cancelEntry {
+			delete(m.connectCancels, connectionID)
+		}
+		m.mu.Unlock()
+		cancelPing()
+	}()
+
+	retryDelays := []time.Duration{500 * time.Millisecond, time.Second, 2 * time.Second}
+	var pingErr error
+	for attempt := 0; ; attempt++ {
+		pingTimeoutCtx, cancel := context.WithTimeout(pingCtx, 15*time.Second)
+		pingErr = client.Ping(pingTimeoutCtx)
+		cancel()
+		if pingErr == nil || pingCtx.Err() != nil {
+			break
+		}
+		if attempt >= len(retryDelays) || !isTransientNetworkError(pingErr) {
+			break
+		}
+		select {
+		case <-time.After(retryDelays[attempt]):
+		case <-pingCtx.Done():
+		}
+	}
+	if pingErr != nil {
+		_ = client.Close()
+		if pingCtx.Err() != nil {
+			return fmt.Errorf("connection cancelled")
+		}
+		return fmt.Errorf("ping failed: %w", pingErr)
+	}
+
+	m.mu.Lock()
+	m.pools[connectionID] = &connInfo{
+		dbType: req.DbType,
+		args:   req,
+		meili:  client,
+	}
+	m.mu.Unlock()
+	return nil
+}
+
 // CancelConnect 取消进行中的连接（或断开刚建立完成的连接）。
 // 网络不通时拨号可能长时间等待，用户可主动取消而不必等超时。
 func (m *Manager) CancelConnect(connectionID string) error {
@@ -776,6 +840,9 @@ func (m *Manager) Ping(connID string) error {
 	}
 	if info.couchdb != nil {
 		return info.couchdb.Ping(ctx)
+	}
+	if info.meili != nil {
+		return info.meili.Ping(ctx)
 	}
 	if info.db == nil {
 		return fmt.Errorf("connection %s has no active handle", connID)

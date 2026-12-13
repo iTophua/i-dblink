@@ -27,7 +27,8 @@ export type DatabaseType =
   | 'greenplum'
   | 'timescaledb'
   | 'memcached'
-  | 'couchdb';
+  | 'couchdb'
+  | 'meilisearch';
 
 export type ConnectionStatus = 'connected' | 'disconnected' | 'loading';
 
@@ -616,6 +617,49 @@ export interface CouchDBPutDocResponse {
 }
 
 export interface CouchDBRequestResponse {
+  status_code: number;
+  body: string;
+  execution_time_ms: number;
+  error?: string;
+}
+
+// ── Meilisearch（backend/api/meilisearch.go） ──
+
+export interface MeiliIndexInfo {
+  uid: string;
+  primary_key?: string;
+  number_of_documents: number;
+  is_indexing: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface MeiliHit {
+  id: string;
+  doc: Record<string, unknown>;
+  doc_json: string;
+}
+
+export interface MeiliSearchRequest {
+  connection_id: string;
+  index: string;
+  query?: string;
+  filter?: string;
+  sort?: string[];
+  offset?: number;
+  limit?: number;
+}
+
+export interface MeiliSearchResponse {
+  hits: MeiliHit[];
+  columns: string[];
+  estimated_total_hits: number;
+  processing_time_ms: number;
+  execution_time_ms: number;
+  error?: string;
+}
+
+export interface MeiliRequestResponse {
   status_code: number;
   body: string;
   execution_time_ms: number;

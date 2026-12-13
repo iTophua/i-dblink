@@ -227,6 +227,25 @@ export const mockCouchDBRequest = vi.fn().mockResolvedValue({
   body: '{ "couchdb": "Welcome" }',
   execution_time_ms: 1,
 });
+export const mockMeiliListIndices = vi.fn().mockResolvedValue([]);
+export const mockMeiliCreateIndex = vi.fn().mockResolvedValue(undefined);
+export const mockMeiliDeleteIndex = vi.fn().mockResolvedValue(undefined);
+export const mockMeiliSearch = vi.fn().mockResolvedValue({
+  hits: [],
+  columns: [],
+  estimated_total_hits: 0,
+  processing_time_ms: 1,
+  execution_time_ms: 1,
+});
+export const mockMeiliPutDocuments = vi.fn().mockResolvedValue(undefined);
+export const mockMeiliDeleteDocument = vi.fn().mockResolvedValue(undefined);
+export const mockMeiliGetSettings = vi.fn().mockResolvedValue('{}');
+export const mockMeiliUpdateSettings = vi.fn().mockResolvedValue(undefined);
+export const mockMeiliRequest = vi.fn().mockResolvedValue({
+  status_code: 200,
+  body: '{ "status": "available" }',
+  execution_time_ms: 1,
+});
 export const mockSetShortcutRecording = vi.fn().mockResolvedValue(undefined);
 export const mockSetMenuLanguage = vi.fn().mockResolvedValue(undefined);
 export const mockGetConnectionSSHCredentials = vi.fn().mockResolvedValue({ password: '', passphrase: '' });
@@ -414,6 +433,15 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   CouchDBPutDoc: mockCouchDBPutDoc,
   CouchDBDeleteDoc: mockCouchDBDeleteDoc,
   CouchDBRequest: mockCouchDBRequest,
+  MeiliListIndices: mockMeiliListIndices,
+  MeiliCreateIndex: mockMeiliCreateIndex,
+  MeiliDeleteIndex: mockMeiliDeleteIndex,
+  MeiliSearch: mockMeiliSearch,
+  MeiliPutDocuments: mockMeiliPutDocuments,
+  MeiliDeleteDocument: mockMeiliDeleteDocument,
+  MeiliGetSettings: mockMeiliGetSettings,
+  MeiliUpdateSettings: mockMeiliUpdateSettings,
+  MeiliRequest: mockMeiliRequest,
 }));
 
 vi.mock('@wailsio/runtime', () => ({

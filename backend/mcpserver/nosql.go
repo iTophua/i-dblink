@@ -249,6 +249,47 @@ func (s *Server) registerNoSQLTools() {
 		),
 		s.handleCouchDBExecute,
 	)
+
+	// meilisearch_search — 只读 Meilisearch 检索（全文搜索 / 索引列表 / 索引设置）
+	s.addTool(
+		mcp.NewTool("meilisearch_search",
+			mcp.WithDescription("Search a Meilisearch index (read-only), or list indices / inspect index settings. "+
+				"For index/document/settings writes use meilisearch_request."),
+			mcp.WithString("connection_id", mcp.Required(),
+				mcp.Description("Meilisearch connection ID, or a unique host/name fragment")),
+			mcp.WithString("index",
+				mcp.Description("Target index UID (omit when action='list_indices')")),
+			mcp.WithString("action",
+				mcp.Description("Optional action: 'search' (default), 'list_indices', or 'get_settings'"),
+				mcp.Enum("search", "list_indices", "get_settings")),
+			mcp.WithString("query", mcp.Description("Full-text search query string (default '')")),
+			mcp.WithString("filter", mcp.Description("Optional Meilisearch filter expression, e.g. 'genres = Action AND year > 2020'")),
+			mcp.WithString("sort", mcp.Description("Optional comma-separated sort rules, e.g. 'year:desc,rating:desc'")),
+			mcp.WithNumber("limit", mcp.Description("Max hits to return (default 20, max 200)")),
+			mcp.WithNumber("offset", mcp.Description("Number of hits to skip (default 0)")),
+			timeoutParam(),
+			mcp.WithReadOnlyHintAnnotation(true),
+		),
+		s.handleMeiliSearch,
+	)
+
+	// meilisearch_request — Meilisearch 写操作或任意 REST API 请求
+	s.addTool(
+		mcp.NewTool("meilisearch_request",
+			mcp.WithDescription("Send a REST API request to Meilisearch (index management, document indexing/deletion, settings updates, tasks)."),
+			mcp.WithString("connection_id", mcp.Required(),
+				mcp.Description("Meilisearch connection ID, or a unique host/name fragment")),
+			mcp.WithString("method", mcp.Required(),
+				mcp.Description("HTTP method"),
+				mcp.Enum("GET", "POST", "PUT", "PATCH", "DELETE")),
+			mcp.WithString("path", mcp.Required(),
+				mcp.Description("Endpoint path, e.g. 'indexes', 'indexes/movies/documents', 'indexes/movies/settings'")),
+			mcp.WithString("body", mcp.Description("Optional JSON request body")),
+			timeoutParam(),
+			mcp.WithDestructiveHintAnnotation(true),
+		),
+		s.handleMeiliRequest,
+	)
 }
 
 func (s *Server) handleRedisRead(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -690,4 +731,81 @@ func (s *Server) handleCouchDBExecute(ctx context.Context, req mcp.CallToolReque
 	default:
 		return mcp.NewToolResultError(fmt.Sprintf("unsupported action %q", action)), nil
 	}
+}
+
+func (s *Server) handleMeiliSearch(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := req.GetArguments()
+	connID := argStr(args, "connection_id")
+	if connID == "" {
+		return mcp.NewToolResultError("connection_id is required"), nil
+	}
+	if dbType := s.dbTypeOf(connID); !db.IsMeilisearch(dbType) {
+		return mcp.NewToolResultError(fmt.Sprintf("connection %s has db_type=%q, not Meilisearch", connID, dbType)), nil
+	}
+	action := strings.ToLower(strings.TrimSpace(argStr(args, "action")))
+	if action == "" {
+		action = "search"
+	}
+	index := strings.TrimSpace(argStr(args, "index"))
+	callCtx, cancel := callContext(ctx, args)
+	defer cancel()
+
+	switch action {
+	case "list_indices":
+		res, err := s.app.MeiliListIndices(connID)
+		return jsonResult(res, err, "Meilisearch list_indices failed")
+	case "get_settings":
+		if index == "" {
+			return mcp.NewToolResultError("index is required for action='get_settings'"), nil
+		}
+		res, err := s.app.MeiliGetSettings(connID, index)
+		return jsonResult(map[string]string{"index": index, "settings_json": res}, err, "Meilisearch get_settings failed")
+	case "search":
+		if index == "" {
+			return mcp.NewToolResultError("index is required for action='search'"), nil
+		}
+		var sortRules []string
+		if rawSort := strings.TrimSpace(argStr(args, "sort")); rawSort != "" {
+			for _, part := range strings.Split(rawSort, ",") {
+				if p := strings.TrimSpace(part); p != "" {
+					sortRules = append(sortRules, p)
+				}
+			}
+		}
+		res, err := s.app.MeiliSearchCtx(callCtx, api.MeiliSearchRequest{
+			ConnectionID: connID,
+			Index:        index,
+			Query:        argStr(args, "query"),
+			Filter:       argStr(args, "filter"),
+			Sort:         sortRules,
+			Limit:        argInt(args, "limit", 20),
+			Offset:       argInt(args, "offset", 0),
+		})
+		return jsonResult(res, err, "Meilisearch search failed")
+	default:
+		return mcp.NewToolResultError(fmt.Sprintf("unsupported action %q", action)), nil
+	}
+}
+
+func (s *Server) handleMeiliRequest(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := req.GetArguments()
+	connID := argStr(args, "connection_id")
+	method := strings.ToUpper(strings.TrimSpace(argStr(args, "method")))
+	path := strings.TrimSpace(argStr(args, "path"))
+	if connID == "" || method == "" || path == "" {
+		return mcp.NewToolResultError("connection_id, method, and path are required"), nil
+	}
+	if dbType := s.dbTypeOf(connID); !db.IsMeilisearch(dbType) {
+		return mcp.NewToolResultError(fmt.Sprintf("connection %s has db_type=%q, not Meilisearch", connID, dbType)), nil
+	}
+	callCtx, cancel := callContext(ctx, args)
+	defer cancel()
+	res, err := s.app.MeiliRequestCtx(callCtx, connID, method, path, argStr(args, "body"))
+	if err != nil {
+		return mcp.NewToolResultErrorFromErr("Meilisearch request failed", err), nil
+	}
+	if res.Error != "" {
+		return mcp.NewToolResultError("Meilisearch error: " + res.Error), nil
+	}
+	return jsonResult(res, nil, "Meilisearch request failed")
 }

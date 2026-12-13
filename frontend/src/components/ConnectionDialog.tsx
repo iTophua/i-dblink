@@ -37,6 +37,7 @@ import {
   DB_DEFAULT_PORTS,
   isElasticsearchType,
   isInfluxDBType,
+  isMeilisearchType,
   isMongoDBType,
   isPasswordOptionalType,
   isRedisType,
@@ -90,6 +91,7 @@ const DB_TYPE_OPTIONS = [
   { value: 'valkey', label: 'Valkey', descKey: 'common.dbDescValkey' },
   { value: 'mongodb', label: 'MongoDB', descKey: 'common.dbDescMongoDB' },
   { value: 'elasticsearch', label: 'Elasticsearch', descKey: 'common.dbDescElasticsearch' },
+  { value: 'meilisearch', label: 'Meilisearch', descKey: 'common.dbDescMeilisearch' },
   { value: 'influxdb', label: 'InfluxDB', descKey: 'common.dbDescInfluxDB' },
   { value: 'memcached', label: 'Memcached', descKey: 'common.dbDescMemcached' },
   { value: 'couchdb', label: 'CouchDB', descKey: 'common.dbDescCouchDB' },
@@ -127,6 +129,7 @@ const DB_SEARCH_ALIASES: Record<string, string[]> = {
   valkey: ['kv', 'cache', 'redis'],
   mongodb: ['mongo', 'doc', 'document'],
   elasticsearch: ['es', 'opensearch', 'search'],
+  meilisearch: ['meili', 'ms', 'search', 'fulltext'],
   influxdb: ['influx', 'flux', 'tsdb'],
   memcached: ['mc', 'memcache', 'cache', 'kv'],
   couchdb: ['couch', 'doc', 'document'],
@@ -149,7 +152,7 @@ const DB_CATEGORIES = [
   },
   {
     nameKey: 'common.dbCategoryNoSQL',
-    dbs: ['redis', 'valkey', 'memcached', 'mongodb', 'couchdb', 'elasticsearch', 'influxdb'],
+    dbs: ['redis', 'valkey', 'memcached', 'mongodb', 'couchdb', 'elasticsearch', 'meilisearch', 'influxdb'],
   },
   {
     nameKey: 'common.dbCategoryDistributed',
@@ -966,7 +969,9 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
                         label={
                           isInfluxDBType(dbType)
                             ? t('common.influxTokenLabel')
-                            : t('common.mainLayout.password')
+                            : isMeilisearchType(dbType)
+                              ? t('common.meilisearch.apiKeyLabel')
+                              : t('common.mainLayout.password')
                         }
                         rules={[
                           {

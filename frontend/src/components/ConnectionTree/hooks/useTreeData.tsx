@@ -36,6 +36,7 @@ import {
   isElasticsearchType,
   isInfluxDBType,
   isLeafDatabaseNoSQLType,
+  isMeilisearchType,
   isMemcachedType,
   isMongoDBType,
   isRedisType,
@@ -78,6 +79,7 @@ const PRO_BADGE_TEXT: Record<string, string> = {
   influxdb: 'Ix',
   memcached: 'MC',
   couchdb: 'CD',
+  meilisearch: 'MS',
 };
 
 function getProBadgeClass(dbType: string): string {
@@ -624,7 +626,7 @@ export function useTreeData({
                   <ThunderboltOutlined style={{ color: iconColor, fontSize: 12 }} />
                 ) : isCouchDBType(connDbType) ? (
                   <FileTextOutlined style={{ color: iconColor, fontSize: 12 }} />
-                ) : isElasticsearchType(connDbType) ? (
+                ) : isElasticsearchType(connDbType) || isMeilisearchType(connDbType) ? (
                   <SearchOutlined style={{ color: isSystemDb ? 'var(--text-tertiary)' : 'var(--color-info)', fontSize: 12 }} />
                 ) : isInfluxDBType(connDbType) ? (
                   <LineChartOutlined style={{ color: iconColor, fontSize: 12 }} />

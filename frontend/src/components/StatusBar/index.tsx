@@ -7,6 +7,7 @@ import { api, type PendingUpdateInfo, type UpdateInfo } from '../../api';
 import {
   isElasticsearchType,
   isInfluxDBType,
+  isMeilisearchType,
   isMongoDBType,
   isRedisType,
 } from '../../utils/dbTypes';
@@ -122,7 +123,8 @@ export function StatusBar({
         </Text>
         {selectedDatabase && (
           <Text>
-            {isElasticsearchType(selectedConnection?.db_type)
+            {isElasticsearchType(selectedConnection?.db_type) ||
+            isMeilisearchType(selectedConnection?.db_type)
               ? t('common.statusBar.index')
               : isInfluxDBType(selectedConnection?.db_type)
                 ? t('common.statusBar.bucket')

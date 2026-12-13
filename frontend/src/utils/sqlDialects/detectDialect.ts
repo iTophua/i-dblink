@@ -445,4 +445,5 @@ export const DB_VERSIONS: Partial<Record<DatabaseType, string[]>> = {
   influxdb: ['2.6', '2.7'],
   memcached: ['1.5', '1.6'],
   couchdb: ['2.3', '3.1', '3.2', '3.3'],
+  meilisearch: ['1.10', '1.11', '1.12'],
 };

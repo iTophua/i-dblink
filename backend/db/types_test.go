@@ -57,4 +57,7 @@ func TestSQLFamilyAndHelpers(t *testing.T) {
 	if !IsCouchDB("couchdb") || !IsNoSQL("couchdb") || DefaultPort("couchdb") != 5984 || SupportsTx("couchdb") {
 		t.Errorf("couchdb family/port/tx mismatch")
 	}
+	if !IsMeilisearch("meilisearch") || !IsNoSQL("meilisearch") || DefaultPort("meilisearch") != 7700 || SupportsTx("meilisearch") {
+		t.Errorf("meilisearch family/port/tx mismatch")
+	}
 }

@@ -48,10 +48,15 @@ func IsCouchDB(dbType string) bool {
 	return dbType == "couchdb"
 }
 
+// IsMeilisearch 判定是否为 Meilisearch 搜索引擎连接。
+func IsMeilisearch(dbType string) bool {
+	return dbType == "meilisearch"
+}
+
 // IsNoSQL 判定是否为非关系型（非 database/sql）数据库。
 func IsNoSQL(dbType string) bool {
 	return IsRedisFamily(dbType) || IsMongoDB(dbType) || IsElasticsearch(dbType) || IsInfluxDB(dbType) ||
-		IsMemcached(dbType) || IsCouchDB(dbType)
+		IsMemcached(dbType) || IsCouchDB(dbType) || IsMeilisearch(dbType)
 }
 
 // SQLFamily 将各类数据库归并到其协议与 SQL 方言家族，供 switch 统一分派：
@@ -111,6 +116,8 @@ func DefaultPort(dbType string) int {
 		return 11211
 	case "couchdb":
 		return 5984
+	case "meilisearch":
+		return 7700
 	default:
 		return 0
 	}

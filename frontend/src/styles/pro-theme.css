@@ -282,6 +282,10 @@
   background: linear-gradient(135deg, #DC2626, #B91C1C);
 }
 
+.pro-db-meilisearch {
+  background: linear-gradient(135deg, #DB2777, #9D174D);
+}
+
 .pro-db-default {
   background: linear-gradient(135deg, #475569, #334155);
 }

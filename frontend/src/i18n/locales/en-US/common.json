@@ -2853,6 +2853,37 @@
       "pathPlaceholder": "Request path, e.g. mydb/_all_docs?include_docs=true",
       "bodyPlaceholder": "Request body (JSON, optional)",
       "consoleHint": "Enter an HTTP method and path to send a CouchDB REST request."
+    },
+    "dbDescMeilisearch": "Lightning-fast open-source full-text search engine (REST API)",
+    "meilisearch": {
+      "apiKeyLabel": "Master / API Key (Optional)",
+      "openConsole": "Open Meilisearch REST Console",
+      "consoleTabTitle": "Meili REST",
+      "createIndex": "Create Index",
+      "indexUid": "Index UID",
+      "primaryKeyOptional": "Primary key (optional, e.g. id)",
+      "indexCreated": "Index \"{{name}}\" created",
+      "deleteIndex": "Delete Index",
+      "confirmDeleteIndex": "Confirm Delete Index",
+      "indexDeleted": "Index \"{{name}}\" deleted",
+      "addDocument": "Add / Update Documents",
+      "docModalHint": "Accepts a single JSON object or an array of JSON objects (include the primary key field).",
+      "docSaved": "Documents indexed",
+      "docDeleted": "Document deleted",
+      "searchTab": "Search",
+      "settingsTab": "Settings",
+      "settingsHint": "Edit index settings JSON (searchableAttributes, filterableAttributes, sortableAttributes, etc.) and save.",
+      "settingsSaved": "Index settings updated",
+      "queryPlaceholder": "Search query...",
+      "filterPlaceholder": "filter (e.g. year > 2020)",
+      "sortPlaceholder": "sort (e.g. year:desc)",
+      "hitsSummary": "~{{count}} hits · {{ms}}ms",
+      "noHits": "No matching documents",
+      "noIndexTitle": "No Meilisearch Index",
+      "noIndexDesc": "Click + above to create an index, or use the REST console",
+      "pathPlaceholder": "Endpoint path, e.g. indexes/movies/search",
+      "bodyPlaceholder": "Request body (JSON, optional)",
+      "consoleHint": "Pick an HTTP method and path to send a Meilisearch REST request."
     }
   }
 }
