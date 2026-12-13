@@ -993,6 +993,13 @@
       "readOnlyEnabled": "已开启「{{name}}」的只读保护",
       "readOnlyDisabled": "已关闭「{{name}}」的只读保护"
     },
+    "uriImport": {
+      "placeholder": "粘贴连接串快速填充，如 postgres://u:p@host/db",
+      "button": "解析并填充",
+      "success": "已按连接串填好连接信息（{{type}}）",
+      "invalid": "这不像一条连接串，请检查内容或手动填写",
+      "unsupported": "暂不支持这种连接串写法，请手动填写"
+    },
     "largeQueryWarning": "大量数据查询警告",
     "queryWithoutLimitWarning": "当前查询没有 LIMIT 限制，可能返回大量数据导致性能问题。是否继续执行？",
     "backupRestore": {

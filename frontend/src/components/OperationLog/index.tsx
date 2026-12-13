@@ -36,11 +36,7 @@ import {
   DeleteOutlined,
 } from '@ant-design/icons';
 import { api } from '../../api';
-import type {
-  OperationHistoryRecord,
-  LogFileInfo,
-  LogLineEntry,
-} from '../../types/api';
+import type { OperationHistoryRecord, LogFileInfo, LogLineEntry } from '../../types/api';
 import { useAppStore } from '../../stores/appStore';
 
 interface OperationLogProps {
@@ -163,7 +159,7 @@ export const OperationLog: React.FC<OperationLogProps> = ({
         }
       } catch {
         setDiagEntries([]);
-        setDiagMeta({ total: 0,  matched: 0, fileSize: 0 });
+        setDiagMeta({ total: 0, matched: 0, fileSize: 0 });
       } finally {
         setDiagLoading(false);
       }
@@ -566,9 +562,7 @@ export const OperationLog: React.FC<OperationLogProps> = ({
                           <span style={{ fontSize: 12, fontWeight: 600 }}>
                             {t(actionLabelMap[item.action] || item.action)}
                           </span>
-                          {connLabel && (
-                            <Tag style={{ margin: 0, fontSize: 11 }}>{connLabel}</Tag>
-                          )}
+                          {connLabel && <Tag style={{ margin: 0, fontSize: 11 }}>{connLabel}</Tag>}
                           {item.db_type && (
                             <Tag color="blue" style={{ margin: 0, fontSize: 11 }}>
                               {item.db_type.toUpperCase()}
@@ -580,14 +574,24 @@ export const OperationLog: React.FC<OperationLogProps> = ({
                           {item.success ? (
                             <Tag
                               color="success"
-                              style={{ fontSize: 11, lineHeight: '16px', padding: '0 5px', margin: 0 }}
+                              style={{
+                                fontSize: 11,
+                                lineHeight: '16px',
+                                padding: '0 5px',
+                                margin: 0,
+                              }}
                             >
                               <CheckCircleOutlined /> {t('common.success')}
                             </Tag>
                           ) : (
                             <Tag
                               color="error"
-                              style={{ fontSize: 11, lineHeight: '16px', padding: '0 5px', margin: 0 }}
+                              style={{
+                                fontSize: 11,
+                                lineHeight: '16px',
+                                padding: '0 5px',
+                                margin: 0,
+                              }}
                             >
                               <CloseCircleOutlined /> {t('common.error')}
                             </Tag>
@@ -598,7 +602,9 @@ export const OperationLog: React.FC<OperationLogProps> = ({
                             <span>{item.duration_ms}ms</span>
                           )}
                           {typeof item.affected_rows === 'number' && item.affected_rows > 0 && (
-                            <span>{t('common.operationLog.rowsUnit', { count: item.affected_rows })}</span>
+                            <span>
+                              {t('common.operationLog.rowsUnit', { count: item.affected_rows })}
+                            </span>
                           )}
                           <span>{formatTime(item.created_at)}</span>
                         </Space>
@@ -617,7 +623,8 @@ export const OperationLog: React.FC<OperationLogProps> = ({
                             whiteSpace: expanded ? 'pre-wrap' : 'nowrap',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
-                            wordBreak: 'break-all',
+                            // anywhere：优先在空白处折行，实在放不下的长标识符才从中间断
+                            overflowWrap: 'anywhere',
                           }}
                         >
                           {detailText}
@@ -633,7 +640,7 @@ export const OperationLog: React.FC<OperationLogProps> = ({
                             whiteSpace: expanded ? 'pre-wrap' : 'nowrap',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
-                            wordBreak: 'break-all',
+                            overflowWrap: 'anywhere',
                           }}
                         >
                           {item.error_message}
@@ -695,7 +702,7 @@ export const OperationLog: React.FC<OperationLogProps> = ({
                 size="small"
                 value={selectedFile || undefined}
                 onChange={(v) => setSelectedFile(v)}
-                style={{ width: 240 }}
+                style={{ width: 326 }}
                 popupMatchSelectWidth={false}
                 options={logFiles.map((f) => ({
                   value: f.name,
@@ -838,7 +845,14 @@ export const OperationLog: React.FC<OperationLogProps> = ({
                   >
                     {entry.level}
                   </Tag>
-                  <div style={{ flex: 1, minWidth: 0, wordBreak: 'break-all', whiteSpace: 'pre-wrap' }}>
+                  <div
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      overflowWrap: 'anywhere',
+                      whiteSpace: 'pre-wrap',
+                    }}
+                  >
                     {entry.timestamp && (
                       <span style={{ color: 'var(--text-tertiary)', marginRight: 8 }}>
                         {entry.timestamp}

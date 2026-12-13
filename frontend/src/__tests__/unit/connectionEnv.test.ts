@@ -52,12 +52,12 @@ describe('只读拦截错误的展示', () => {
   it('后端的只读拦截错误换成用户看得懂的话，Wails 的错误信封照样剥掉', () => {
     const blocked = 'READ_ONLY_CONNECTION: connection "prod" is in read-only mode, SQL was blocked';
     expect(getErrorMessage(new Error(blocked))).not.toContain('READ_ONLY_CONNECTION');
-    expect(getErrorMessage(`Error: BindingCallFailed: Bound method returned an error: ${blocked}`)).toBe(
-      getErrorMessage(blocked)
-    );
-    expect(isReadOnlyBlockedError(`Error: BindingCallFailed: Bound method returned an error: ${blocked}`)).toBe(
-      true
-    );
+    expect(
+      getErrorMessage(`Error: BindingCallFailed: Bound method returned an error: ${blocked}`)
+    ).toBe(getErrorMessage(blocked));
+    expect(
+      isReadOnlyBlockedError(`Error: BindingCallFailed: Bound method returned an error: ${blocked}`)
+    ).toBe(true);
   });
 
   it('其它错误的行为不变：剥信封、去首尾空白，原文保留', () => {
@@ -69,9 +69,9 @@ describe('只读拦截错误的展示', () => {
   });
 
   it('脚本里逐语句的错误文本走 localizeBackendMessage；空值返回空串', () => {
-    expect(localizeBackendMessage('READ_ONLY_CONNECTION: connection "x" is in read-only mode')).not.toContain(
-      'READ_ONLY_CONNECTION'
-    );
+    expect(
+      localizeBackendMessage('READ_ONLY_CONNECTION: connection "x" is in read-only mode')
+    ).not.toContain('READ_ONLY_CONNECTION');
     expect(localizeBackendMessage('syntax error near ;')).toBe('syntax error near ;');
     expect(localizeBackendMessage('')).toBe('');
     expect(localizeBackendMessage(undefined)).toBe('');

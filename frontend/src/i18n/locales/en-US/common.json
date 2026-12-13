@@ -977,6 +977,13 @@
       "readOnlyEnabled": "Read-only protection enabled for \"{{name}}\"",
       "readOnlyDisabled": "Read-only protection disabled for \"{{name}}\""
     },
+    "uriImport": {
+      "placeholder": "Paste a URI to fill in, e.g. postgres://u:p@host/db",
+      "button": "Fill in",
+      "success": "Connection details filled in from the URI ({{type}})",
+      "invalid": "This doesn't look like a connection string; check it or fill in the fields manually",
+      "unsupported": "This connection string format isn't supported yet; please fill in the fields manually"
+    },
     "largeQueryWarning": "Large Query Warning",
     "queryWithoutLimitWarning": "The current query has no LIMIT clause and may return a large amount of data, which could cause performance issues. Do you want to continue?",
     "backupRestore": {

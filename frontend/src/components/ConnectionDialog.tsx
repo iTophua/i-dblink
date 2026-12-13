@@ -45,6 +45,7 @@ import {
 } from '../utils/dbTypes';
 import { getErrorMessage } from '../utils/getErrorMessage';
 import { ENVIRONMENTS, normalizeEnvironment } from '../utils/connectionEnv';
+import { parseConnectionUri } from '../utils/connectionUri';
 
 export interface ConnectionFormData {
   id?: string;
@@ -295,6 +296,7 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
   const [keyFileError, setKeyFileError] = useState(false);
   const [dbType, setDbType] = useState<DatabaseType>(editingData?.dbType || 'mysql');
   const [dbTypeSearch, setDbTypeSearch] = useState('');
+  const [uriInput, setUriInput] = useState('');
   const testCancelledRef = useRef(false);
 
   const filteredCategories = useMemo(() => {
@@ -391,6 +393,41 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
       }
     },
     [editingData, form]
+  );
+
+  // 从连接串填表单。显式点「解析并填充」是整份覆盖；粘贴进来的自动填充只在主机还是空的或默认值时做
+  // （见输入框的 onPaste），免得把已经填好的内容悄悄换掉
+  const applyConnectionUri = useCallback(
+    (raw: string): boolean => {
+      const parsed = parseConnectionUri(raw);
+      if (!parsed.ok) {
+        message.warning(
+          parsed.reason === 'unsupported'
+            ? t('common.uriImport.unsupported')
+            : t('common.uriImport.invalid')
+        );
+        return false;
+      }
+      handleDbTypeChange(parsed.dbType);
+      form.setFieldsValue({
+        host: parsed.host,
+        port: parsed.port,
+        username: parsed.username,
+        database: parsed.database,
+        // 连接串里没写密码就留着不动（编辑已有连接时留空 = 沿用已存密码）
+        ...(parsed.password ? { password: parsed.password } : {}),
+        ...(parsed.dbType === 'sqlite' ? {} : { use_ssl: parsed.ssl }),
+      });
+      // 名称还空着时顺手起一个
+      if (!String(form.getFieldValue('name') || '').trim()) {
+        form.setFieldsValue({ name: parsed.database || parsed.host });
+      }
+      const label =
+        DB_TYPE_OPTIONS.find((opt) => opt.value === parsed.dbType)?.label || parsed.dbType;
+      message.success(t('common.uriImport.success', { type: label }));
+      return true;
+    },
+    [form, handleDbTypeChange, message, t]
   );
 
   const handleTestConnection = useCallback(async () => {
@@ -659,6 +696,7 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
                       <div
                         key={dbValue}
                         data-testid={`db-type-option-${dbValue}`}
+                        data-active={isActive ? 'true' : 'false'}
                         onClick={() => handleDbTypeChange(dbValue)}
                         style={{
                           display: 'flex',
@@ -870,6 +908,39 @@ export function ConnectionDialog({ open, editingData, onCancel, onSave }: Connec
             >
               {activeTab === 'general' && (
                 <>
+                  <div style={{ marginBottom: 12 }} data-testid="conn-uri-import">
+                    <Space.Compact style={{ width: '100%' }}>
+                      <GlobalInput
+                        value={uriInput}
+                        onChange={(e) => setUriInput(e.target.value)}
+                        onPaste={(e) => {
+                          const text = e.clipboardData.getData('text');
+                          const host = String(form.getFieldValue('host') || '').trim();
+                          // 主机还是空的或默认值（没东西可覆盖）时，粘贴进来的连接串直接解析填充；
+                          // 已经填过主机就只把内容留在输入框里，要覆盖得显式点按钮
+                          if (
+                            text.trim() &&
+                            (!host || host === 'localhost') &&
+                            applyConnectionUri(text)
+                          ) {
+                            e.preventDefault();
+                          }
+                        }}
+                        placeholder={t('common.uriImport.placeholder')}
+                        onPressEnter={() => applyConnectionUri(uriInput)}
+                        allowClear
+                        data-testid="conn-uri-input"
+                      />
+                      <AntButton
+                        data-testid="conn-uri-import-btn"
+                        disabled={!uriInput.trim()}
+                        onClick={() => applyConnectionUri(uriInput)}
+                      >
+                        {t('common.uriImport.button')}
+                      </AntButton>
+                    </Space.Compact>
+                  </div>
+
                   <Form.Item
                     name="name"
                     label={t('common.connectionName')}

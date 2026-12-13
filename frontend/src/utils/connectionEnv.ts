@@ -82,8 +82,6 @@ export function environmentMeta(value?: string | null): EnvironmentMeta | undefi
   return ENVIRONMENTS.find((meta) => meta.value === normalized);
 }
 
-export function isReadOnlyConnection(
-  conn?: Pick<ConnectionOutput, 'read_only'> | null
-): boolean {
+export function isReadOnlyConnection(conn?: Pick<ConnectionOutput, 'read_only'> | null): boolean {
   return !!conn?.read_only;
 }

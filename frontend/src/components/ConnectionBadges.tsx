@@ -30,10 +30,8 @@ export const EnvBadge: React.FC<EnvBadgeProps> = ({ environment, style }) => {
   const { t } = useTranslation();
   const meta = environmentMeta(environment);
   if (!meta) return null;
-  return (
-    <span style={{ ...badgeStyle(meta.color, meta.bg), ...style }}>{t(meta.shortKey)}</span>
-  );
-}
+  return <span style={{ ...badgeStyle(meta.color, meta.bg), ...style }}>{t(meta.shortKey)}</span>;
+};
 
 interface ReadOnlyLockProps {
   style?: React.CSSProperties;
