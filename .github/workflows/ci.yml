@@ -1,16 +1,17 @@
 name: CI
 
+# 仅在 PR 合入 main、tag 发版流水线调用（workflow_call）或手动触发时运行；
+# 直接向 main 分支推送提交不触发构建。
 on:
-  push:
-    branches:
-      - main
   pull_request:
     branches:
       - main
+  workflow_call:
+  workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -19,6 +20,7 @@ jobs:
   frontend:
     name: Frontend Check
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -37,13 +39,32 @@ jobs:
           cache: 'pnpm'
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      - name: Install Wails CLI & generate TS bindings
+      - name: Resolve Go bin path
+        id: go-bin
+        run: |
+          DIR="$(go env GOPATH)/bin"
+          echo "dir=${DIR}" >> "$GITHUB_OUTPUT"
+          echo "${DIR}" >> "$GITHUB_PATH"
+
+      - name: Cache Wails CLI
+        id: cache-wails
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-bin.outputs.dir }}/wails3
+          key: wails3-${{ runner.os }}-${{ runner.arch }}-go1.27-v3.1.0
+
+      - name: Install Wails CLI
+        if: steps.cache-wails.outputs.cache-hit != 'true'
+        env:
+          CGO_ENABLED: '0'
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+
+      - name: Generate TS bindings
         env:
           CGO_ENABLED: '0'
         run: |
           mkdir -p frontend/dist && touch frontend/dist/.keep
-          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-          "$(go env GOPATH)/bin/wails3" generate bindings -f '-tags purego' -ts -i
+          wails3 generate bindings -f '-tags purego' -ts -i
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -87,6 +108,7 @@ jobs:
   backend:
     name: Backend Check
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -112,3 +134,10 @@ jobs:
 
       - name: Go test
         run: go test ./... -count=1
+
+      - name: Verify pure-Go Windows cross-compile
+        env:
+          CGO_ENABLED: '0'
+          GOOS: windows
+          GOARCH: amd64
+        run: go build -tags purego -o /dev/null .

@@ -15,9 +15,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    name: Verify
+    uses: ./.github/workflows/ci.yml
+
   build-macos:
     name: Build macOS
+    needs: [verify]
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -39,10 +45,23 @@ jobs:
           cache: 'pnpm'
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      - name: Install Wails CLI
+      - name: Resolve Go bin path
+        id: go-bin
         run: |
-          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          DIR="$(go env GOPATH)/bin"
+          echo "dir=${DIR}" >> "$GITHUB_OUTPUT"
+          echo "${DIR}" >> "$GITHUB_PATH"
+
+      - name: Cache Wails CLI
+        id: cache-wails
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-bin.outputs.dir }}/wails3
+          key: wails3-${{ runner.os }}-${{ runner.arch }}-go1.27-v3.1.0
+
+      - name: Install Wails CLI
+        if: steps.cache-wails.outputs.cache-hit != 'true'
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -89,7 +108,9 @@ jobs:
 
   build-windows:
     name: Build Windows
+    needs: [verify]
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -114,11 +135,25 @@ jobs:
           cache: 'pnpm'
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      - name: Install Wails CLI
+      - name: Resolve Go bin path
+        id: go-bin
         shell: pwsh
         run: |
-          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-          "$(go env GOPATH)\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $dir = "$(go env GOPATH)\bin"
+          "dir=$dir" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          $dir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Cache Wails CLI
+        id: cache-wails
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-bin.outputs.dir }}\wails3.exe
+          key: wails3-${{ runner.os }}-${{ runner.arch }}-go1.27-v3.1.0
+
+      - name: Install Wails CLI
+        if: steps.cache-wails.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
       - name: Install NSIS
         shell: pwsh
@@ -151,7 +186,9 @@ jobs:
 
   build-linux:
     name: Build Linux
+    needs: [verify]
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -190,10 +227,23 @@ jobs:
             desktop-file-utils \
             adwaita-icon-theme
 
-      - name: Install Wails CLI
+      - name: Resolve Go bin path
+        id: go-bin
         run: |
-          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          DIR="$(go env GOPATH)/bin"
+          echo "dir=${DIR}" >> "$GITHUB_OUTPUT"
+          echo "${DIR}" >> "$GITHUB_PATH"
+
+      - name: Cache Wails CLI
+        id: cache-wails
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.go-bin.outputs.dir }}/wails3
+          key: wails3-${{ runner.os }}-${{ runner.arch }}-go1.27-v3.1.0
+
+      - name: Install Wails CLI
+        if: steps.cache-wails.outputs.cache-hit != 'true'
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -239,6 +289,7 @@ jobs:
     name: Publish Release
     needs: [build-macos, build-windows, build-linux]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:

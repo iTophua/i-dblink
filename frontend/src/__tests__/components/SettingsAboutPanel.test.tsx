@@ -357,10 +357,11 @@ describe('SettingsDialog 分类重构与关于页', () => {
     await waitFor(() => {
       expect(onChecked).toHaveBeenCalledWith(SAMPLE_UPDATE);
       expect(screen.getByTestId('about-update-status-badge')).toHaveTextContent(/需要更新|Update available/);
-      expect(screen.getByRole('button', { name: /下载并更新|Download & Update/ })).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /下载并更新|Download & Update/ }));
+    const downloadBtn = screen.getByRole('button', { name: /下载并更新|Download & Update/ });
+    expect(downloadBtn).toBeInTheDocument();
+    fireEvent.click(downloadBtn);
     act(() => {
       progressHandler?.({
         data: {

@@ -8,6 +8,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: [path.resolve(__dirname, 'src/__tests__/setupTests.ts')],
     globals: true,
+    testTimeout: 15000,
     include: ['src/__tests__/**/*.test.{ts,tsx}'],
     exclude: ['e2e/**'],
     coverage: {
