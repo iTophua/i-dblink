@@ -42,7 +42,12 @@ function filterDatabasesByConfig(
 export function useConnectionManager({ tabPanelRef }: UseConnectionManagerParams) {
   const { t } = useTranslation();
 
-  const [selectedConnectionId, setSelectedConnectionId] = useState<string | null>(null);
+  // 重启后恢复上次选中的连接：只是恢复连接树的高亮和状态栏，连接本身仍是断开状态。
+  // 真实对外暴露的值会对照已加载的连接列表核对（见下方 effectiveSelectedConnectionId），
+  // 已删掉的连接不会被选中
+  const [rawSelectedConnectionId, setSelectedConnectionId] = useState<string | null>(
+    () => useWorkspaceStore.getState().selectedConnectionId || null
+  );
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
   const [selectedDatabase, setSelectedDatabase] = useState<string | undefined>();
   const [selectedSchema, setSelectedSchema] = useState<string | undefined>();
@@ -100,6 +105,20 @@ export function useConnectionManager({ tabPanelRef }: UseConnectionManagerParams
   const { groups, saveGroup, deleteGroup } = useGroups();
 
   const { getTables, refreshTables, getDatabases, getColumns, getIndexes } = useDatabase();
+
+  // 连接列表不为空且不含上次记下的连接（比如换了数据目录或连接被删掉），就按未选中算，
+  // 免得新开的查询标签页挂在一个不存在的连接上。列表还没加载完时先留着，等连接回来
+  const selectedConnectionId =
+    rawSelectedConnectionId &&
+    connections.length > 0 &&
+    !connections.some((c) => c.id === rawSelectedConnectionId)
+      ? null
+      : rawSelectedConnectionId;
+
+  // 选中的连接跟着工作区存下来，重启后恢复高亮
+  useEffect(() => {
+    useWorkspaceStore.getState().updateWorkspace({ selectedConnectionId });
+  }, [selectedConnectionId]);
 
   // Handler wrappers for ConnectionTree
   const handleSaveConnection = useCallback(

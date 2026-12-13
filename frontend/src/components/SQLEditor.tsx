@@ -74,6 +74,8 @@ interface SQLEditorProps {
   tabKey?: string;
   /** 是否为当前显示的标签页（默认 true）。菜单 / 快捷键的执行、保存只由当前页响应 */
   isActive?: boolean;
+  /** 编辑中的正文有变化：工作区据此保存草稿，重启后恢复 */
+  onDraftChange?: (sql: string) => void;
 }
 
 /** 消息面板：错误高亮、自动滚到最新、一键复制全部 */
@@ -140,6 +142,7 @@ export function SQLEditor({
   onQueryStatusChange,
   tabKey,
   isActive = true,
+  onDraftChange,
 }: SQLEditorProps) {
   const { t } = useTranslation();
   const { message } = App.useApp();
@@ -169,6 +172,15 @@ export function SQLEditor({
     [connections]
   );
   const [sql, setSql] = useState(defaultQuery || '');
+  // 把编辑中的正文报给工作区（保存草稿用）。回调经 ref 转发：调用方每次渲染都传新的箭头函数，
+  // 放进依赖里会让下面这个 effect 白跑一遍
+  const onDraftChangeRef = useRef(onDraftChange);
+  useEffect(() => {
+    onDraftChangeRef.current = onDraftChange;
+  }, [onDraftChange]);
+  useEffect(() => {
+    onDraftChangeRef.current?.(sql);
+  }, [sql]);
   const [snippetManagerOpen, setSnippetManagerOpen] = useState(false);
   const [historyPanelVisible, setHistoryPanelVisible] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);

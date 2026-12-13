@@ -58,6 +58,7 @@ import type { TableInfo, DatabaseType, ColumnInfo, ObjectTypeFilter } from '../.
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useAppStore } from '../../stores/appStore';
 import { EnvBadge, ReadOnlyLock } from '../ConnectionBadges';
+import { draftForPersist, remapTabKeys, viewDefTabKey } from '../../utils/workspaceRestore';
 import { api } from '../../api';
 import { getErrorMessage } from '../../utils/getErrorMessage';
 import { SplitView } from './SplitView';
@@ -375,6 +376,12 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
   const [openedUsersTabs, setOpenedUsersTabs] = useState<OpenedUsersTab[]>([]);
   const [activeKey, setActiveKey] = useState('objects');
   const isRestoredRef = useRef(false);
+  // 各 SQL 标签页编辑中的正文，重启后用它恢复草稿。不走 state：每次按键都 setState 会让整个
+  // 标签区重渲染；保存工作区时从这里取
+  const sqlDraftsRef = useRef<Record<string, string>>({});
+  // 恢复出来的标签页 key。恢复后的第一帧各个标签列表还是空的，清理分屏 key 的 effect
+  // 要把它们算作「仍然存在」，否则刚恢复的分屏会被当成过期清掉
+  const restoredKeysRef = useRef<Set<string> | null>(null);
 
   // Split view state
   const [splitMode, setSplitMode] = useState<'none' | 'horizontal' | 'vertical'>(
@@ -418,47 +425,82 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
     if (
       ws.openedTables.length > 0 ||
       ws.openedSqlTabs.length > 0 ||
-      ws.openedDesignerTabs.length > 0
+      ws.openedDesignerTabs.length > 0 ||
+      ws.openedViewDefTabs.length > 0
     ) {
-      // 重新生成 SQL Tab 的 key 避免时间戳冲突
+      // 重新生成 SQL Tab 的 key 避免时间戳冲突；旧 key → 新 key 的对应关系用来恢复
+      // 激活的标签页和分屏（它们存的还是旧 key）
+      const keyMap: Record<string, string> = {};
       const restoredSqlTabs = ws.openedSqlTabs.map((t) => {
+        const newKey = `sql-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        keyMap[t.key] = newKey;
         const connName = t.connectionId
           ? connections.find((c) => c.id === t.connectionId)?.name || t.connectionId
           : undefined;
+        // 上次编辑到一半的正文
+        const draft = t.content || undefined;
+        sqlDraftsRef.current[newKey] = draft || '';
         return {
           ...t,
-          key: `sql-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          key: newKey,
           connectionName: connName,
-          defaultQuery: t.content || undefined,
+          defaultQuery: draft,
           createdAt: Date.now(),
         };
       });
+      // 视图定义 Tab 保存时不存 key，按连接、库、视图名重新拼
+      const viewDefKeys = ws.openedViewDefTabs.map((t) =>
+        viewDefTabKey(t.viewName, t.database, t.connectionId)
+      );
+      const restoredViewDefTabs = ws.openedViewDefTabs.map((t, i) => ({
+        ...t,
+        key: viewDefKeys[i],
+        createdAt: Date.now(),
+      }));
       setOpenedTables(
         ws.openedTables.map((t) => ({ ...t, isDirty: false, createdAt: Date.now() }))
       );
       setOpenedSqlTabs(restoredSqlTabs);
       setOpenedDesignerTabs(ws.openedDesignerTabs.map((t) => ({ ...t, createdAt: Date.now() })));
+      setOpenedViewDefTabs(restoredViewDefTabs);
       // 只有当 activeKey 对应的 tab 存在时才激活，否则默认 objects
-      const validKeys = new Set([
+      const validKeys = new Set<string>([
         'objects',
         ...ws.openedTables.map((t) =>
           getDataTabKey({ name: t.name, database: t.database, connectionId: t.connectionId })
         ),
         ...restoredSqlTabs.map((t) => t.key),
         ...ws.openedDesignerTabs.map((t) => t.key),
+        ...viewDefKeys,
       ]);
-      setActiveKey(validKeys.has(ws.activeKey) ? ws.activeKey : 'objects');
+      restoredKeysRef.current = new Set([...restoredSqlTabs.map((t) => t.key), ...viewDefKeys]);
+      const restoredActiveKey = keyMap[ws.activeKey] ?? ws.activeKey;
+      setActiveKey(validKeys.has(restoredActiveKey) ? restoredActiveKey : 'objects');
+      const secondary = remapTabKeys(
+        (ws.secondaryTabKeys || []).filter(Boolean),
+        keyMap,
+        validKeys
+      );
+      const restoredSecondaryActive = keyMap[ws.secondaryActiveKey] ?? ws.secondaryActiveKey;
+      setSecondaryTabKeys(secondary);
+      setSecondaryActiveKey(
+        secondary.includes(restoredSecondaryActive) ? restoredSecondaryActive : ''
+      );
     }
     isRestoredRef.current = true;
-  }, [getDataTabKey]);
+  }, [getDataTabKey, connections]);
 
-  // 保存工作区到 store（debounced）
-  useEffect(() => {
+  // 把当前工作区写进 store：标签列表变化和 SQL 正文变化都会触发（防抖）。
+  // 写失败（localStorage 满了）只记一笔，不能让定时器抛出未处理的错误
+  const writeWorkspace = useCallback(() => {
     if (!isRestoredRef.current) return;
-    const timer = setTimeout(() => {
+    try {
       useWorkspaceStore.getState().updateWorkspace({
         openedTables: openedTables.map(({ isDirty, ...rest }) => rest),
-        openedSqlTabs: openedSqlTabs.map(({ defaultQuery: _dp, ...rest }) => rest),
+        openedSqlTabs: openedSqlTabs.map(({ defaultQuery, ...rest }) => ({
+          ...rest,
+          content: draftForPersist(sqlDraftsRef.current[rest.key] ?? defaultQuery),
+        })),
         openedDesignerTabs,
         openedViewDefTabs: openedViewDefTabs.map(({ key: _k, ...rest }) => rest),
         activeKey,
@@ -467,18 +509,60 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
         secondaryActiveKey,
         secondaryTabKeys,
       });
-    }, 500);
-    return () => clearTimeout(timer);
+    } catch (err) {
+      console.warn('Failed to persist workspace:', err);
+    }
   }, [
     openedTables,
     openedSqlTabs,
     openedDesignerTabs,
+    openedViewDefTabs,
     activeKey,
     splitMode,
     splitRatio,
     secondaryActiveKey,
     secondaryTabKeys,
   ]);
+
+  const writeWorkspaceRef = useRef(writeWorkspace);
+  useEffect(() => {
+    writeWorkspaceRef.current = writeWorkspace;
+  }, [writeWorkspace]);
+
+  // 防抖 500ms。用全局 setTimeout：测试里靠假计时器推进
+  const persistTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const schedulePersist = useCallback(() => {
+    clearTimeout(persistTimerRef.current);
+    persistTimerRef.current = setTimeout(() => writeWorkspaceRef.current(), 500);
+  }, []);
+
+  useEffect(() => {
+    schedulePersist();
+    return () => clearTimeout(persistTimerRef.current);
+  }, [schedulePersist, writeWorkspace]);
+
+  // SQL 正文变化：只记到 ref 里再触发一次防抖保存，不经过 state
+  const handleSqlDraftChange = useCallback(
+    (tabKey: string, sql: string) => {
+      sqlDraftsRef.current[tabKey] = sql;
+      schedulePersist();
+    },
+    [schedulePersist]
+  );
+
+  // 页面即将卸载（退出应用、更新后重启）：还没到时间的保存立刻做掉
+  useEffect(() => {
+    const flush = () => {
+      clearTimeout(persistTimerRef.current);
+      writeWorkspaceRef.current();
+    };
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('beforeunload', flush);
+    };
+  }, []);
 
   // 清理 secondaryTabKeys 中已关闭的标签
   useEffect(() => {
@@ -489,6 +573,13 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
       ...openedDesignerTabs.map((t) => t.key),
       ...openedViewDefTabs.map((t) => t.key),
     ]);
+    // 恢复工作区的那一帧标签列表还没落地：等恢复出的标签全部出现在 allKeys 里再解除保护，
+    // 否则挂载首帧就会把刚恢复的分屏当成过期的清掉
+    if (restoredKeysRef.current) {
+      const allLanded = [...restoredKeysRef.current].every((k) => allKeys.has(k));
+      if (!allLanded) return;
+      restoredKeysRef.current = null;
+    }
     const stale = secondaryTabKeys.filter((k) => !allKeys.has(k));
     if (stale.length > 0) {
       setSecondaryTabKeys((prev) => prev.filter((k) => allKeys.has(k)));
@@ -1975,6 +2066,7 @@ export const TabPanel = forwardRef<TabPanelRef, TabPanelProps>(function TabPanel
                 connectionId={sqlTab.connectionId || selectedConnectionId}
                 database={sqlTab.database}
                 defaultQuery={sqlTab.defaultQuery}
+                onDraftChange={(sql) => handleSqlDraftChange(sqlTab.key, sql)}
                 dbType={getDbType(sqlTab.connectionId || selectedConnectionId)}
                 availableDatabasesByConnection={availableDatabasesByConnection}
                 onConnectionDatabaseChange={(newConnId, newDb) => {

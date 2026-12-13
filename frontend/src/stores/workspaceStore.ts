@@ -57,6 +57,8 @@ export interface WorkspaceSnapshot {
   secondaryActiveKey: string;
   secondaryTabKeys: string[];
   recentDatabases: RecentDatabaseEntry[];
+  /** 重启前在连接树里选中的连接（只恢复高亮；连接本身还是断开状态） */
+  selectedConnectionId: string | null;
 }
 
 const MAX_RECENT_DATABASES = 10;
@@ -80,9 +82,10 @@ const defaultWorkspace: WorkspaceSnapshot = {
   secondaryActiveKey: '',
   secondaryTabKeys: [],
   recentDatabases: [],
+  selectedConnectionId: null,
 };
 
-const VERSION = 7;
+const VERSION = 8;
 
 function migrate(state: unknown, version: number | undefined): Partial<WorkspaceState> {
   const s = state as Record<string, unknown>;
@@ -121,6 +124,7 @@ function migrate(state: unknown, version: number | undefined): Partial<Workspace
     // v7: 添加最近使用数据库
     s.recentDatabases = [];
   }
+  // v8: 添加选中的连接；旧数据没有这一项，末尾和 defaultWorkspace 合并后是 null
   // 确保返回完整的 defaultWorkspace 结构
   return { ...defaultWorkspace, ...s } as unknown as WorkspaceSnapshot;
 }
