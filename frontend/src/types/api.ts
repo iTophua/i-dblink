@@ -665,3 +665,80 @@ export interface MeiliRequestResponse {
   execution_time_ms: number;
   error?: string;
 }
+
+// ── 数据库备份与恢复（backend/api/backup.go） ──
+
+export interface BackupToolCheckResponse {
+  available: boolean;
+  path?: string;
+  builtin_supported?: boolean;
+  cli_available?: boolean;
+  cli_path?: string;
+  cli_tool_name?: string;
+  restore_cli_available?: boolean;
+  restore_cli_path?: string;
+  restore_cli_tool_name?: string;
+  default_ext?: string;
+  error?: string;
+}
+
+export interface BackupOptions {
+  connection_id: string;
+  database: string;
+  tables?: string[];
+  include_structure: boolean;
+  include_data: boolean;
+  include_drop: boolean;
+  include_views: boolean;
+  compress: boolean;
+  engine?: 'auto' | 'builtin' | 'cli';
+  file_path: string;
+}
+
+export interface BackupProgress {
+  phase: 'preparing' | 'running' | 'done';
+  current: number;
+  total: number;
+  current_object?: string;
+  rows_processed: number;
+  bytes_written: number;
+}
+
+export interface BackupResult {
+  file_path: string;
+  engine_used: string;
+  tables_backed_up: number;
+  rows_written: number;
+  bytes_written: number;
+  elapsed_ms: number;
+  compressed: boolean;
+  warnings?: string[];
+}
+
+export interface RestoreOptions {
+  connection_id: string;
+  database: string;
+  file_path: string;
+  engine?: 'auto' | 'builtin' | 'cli';
+  stop_on_error: boolean;
+  drop_existing: boolean;
+}
+
+export interface RestoreProgress {
+  phase: 'preparing' | 'running' | 'done';
+  bytes_read: number;
+  total_bytes: number;
+  statements_executed: number;
+  statements_failed: number;
+  current_object?: string;
+}
+
+export interface RestoreResult {
+  engine_used: string;
+  statements_executed: number;
+  statements_failed: number;
+  documents_restored?: number;
+  elapsed_ms: number;
+  warnings?: string[];
+  errors?: string[];
+}

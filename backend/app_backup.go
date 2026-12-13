@@ -1,14 +1,23 @@
 package backend
 
 import (
+	"context"
 	"encoding/json"
+	"time"
 
 	"idblink/backend/api"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // ==================== 备份恢复 ====================
 
-// CheckBackupTool 检测备份工具
+type BackupOptions = api.BackupOptions
+type BackupResult = api.BackupResult
+type RestoreOptions = api.RestoreOptions
+type RestoreResult = api.RestoreResult
+
+// CheckBackupTool 检测数据库类型的内置引擎与系统 CLI 可用性。
 func (a *App) CheckBackupTool(dbType string) (map[string]interface{}, error) {
 	req := api.BackupToolCheckRequest{DbType: dbType}
 	respBytes, err := callHandler(a.handler.CheckBackupTool, req)
@@ -23,53 +32,116 @@ func (a *App) CheckBackupTool(dbType string) (map[string]interface{}, error) {
 	return result, nil
 }
 
-// BackupDatabase 备份数据库
+// BackupDatabase 备份数据库（保留旧签名兼容）
 func (a *App) BackupDatabase(connectionID string, database string, tables []string, includeStructure bool, includeData bool, filePath string) (map[string]interface{}, error) {
-	if err := a.ensureConnected(connectionID); err != nil {
-		return nil, err
-	}
-
-	req := api.BackupRequest{
+	res, err := a.BackupDatabaseWithOptions(BackupOptions{
 		ConnectionID:     connectionID,
 		Database:         database,
 		Tables:           tables,
 		IncludeStructure: includeStructure,
 		IncludeData:      includeData,
+		IncludeDrop:      true,
+		IncludeViews:     includeStructure,
 		FilePath:         filePath,
-	}
-
-	respBytes, err := callHandler(a.handler.Backup, req)
+	})
 	if err != nil {
 		return nil, err
 	}
-
-	var result map[string]interface{}
-	if err := json.Unmarshal(respBytes, &result); err != nil {
-		return nil, err
-	}
-	return result, nil
+	b, _ := json.Marshal(res)
+	var out map[string]interface{}
+	_ = json.Unmarshal(b, &out)
+	return out, nil
 }
 
-// RestoreDatabase 恢复数据库
-func (a *App) RestoreDatabase(connectionID string, database string, filePath string) (map[string]interface{}, error) {
-	if err := a.ensureConnected(connectionID); err != nil {
-		return nil, err
+// BackupDatabaseWithOptions 增强版备份：支持内置纯 Go 引擎/系统 CLI、gzip 压缩、实时进度事件（backup-progress）与中途取消。
+func (a *App) BackupDatabaseWithOptions(opts BackupOptions) (BackupResult, error) {
+	if err := a.ensureConnected(opts.ConnectionID); err != nil {
+		return BackupResult{}, err
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	a.backupMu.Lock()
+	if a.backupCancel != nil {
+		a.backupCancel()
+	}
+	a.backupCancel = cancel
+	a.backupMu.Unlock()
+	defer func() {
+		cancel()
+		a.backupMu.Lock()
+		a.backupCancel = nil
+		a.backupMu.Unlock()
+	}()
 
-	req := api.RestoreRequest{
+	var lastEmit time.Time
+	emit := func(p api.BackupProgress) {
+		now := time.Now()
+		if p.Phase == "running" && now.Sub(lastEmit) < 120*time.Millisecond {
+			return
+		}
+		lastEmit = now
+		if wApp := application.Get(); wApp != nil {
+			wApp.Event.Emit("backup-progress", p)
+		}
+	}
+	return api.BackupToFile(ctx, a.dbManager, opts, emit)
+}
+
+// RestoreDatabase 恢复数据库（保留旧签名兼容）
+func (a *App) RestoreDatabase(connectionID string, database string, filePath string) (map[string]interface{}, error) {
+	res, err := a.RestoreDatabaseWithOptions(RestoreOptions{
 		ConnectionID: connectionID,
 		Database:     database,
 		FilePath:     filePath,
-	}
-
-	respBytes, err := callHandler(a.handler.Restore, req)
+		StopOnError:  true,
+	})
 	if err != nil {
 		return nil, err
 	}
+	b, _ := json.Marshal(res)
+	var out map[string]interface{}
+	_ = json.Unmarshal(b, &out)
+	return out, nil
+}
 
-	var result map[string]interface{}
-	if err := json.Unmarshal(respBytes, &result); err != nil {
-		return nil, err
+// RestoreDatabaseWithOptions 增强版恢复：支持 .sql/.sql.gz/PG .dump/SQLite .db/MongoDB .json(.gz)、实时进度事件（restore-progress）与中途取消。
+func (a *App) RestoreDatabaseWithOptions(opts RestoreOptions) (RestoreResult, error) {
+	if err := a.ensureConnected(opts.ConnectionID); err != nil {
+		return RestoreResult{}, err
 	}
-	return result, nil
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	a.backupMu.Lock()
+	if a.backupCancel != nil {
+		a.backupCancel()
+	}
+	a.backupCancel = cancel
+	a.backupMu.Unlock()
+	defer func() {
+		cancel()
+		a.backupMu.Lock()
+		a.backupCancel = nil
+		a.backupMu.Unlock()
+	}()
+
+	var lastEmit time.Time
+	emit := func(p api.RestoreProgress) {
+		now := time.Now()
+		if p.Phase == "running" && now.Sub(lastEmit) < 120*time.Millisecond {
+			return
+		}
+		lastEmit = now
+		if wApp := application.Get(); wApp != nil {
+			wApp.Event.Emit("restore-progress", p)
+		}
+	}
+	return api.RestoreFromFile(ctx, a.dbManager, opts, emit)
+}
+
+// CancelBackupRestore 取消当前正在进行的备份或恢复任务。
+func (a *App) CancelBackupRestore() {
+	a.backupMu.Lock()
+	cancel := a.backupCancel
+	a.backupMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 }

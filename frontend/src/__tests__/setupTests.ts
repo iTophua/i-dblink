@@ -58,9 +58,32 @@ export const mockDumpDatabaseToFile = vi.fn().mockResolvedValue({
   elapsed_ms: 10,
 });
 export const mockCancelDumpSQL = vi.fn().mockResolvedValue(undefined);
-export const mockCheckBackupTool = vi.fn().mockResolvedValue({ available: false });
+export const mockCheckBackupTool = vi.fn().mockResolvedValue({
+  available: true,
+  builtin_supported: true,
+  cli_available: false,
+  default_ext: '.sql',
+});
 export const mockBackupDatabase = vi.fn().mockResolvedValue({});
+export const mockBackupDatabaseWithOptions = vi.fn().mockResolvedValue({
+  file_path: '/tmp/backup.sql',
+  engine_used: 'builtin',
+  tables_backed_up: 2,
+  rows_written: 10,
+  bytes_written: 1024,
+  elapsed_ms: 50,
+  compressed: false,
+});
 export const mockRestoreDatabase = vi.fn().mockResolvedValue({});
+export const mockRestoreDatabaseWithOptions = vi.fn().mockResolvedValue({
+  engine_used: 'builtin',
+  statements_executed: 5,
+  statements_failed: 0,
+  elapsed_ms: 40,
+});
+export const mockCancelBackupRestore = vi.fn().mockResolvedValue(undefined);
+export const mockSaveBackupFileDialog = vi.fn().mockResolvedValue('/tmp/backup.sql');
+export const mockOpenBackupFileDialog = vi.fn().mockResolvedValue('/tmp/backup.sql');
 export const mockGetUsers = vi.fn().mockResolvedValue({});
 export const mockGetUserPrivileges = vi.fn().mockResolvedValue({});
 export const mockGetTablePrivileges = vi.fn().mockResolvedValue([]);
@@ -357,7 +380,12 @@ vi.mock('../../bindings/idblink/backend/app', () => ({
   CancelDumpSQL: mockCancelDumpSQL,
   CheckBackupTool: mockCheckBackupTool,
   BackupDatabase: mockBackupDatabase,
+  BackupDatabaseWithOptions: mockBackupDatabaseWithOptions,
   RestoreDatabase: mockRestoreDatabase,
+  RestoreDatabaseWithOptions: mockRestoreDatabaseWithOptions,
+  CancelBackupRestore: mockCancelBackupRestore,
+  SaveBackupFileDialog: mockSaveBackupFileDialog,
+  OpenBackupFileDialog: mockOpenBackupFileDialog,
   GetUsers: mockGetUsers,
   GetUserPrivileges: mockGetUserPrivileges,
   GetTablePrivileges: mockGetTablePrivileges,

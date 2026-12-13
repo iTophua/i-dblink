@@ -1,8 +1,10 @@
 import { Browser, Events } from '@wailsio/runtime';
 import {
   BackupDatabase,
+  BackupDatabaseWithOptions,
   BatchImport,
   BeginTransaction,
+  CancelBackupRestore,
   CancelDumpSQL,
   CancelUpdateDownload,
   CheckBackupTool,
@@ -68,8 +70,10 @@ import {
   QuitApp,
   RenameTable,
   RestoreDatabase,
+  RestoreDatabaseWithOptions,
   RevokePrivilege,
   RollbackTransaction,
+  SaveBackupFileDialog,
   SaveConnection,
   SaveGroup,
   SaveSnippet,
@@ -80,6 +84,7 @@ import {
   SetMenuLanguage,
   SetShortcutRecording,
   ShowDevTools,
+  OpenBackupFileDialog,
   OpenResultPopup,
   SaveSqlFileDialog,
   SaveStartupTheme,
@@ -204,6 +209,11 @@ import type {
   MeiliSearchRequest,
   MeiliSearchResponse,
   MeiliRequestResponse,
+  BackupToolCheckResponse,
+  BackupOptions,
+  BackupResult,
+  RestoreOptions,
+  RestoreResult,
 } from '../types/api';
 
 /**
@@ -955,11 +965,9 @@ export const api = {
     );
   },
 
-  async checkBackupTool(
-    dbType: string
-  ): Promise<{ available: boolean; path?: string; error?: string }> {
+  async checkBackupTool(dbType: string): Promise<BackupToolCheckResponse> {
     const result = await CheckBackupTool(dbType);
-    return result as unknown as { available: boolean; path?: string; error?: string };
+    return (result ?? { available: false }) as unknown as BackupToolCheckResponse;
   },
 
   async backup(params: {
@@ -981,6 +989,13 @@ export const api = {
     return result as unknown as { file_path?: string; error?: string };
   },
 
+  async backupWithOptions(opts: BackupOptions): Promise<BackupResult> {
+    const result = await BackupDatabaseWithOptions(
+      opts as unknown as Parameters<typeof BackupDatabaseWithOptions>[0]
+    );
+    return result as unknown as BackupResult;
+  },
+
   async restore(params: {
     connectionId: string;
     database: string;
@@ -988,6 +1003,29 @@ export const api = {
   }): Promise<{ error?: string }> {
     const result = await RestoreDatabase(params.connectionId, params.database, params.filePath);
     return result as unknown as { error?: string };
+  },
+
+  async restoreWithOptions(opts: RestoreOptions): Promise<RestoreResult> {
+    const result = await RestoreDatabaseWithOptions(
+      opts as unknown as Parameters<typeof RestoreDatabaseWithOptions>[0]
+    );
+    return result as unknown as RestoreResult;
+  },
+
+  async cancelBackupRestore(): Promise<void> {
+    await CancelBackupRestore();
+  },
+
+  async saveBackupFileDialog(
+    defaultName: string,
+    dbType: string,
+    compressed = false
+  ): Promise<string> {
+    return (await SaveBackupFileDialog(defaultName, dbType, compressed)) ?? '';
+  },
+
+  async openBackupFileDialog(dbType: string): Promise<string> {
+    return (await OpenBackupFileDialog(dbType)) ?? '';
   },
 
   async getUsers(connectionId: string, database?: string): Promise<any> {

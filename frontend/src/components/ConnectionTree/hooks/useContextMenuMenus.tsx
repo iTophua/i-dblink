@@ -759,6 +759,9 @@ export function useContextMenuMenus(
             { key: 'refresh-db', label: t('common.refresh'), icon: <ReloadOutlined /> },
             { key: 'copy-name', label: t('common.tree.copyName'), icon: <CopyOutlined /> },
             { type: 'divider' },
+            { key: 'backup-db', label: t('common.backupDatabaseMenu'), icon: <DownloadOutlined /> },
+            { key: 'restore-db', label: t('common.restoreDatabaseMenu') },
+            { type: 'divider' },
             {
               key: 'drop-database',
               label: t('common.tree.dropDatabase'),
@@ -774,6 +777,14 @@ export function useContextMenuMenus(
               callbacks.onDatabaseRefresh?.(connId, dbName);
             } else if (key === 'copy-name') {
               copyText(dbName);
+            } else if (key === 'backup-db') {
+              dialogSetters.setBackupRestoreTarget({ connId, database: dbName });
+              dialogSetters.setBackupRestoreMode('backup');
+              dialogSetters.setBackupRestoreOpen(true);
+            } else if (key === 'restore-db') {
+              dialogSetters.setBackupRestoreTarget({ connId, database: dbName });
+              dialogSetters.setBackupRestoreMode('restore');
+              dialogSetters.setBackupRestoreOpen(true);
             } else if (key === 'create-collection') {
               promptCreateMongoCollection({
                 connectionId: connId,

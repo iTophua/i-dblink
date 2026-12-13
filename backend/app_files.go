@@ -80,6 +80,54 @@ func (a *App) SaveSqlFileDialog(defaultName string) (string, error) {
 		PromptForSingleSelection()
 }
 
+// SaveBackupFileDialog 原生「保存备份文件」对话框，按数据库类型与压缩选项匹配过滤器。
+func (a *App) SaveBackupFileDialog(defaultName string, dbType string, compressed bool) (string, error) {
+	app := application.Get()
+	if app == nil {
+		return "", fmt.Errorf("应用未运行")
+	}
+	dlg := app.Dialog.SaveFile().
+		SetFilename(defaultName).
+		CanCreateDirectories(true)
+	switch {
+	case dbType == "mongodb":
+		if compressed {
+			dlg.AddFilter("MongoDB 压缩归档", "*.json.gz;*.gz")
+		} else {
+			dlg.AddFilter("MongoDB JSON 归档", "*.json")
+		}
+	case dbType == "sqlite":
+		dlg.AddFilter("SQLite 数据库 / SQL 备份", "*.db;*.sqlite;*.sql;*.sql.gz")
+	case compressed:
+		dlg.AddFilter("Gzip SQL 备份", "*.sql.gz;*.gz")
+	default:
+		dlg.AddFilter("数据库备份文件", "*.sql;*.sql.gz;*.dump;*.backup")
+	}
+	dlg.AddFilter("所有文件", "*.*")
+	return dlg.PromptForSingleSelection()
+}
+
+// OpenBackupFileDialog 原生「选择备份文件」对话框，返回所选路径（取消返回空串）。
+func (a *App) OpenBackupFileDialog(dbType string) (string, error) {
+	app := application.Get()
+	if app == nil {
+		return "", fmt.Errorf("应用未运行")
+	}
+	dlg := app.Dialog.OpenFile().
+		CanChooseFiles(true).
+		CanChooseDirectories(false)
+	switch {
+	case dbType == "mongodb":
+		dlg.AddFilter("MongoDB 备份归档", "*.json;*.json.gz;*.gz")
+	case dbType == "sqlite":
+		dlg.AddFilter("SQLite 备份文件", "*.db;*.sqlite;*.sqlite3;*.sql;*.sql.gz;*.gz")
+	default:
+		dlg.AddFilter("数据库备份文件", "*.sql;*.sql.gz;*.gz;*.dump;*.backup")
+	}
+	dlg.AddFilter("所有文件", "*.*")
+	return dlg.PromptForSingleSelection()
+}
+
 // exportFileFilter 按导出格式给出原生保存对话框的过滤器（显示名;分号分隔模式）
 func exportFileFilter(format string) (string, string) {
 	switch format {

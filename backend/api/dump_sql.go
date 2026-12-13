@@ -2,9 +2,11 @@ package api
 
 import (
 	"bufio"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,7 +27,8 @@ type DumpSQLOptions struct {
 	IncludeViews    bool     `json:"include_views"`      // 是否包含视图定义
 	BatchInsertSize int      `json:"batch_insert_size"`  // 每条 INSERT 合并的行数（默认 100）
 	MaxRowsPerTable int64    `json:"max_rows_per_table"` // 单表最大导出行数（0 表示不限制）
-	Path            string   `json:"path"`               // 输出 .sql 文件路径
+	Compress        bool     `json:"compress,omitempty"` // 是否启用 Gzip 压缩（.gz 后缀也会自动压缩）
+	Path            string   `json:"path"`               // 输出 .sql / .sql.gz 文件路径
 }
 
 // DumpSQLProgress SQL 转储进度事件负载。
@@ -238,14 +241,23 @@ func DumpDatabaseToFile(
 		return DumpSQLResult{}, fmt.Errorf("failed to open output file: %w", err)
 	}
 	succeeded := false
+	var gzWriter *gzip.Writer
+	var dest io.Writer = f
+	if opts.Compress || strings.HasSuffix(strings.ToLower(opts.Path), ".gz") {
+		gzWriter = gzip.NewWriter(f)
+		dest = gzWriter
+	}
 	defer func() {
 		if !succeeded {
+			if gzWriter != nil {
+				_ = gzWriter.Close()
+			}
 			_ = f.Close()
 			_ = os.Remove(tmpPath)
 		}
 	}()
 
-	cw := &countingWriter{w: bufio.NewWriterSize(f, 64*1024)}
+	cw := &countingWriter{w: bufio.NewWriterSize(dest, 64*1024)}
 	start := time.Now()
 	var totalRows int64
 	var warnings []string
@@ -431,6 +443,11 @@ func DumpDatabaseToFile(
 	if err := cw.Flush(); err != nil {
 		return DumpSQLResult{}, fmt.Errorf("failed to flush output file: %w", err)
 	}
+	if gzWriter != nil {
+		if err := gzWriter.Close(); err != nil {
+			return DumpSQLResult{}, fmt.Errorf("failed to close gzip stream: %w", err)
+		}
+	}
 	if err := f.Close(); err != nil {
 		return DumpSQLResult{}, fmt.Errorf("failed to close output file: %w", err)
 	}
@@ -440,13 +457,18 @@ func DumpDatabaseToFile(
 	}
 	succeeded = true
 
+	finalBytes := cw.n
+	if st, statErr := os.Stat(opts.Path); statErr == nil {
+		finalBytes = st.Size()
+	}
+
 	if onProgress != nil {
 		onProgress(DumpSQLProgress{
 			Phase:        "done",
 			TableIndex:   totalObjects,
 			TotalTables:  totalObjects,
 			RowsWritten:  totalRows,
-			BytesWritten: cw.n,
+			BytesWritten: finalBytes,
 		})
 	}
 
@@ -455,7 +477,7 @@ func DumpDatabaseToFile(
 		TablesDumped: tablesDumped,
 		ViewsDumped:  viewsDumped,
 		RowsWritten:  totalRows,
-		BytesWritten: cw.n,
+		BytesWritten: finalBytes,
 		ElapsedMs:    time.Since(start).Milliseconds(),
 		Warnings:     warnings,
 	}, nil

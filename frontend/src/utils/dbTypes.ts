@@ -64,6 +64,15 @@ export function isLeafDatabaseNoSQLType(dbType?: string | null): boolean {
 }
 
 /**
+ * 是否支持整库备份与恢复（全部 SQL 数据库 + MongoDB，内置纯 Go 引擎零依赖开箱可用）。
+ */
+export function isBackupSupportedType(dbType?: string | null): boolean {
+  if (!dbType) return false;
+  if (isMongoDBType(dbType)) return true;
+  return !isNoSQLType(dbType);
+}
+
+/**
  * 能否从连接树上直接删库（和后端 dropDatabaseSupported 保持一致）。
  * SQLite 的库是本地文件，Oracle / 达梦的删库要走挂载等步骤，都不提供
  */

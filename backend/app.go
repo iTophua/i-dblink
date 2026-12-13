@@ -150,6 +150,10 @@ type App struct {
 	dumpMu     sync.Mutex
 	dumpCancel context.CancelFunc
 
+	// 数据库备份/恢复取消句柄
+	backupMu     sync.Mutex
+	backupCancel context.CancelFunc
+
 	// 连接增删/连接状态变化回调（main 注入：刷新托盘快速连接菜单）
 	connectionsChanged func()
 
