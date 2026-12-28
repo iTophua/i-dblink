@@ -286,7 +286,7 @@ func (m *Manager) Connect(connectionID string, req ConnectArgs) error {
 	var pingErr error
 	for attempt := 0; ; attempt++ {
 		pingTimeoutCtx, cancel := context.WithTimeout(pingCtx, 15*time.Second)
-		pingErr = db.PingContext(pingTimeoutCtx)
+		pingErr = pingDatabase(pingTimeoutCtx, db, req.DbType)
 		cancel()
 		if pingErr == nil || pingCtx.Err() != nil {
 			break
@@ -1314,6 +1314,14 @@ func isTransientNetworkError(err error) bool {
 	// 丢弃——无法精确区分"网络未就绪"与"服务器不可达"。对这类拨号阶段错误
 	// 一律按瞬时处理重试：最坏多等 ~3.5s 才报错，换来首连自动恢复。
 	return strings.Contains(err.Error(), "dial address")
+}
+
+// pingDatabase 确认连接真的可用。TDengine 的 REST 驱动 Ping 什么都不发，要改发一条真实的查询
+func pingDatabase(ctx context.Context, database *sql.DB, dbType string) error {
+	if dbType == "tdengine" {
+		return pingTDengine(ctx, database)
+	}
+	return database.PingContext(ctx)
 }
 
 func openDB(args ConnectArgs) (*sql.DB, error) {
