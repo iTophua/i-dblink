@@ -430,6 +430,17 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
   掉），以前照样报成功并清掉编辑标记。MySQL 的 UPDATE 只数「值真的变了」的行，所以 UPDATE 报 0 行时
   回头 `SELECT COUNT(*)` 确认行还在不在；影响行数未知时不判。结果集提交是逐条执行的，已落库的编辑
   立刻从待提交状态里移除，中途失败后再提交不会把已落库的 INSERT 再执行一遍
+- **在线更新的下载 / 安装状态统一归 `useAppUpdater`**（`frontend/src/hooks/useAppUpdater.ts`）：状态栏
+  徽章、更新弹窗（`UpdateDialog`）和设置「关于」页只读它给出的 `quickUpdateStatus` / `downloadProgress`
+  / `downloadResult` / `installResult` / `updateFailure`，动作走 `startUpdateDownload` /
+  `cancelUpdateDownload` / `retryInstallUpdate` / `installPendingUpdate`；流程停在收尾态（安装失败待
+  重试 `ready` / 安装完成但不需要重启，如打开 DMG、定位安装包 `installed`）时关闭弹窗或离开关于页
+  调 `resetFinishedUpdate` 回到空闲。2026-12-28 之前弹窗和关于页
+  各自订阅进度事件、各自调 `downloadUpdate` 并在卸载（关弹窗 / 切 tab）时 `cancelUpdateDownload`：
+  关掉弹窗下载就被取消，重新打开从 0 开始，状态栏徽章卡在「下载中 0%」（取消事件的 payload 全是 0，
+  而 `quickUpdateStatus` 没被复位）。现在只有点「取消下载」才取消；关弹窗 / 切页签下载继续在后台跑，
+  重开直接恢复进度。`update-download-progress` 只在 hook 里监听一次；`cancelled` / `error` 阶段要把
+  状态复位到 `idle`，服务端没给 `Content-Length`（`total<=0`）时用更新信息里的 `asset_size` 兜底算百分比
 - **复制表的 DDL 改写按标识符来**（`utils/ddlCopy.rewriteDDLForCopy`）：只改「表」和 `CONSTRAINT /
   KEY / INDEX` 后面的对象名（名字里按 `_` 分段后等于表名的那一段），列名、注释、默认值不动。此前是
   整段子串替换：把 `user` 复制成 `user_copy`，列 `user_name` 也被改成 `user_copy_name`。数据复制的
