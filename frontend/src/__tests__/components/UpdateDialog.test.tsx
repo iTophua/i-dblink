@@ -1,5 +1,14 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act, cleanup, renderHook } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+  cleanup,
+  renderHook,
+} from '@testing-library/react';
+import { StrictMode, useState } from 'react';
 import { Browser, Events } from '@wailsio/runtime';
 import {
   mockCheckForUpdate,
@@ -57,6 +66,76 @@ const SAMPLE_UPDATE: UpdateInfo = {
   published_at: '2026-12-12T08:00:00Z',
 };
 
+// 与 MainLayout 相同的接线：更新流程状态统一放在 useAppUpdater，弹窗和状态栏只做展示
+function UpdaterHarness({
+  onUpdateChecked,
+  onSkipVersion,
+}: {
+  onUpdateChecked?: (info: UpdateInfo) => void;
+  onSkipVersion?: (version: string) => void;
+} = {}) {
+  const updater = useAppUpdater();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <StatusBar
+        selectedConnectionId={null}
+        connections={[]}
+        selectedTable={null}
+        appVersion={updater.appVersion}
+        availableUpdate={updater.availableUpdate}
+        pendingUpdate={updater.pendingUpdate}
+        quickUpdateStatus={updater.quickUpdateStatus}
+        downloadProgress={updater.downloadProgress}
+        onQuickUpdate={() => {
+          void updater.triggerQuickUpdate().then((outcome) => {
+            if (outcome.openDialog) setOpen(true);
+          });
+        }}
+        onOpenUpdateDialog={() => setOpen(true)}
+      />
+      <UpdateDialog
+        open={open}
+        onClose={() => {
+          setOpen(false);
+          updater.resetFinishedUpdate();
+        }}
+        initialInfo={updater.availableUpdate}
+        lastCheckedInfo={updater.lastCheckedInfo}
+        pendingUpdate={updater.pendingUpdate}
+        externalStatus={updater.quickUpdateStatus}
+        externalProgress={updater.downloadProgress}
+        externalDownloadResult={updater.downloadResult}
+        externalInstallResult={updater.installResult}
+        externalFailure={updater.updateFailure}
+        onStartDownload={updater.startUpdateDownload}
+        onCancelDownload={updater.cancelUpdateDownload}
+        onRetryInstall={updater.retryInstallUpdate}
+        onInstallPending={updater.installPendingUpdate}
+        onUpdateChecked={(info) => {
+          updater.recordCheckedInfo(info);
+          onUpdateChecked?.(info);
+        }}
+        onSkipVersion={(version) => {
+          updater.skipVersion(version);
+          onSkipVersion?.(version);
+        }}
+      />
+    </>
+  );
+}
+
+function mockProgressEvent(): (data: unknown) => void {
+  let progressHandler: ((ev: { data: unknown }) => void) | undefined;
+  vi.mocked(Events.On).mockImplementation((eventName, cb) => {
+    if (eventName === 'update-download-progress') {
+      progressHandler = cb as (ev: { data: unknown }) => void;
+    }
+    return vi.fn();
+  });
+  return (data: unknown) => progressHandler?.({ data });
+}
+
 describe('UpdateDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -68,14 +147,7 @@ describe('UpdateDialog', () => {
   });
 
   it('发现新版本后支持完整下载、校验并触发安装重启', async () => {
-    let progressHandler: ((ev: { data: unknown }) => void) | undefined;
-    vi.mocked(Events.On).mockImplementation((eventName, cb) => {
-      if (eventName === 'update-download-progress') {
-        progressHandler = cb as (ev: { data: unknown }) => void;
-      }
-      return vi.fn();
-    });
-
+    const emitProgress = mockProgressEvent();
     mockCheckForUpdate.mockResolvedValueOnce(SAMPLE_UPDATE);
 
     let resolveDownload!: (val: unknown) => void;
@@ -91,11 +163,14 @@ describe('UpdateDialog', () => {
     });
 
     const onChecked = vi.fn();
-    render(<UpdateDialog open onClose={vi.fn()} onUpdateChecked={onChecked} />);
+    render(<UpdaterHarness onUpdateChecked={onChecked} />);
+
+    // 点击状态栏版本号打开更新弹窗，未缓存检查结果时会自动检查一次
+    fireEvent.click(screen.getByTestId('status-app-version'));
 
     // 展示版本号、资产信息与 Markdown 更新日志
     await waitFor(() => {
-      expect(screen.getByText('v0.1.0')).toBeInTheDocument();
+      expect(screen.getAllByText('v0.1.0').length).toBeGreaterThan(0);
       expect(screen.getByText('v0.2.0')).toBeInTheDocument();
     });
     expect(screen.getByText(/iDBLink-macos\.zip/)).toBeInTheDocument();
@@ -110,19 +185,18 @@ describe('UpdateDialog', () => {
       SAMPLE_UPDATE.checksum_url
     );
 
-    // 推送进度事件
+    // 推送进度事件：弹窗与状态栏徽章同步展示进度
     act(() => {
-      progressHandler?.({
-        data: {
-          phase: 'downloading',
-          downloaded: 9 * 1024 * 1024,
-          total: 18 * 1024 * 1024,
-          percent: 50,
-          speed_bytes: 3 * 1024 * 1024,
-        },
+      emitProgress({
+        phase: 'downloading',
+        downloaded: 9 * 1024 * 1024,
+        total: 18 * 1024 * 1024,
+        percent: 50,
+        speed_bytes: 3 * 1024 * 1024,
       });
     });
-    expect(screen.getByText(/50%/)).toBeInTheDocument();
+    expect(screen.getAllByText(/50%/).length).toBeGreaterThan(0);
+    expect(screen.getByTestId('status-update-badge')).toHaveTextContent('50%');
 
     // 完成下载与 SHA256 校验后自动直接触发安装重启（无需再次点击）
     await act(async () => {
@@ -143,6 +217,8 @@ describe('UpdateDialog', () => {
   });
 
   it('已后台暂存更新时直接展示立即重启更新按钮', async () => {
+    localStorage.setItem('idblink-update-last-info', JSON.stringify(SAMPLE_UPDATE));
+    mockGetAppVersion.mockResolvedValue('0.1.0');
     const pending: PendingUpdateInfo = {
       version: 'v0.2.0',
       asset_name: 'iDBLink-macos-arm64.zip',
@@ -152,18 +228,22 @@ describe('UpdateDialog', () => {
       install_mode: 'replace_restart',
       ready_at: '2026-12-12T12:00:00Z',
     };
+    mockGetPendingUpdate.mockResolvedValueOnce(pending);
     mockInstallPendingUpdate.mockResolvedValueOnce({
       action: 'restarting',
       message: '正在替换应用并重启到新版本...',
     });
 
-    render(
-      <UpdateDialog open onClose={vi.fn()} initialInfo={SAMPLE_UPDATE} pendingUpdate={pending} />
-    );
+    render(<UpdaterHarness />);
+    fireEvent.click(screen.getByTestId('status-app-version'));
 
-    fireEvent.click(screen.getByRole('button', { name: /立即重启更新|Restart to Update/ }));
+    const restartBtn = await screen.findByRole('button', {
+      name: /立即重启更新|Restart to Update/,
+    });
+    fireEvent.click(restartBtn);
     await waitFor(() => {
       expect(mockInstallPendingUpdate).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('正在替换应用并重启到新版本...')).toBeInTheDocument();
     });
   });
 
@@ -172,12 +252,7 @@ describe('UpdateDialog', () => {
     const onSkip = vi.fn();
 
     render(
-      <UpdateDialog
-        open
-        onClose={onClose}
-        initialInfo={SAMPLE_UPDATE}
-        onSkipVersion={onSkip}
-      />
+      <UpdateDialog open onClose={onClose} initialInfo={SAMPLE_UPDATE} onSkipVersion={onSkip} />
     );
 
     // 复用 initialInfo，不应重复发检查请求
@@ -202,17 +277,265 @@ describe('UpdateDialog', () => {
     await waitFor(() => {
       expect(screen.getByText(/当前已是最新版本|already on the latest/)).toBeInTheDocument();
     });
-    expect(screen.queryByRole('button', { name: /立即下载更新|Download Update/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /立即下载更新|Download Update/ })
+    ).not.toBeInTheDocument();
   });
 
-  it('下载中点击取消会调用 CancelUpdateDownload', async () => {
+  it('下载中点击取消会调用 CancelUpdateDownload，取消后状态栏不会停在下载中 0%', async () => {
+    localStorage.setItem('idblink-update-last-info', JSON.stringify(SAMPLE_UPDATE));
+    mockGetAppVersion.mockResolvedValue('0.1.0');
+    const emitProgress = mockProgressEvent();
+
+    let rejectDownload!: (err: unknown) => void;
+    mockDownloadUpdate.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectDownload = reject;
+        })
+    );
+
+    render(<UpdaterHarness />);
+    fireEvent.click(screen.getByTestId('status-app-version'));
+    fireEvent.click(await screen.findByRole('button', { name: /下载并更新|Download & Update/ }));
+
+    act(() => {
+      emitProgress({
+        phase: 'downloading',
+        downloaded: 5 * 1024 * 1024,
+        total: 18 * 1024 * 1024,
+        percent: 27,
+        speed_bytes: 1024,
+      });
+    });
+    expect(screen.getByTestId('status-update-badge')).toHaveTextContent('27%');
+
+    fireEvent.click(screen.getByRole('button', { name: /取消下载|Cancel Download/ }));
+    expect(mockCancelUpdateDownload).toHaveBeenCalledTimes(1);
+
+    // 后端取消：先推 cancelled 事件，再让下载 Promise 拒绝
+    await act(async () => {
+      emitProgress({ phase: 'cancelled' });
+      rejectDownload(new Error('context canceled'));
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /下载并更新|Download & Update/ })
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('status-update-badge')).not.toHaveTextContent('下载中');
+    });
+  });
+
+  it('关闭更新弹窗不取消下载，重新打开后仍显示实时进度', async () => {
+    localStorage.setItem('idblink-update-last-info', JSON.stringify(SAMPLE_UPDATE));
+    mockGetAppVersion.mockResolvedValue('0.1.0');
+    const emitProgress = mockProgressEvent();
+
+    let resolveDownload!: (val: unknown) => void;
+    mockDownloadUpdate.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveDownload = resolve;
+        })
+    );
+    mockInstallUpdate.mockResolvedValueOnce({
+      action: 'restarting',
+      message: '正在替换应用并重启到新版本...',
+    });
+
+    render(<UpdaterHarness />);
+    fireEvent.click(screen.getByTestId('status-app-version'));
+    fireEvent.click(await screen.findByRole('button', { name: /下载并更新|Download & Update/ }));
+
+    act(() => {
+      emitProgress({
+        phase: 'downloading',
+        downloaded: 10 * 1024 * 1024,
+        total: 25 * 1024 * 1024,
+        percent: 40,
+        speed_bytes: 1024 * 1024,
+      });
+    });
+    // 弹窗内的下载由状态栏左侧的版本徽章同步展示真实百分比
+    expect(screen.getByTestId('status-update-badge')).toHaveTextContent('40%');
+
+    // 关闭弹窗（右上角关闭按钮）：不取消下载，进度继续保留在状态栏
+    const closeBtn = document.querySelector('.ant-modal-close') as HTMLElement;
+    expect(closeBtn).toBeTruthy();
+    fireEvent.click(closeBtn);
+    await waitFor(() => expect(screen.queryByText(/正在下载更新包/)).not.toBeInTheDocument());
+    expect(mockCancelUpdateDownload).not.toHaveBeenCalled();
+    expect(screen.getByTestId('status-update-badge')).toHaveTextContent('40%');
+
+    // 重新打开：直接恢复实时进度，而不是从 0 重新开始
+    fireEvent.click(screen.getByTestId('status-app-version'));
+    await waitFor(() => {
+      expect(screen.getByText(/正在下载更新包/)).toBeInTheDocument();
+      expect(screen.getByText(/10\.0 MB \/ 25\.0 MB/)).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('status-update-badge')).toHaveTextContent('40%');
+
+    act(() => {
+      emitProgress({
+        phase: 'downloading',
+        downloaded: 20 * 1024 * 1024,
+        total: 25 * 1024 * 1024,
+        percent: 80,
+        speed_bytes: 1024 * 1024,
+      });
+    });
+    await waitFor(() => expect(screen.getByTestId('status-update-badge')).toHaveTextContent('80%'));
+
+    await act(async () => {
+      resolveDownload({
+        file_path: '/tmp/idblink-update/iDBLink-macos.zip',
+        asset_name: 'iDBLink-macos.zip',
+        verified: true,
+        can_auto_install: true,
+        install_mode: 'replace_restart',
+      });
+    });
+    await waitFor(() => {
+      expect(mockInstallUpdate).toHaveBeenCalledWith('/tmp/idblink-update/iDBLink-macos.zip');
+      expect(screen.getByText('正在替换应用并重启到新版本...')).toBeInTheDocument();
+    });
+  });
+
+  it('安装完成且不重启应用时，关闭弹窗后重新打开可以再次下载', async () => {
+    localStorage.setItem('idblink-update-last-info', JSON.stringify(SAMPLE_UPDATE));
+    mockGetAppVersion.mockResolvedValue('0.1.0');
+    mockDownloadUpdate.mockResolvedValueOnce({
+      file_path: '/tmp/idblink-update/iDBLink-macos.zip',
+      asset_name: 'iDBLink-macos.zip',
+      verified: true,
+      can_auto_install: true,
+      install_mode: 'replace_restart',
+    });
+    mockInstallUpdate.mockResolvedValueOnce({
+      action: 'revealed',
+      message: '当前运行位置不支持自动覆盖，已在 Finder 中定位安装包',
+    });
+
+    render(<UpdaterHarness />);
+    fireEvent.click(screen.getByTestId('status-app-version'));
+    fireEvent.click(await screen.findByRole('button', { name: /下载并更新|Download & Update/ }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('当前运行位置不支持自动覆盖，已在 Finder 中定位安装包')
+      ).toBeInTheDocument();
+    });
+
+    // 关闭弹窗时收尾回到空闲态，重新打开后可以再次下载更新
+    const closeBtn = document.querySelector('.ant-modal-close') as HTMLElement;
+    fireEvent.click(closeBtn);
+    await waitFor(() => expect(screen.queryByText(/正在下载更新包/)).not.toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('status-app-version'));
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /下载并更新|Download & Update/ })
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('开发模式 StrictMode 下自动检查不会被重复挂载打断', async () => {
+    // StrictMode 会挂载 → 清理 → 再挂载，两次 effect 各发一次检查
+    mockCheckForUpdate.mockResolvedValueOnce(SAMPLE_UPDATE).mockResolvedValueOnce(SAMPLE_UPDATE);
+    render(
+      <StrictMode>
+        <UpdateDialog open onClose={vi.fn()} />
+      </StrictMode>
+    );
+    await waitFor(() => {
+      expect(screen.getByText('v0.2.0')).toBeInTheDocument();
+    });
+  });
+
+  it('安装失败后关闭弹窗会收尾，重新打开可以重新下载', async () => {
+    localStorage.setItem('idblink-update-last-info', JSON.stringify(SAMPLE_UPDATE));
+    mockGetAppVersion.mockResolvedValue('0.1.0');
+    mockDownloadUpdate.mockResolvedValueOnce({
+      file_path: '/tmp/idblink-update/iDBLink-macos.zip',
+      asset_name: 'iDBLink-macos.zip',
+      verified: true,
+      can_auto_install: true,
+      install_mode: 'replace_restart',
+    });
+    mockInstallUpdate.mockRejectedValueOnce(new Error('应用目录不可写'));
+
+    render(<UpdaterHarness />);
+    fireEvent.click(screen.getByTestId('status-app-version'));
+    fireEvent.click(await screen.findByRole('button', { name: /下载并更新|Download & Update/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/应用目录不可写/)).toBeInTheDocument();
+    });
+
+    const closeBtn = document.querySelector('.ant-modal-close') as HTMLElement;
+    fireEvent.click(closeBtn);
+    await waitFor(() => expect(screen.queryByText(/应用目录不可写/)).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId('status-app-version'));
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /下载并更新|Download & Update/ })
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('下载失败后重新检查会清掉旧的失败提示', async () => {
+    localStorage.setItem('idblink-update-last-info', JSON.stringify(SAMPLE_UPDATE));
+    mockGetAppVersion.mockResolvedValue('0.1.0');
+    mockDownloadUpdate.mockRejectedValueOnce(new Error('网络中断'));
+
+    render(<UpdaterHarness />);
+    fireEvent.click(screen.getByTestId('status-app-version'));
+    fireEvent.click(await screen.findByRole('button', { name: /下载并更新|Download & Update/ }));
+    await waitFor(() => {
+      expect(screen.getByText(/网络中断/)).toBeInTheDocument();
+    });
+
+    let resolveCheck!: (val: unknown) => void;
+    mockCheckForUpdate.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCheck = resolve;
+        })
+    );
+    fireEvent.click(screen.getByRole('button', { name: /重新检查|Recheck/ }));
+    await waitFor(() => expect(mockCheckForUpdate).toHaveBeenCalled());
+    await act(async () => {
+      resolveCheck(SAMPLE_UPDATE);
+    });
+    await waitFor(() => {
+      expect(screen.queryByText(/网络中断/)).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /下载并更新|Download & Update/ })
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('服务端未给总大小时按更新信息里的安装包大小计算百分比', async () => {
+    localStorage.setItem('idblink-update-last-info', JSON.stringify(SAMPLE_UPDATE));
+    mockGetAppVersion.mockResolvedValue('0.1.0');
+    const emitProgress = mockProgressEvent();
     mockDownloadUpdate.mockImplementationOnce(() => new Promise(() => {}));
 
-    render(<UpdateDialog open onClose={vi.fn()} initialInfo={SAMPLE_UPDATE} />);
-    fireEvent.click(screen.getByRole('button', { name: /下载并更新|Download & Update/ }));
-    fireEvent.click(screen.getByRole('button', { name: /取消下载|Cancel Download/ }));
+    render(<UpdaterHarness />);
+    fireEvent.click(screen.getByTestId('status-app-version'));
+    fireEvent.click(await screen.findByRole('button', { name: /下载并更新|Download & Update/ }));
 
-    expect(mockCancelUpdateDownload).toHaveBeenCalledTimes(1);
+    act(() => {
+      emitProgress({
+        phase: 'downloading',
+        downloaded: 9 * 1024 * 1024,
+        total: 0,
+        percent: 0,
+        speed_bytes: 1024 * 1024,
+      });
+    });
+    expect(screen.getByTestId('status-update-badge')).toHaveTextContent('50%');
   });
 });
 

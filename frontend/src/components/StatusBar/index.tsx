@@ -265,7 +265,10 @@ export function StatusBar({
         )}
         {!isConnected && <Text style={{ fontSize: 11 }}>UTF-8</Text>}
         {(() => {
-          const isBusy = quickUpdateStatus !== 'idle';
+          const isBusy =
+            quickUpdateStatus === 'downloading' ||
+            quickUpdateStatus === 'verifying' ||
+            quickUpdateStatus === 'installing';
           const handleUpdateClick = onQuickUpdate ?? onOpenUpdateDialog;
           const targetVersion =
             pendingUpdate?.version || availableUpdate?.latest_version || '';

@@ -37,7 +37,15 @@ import {
   UndoOutlined,
 } from '@ant-design/icons';
 import { useAIStore } from '../stores/aiStore';
-import { api, EventsOn, type PendingUpdateInfo, type UpdateInfo } from '../api';
+import {
+  api,
+  EventsOn,
+  type DownloadUpdateResult,
+  type InstallUpdateResult,
+  type PendingUpdateInfo,
+  type UpdateDownloadProgress,
+  type UpdateInfo,
+} from '../api';
 import {
   useSettingsStore,
   normalizeSettingsTab,
@@ -45,6 +53,12 @@ import {
   type SettingsTab,
 } from '../stores/settingsStore';
 import { SettingsAboutPanel } from './SettingsAboutPanel';
+import type {
+  QuickUpdateOutcome,
+  QuickUpdateStatus,
+  StartUpdateDownloadInput,
+  UpdateFailure,
+} from '../hooks/useAppUpdater';
 import { THEME_PRESETS_LIST, THEMES, type ThemePreset } from '../styles/theme';
 import {
   MENU_SHORTCUTS,
@@ -168,6 +182,16 @@ interface SettingsDialogProps {
   availableUpdate?: UpdateInfo | null;
   lastCheckedInfo?: UpdateInfo | null;
   pendingUpdate?: PendingUpdateInfo | null;
+  quickUpdateStatus?: QuickUpdateStatus;
+  downloadProgress?: UpdateDownloadProgress | null;
+  downloadResult?: DownloadUpdateResult | null;
+  installResult?: InstallUpdateResult | null;
+  updateFailure?: UpdateFailure | null;
+  onStartDownload?: (input: StartUpdateDownloadInput) => Promise<QuickUpdateOutcome>;
+  onCancelDownload?: () => void;
+  onRetryInstall?: () => Promise<QuickUpdateOutcome>;
+  onInstallPending?: () => Promise<QuickUpdateOutcome>;
+  onDismissFinished?: () => void;
   onUpdateChecked?: (info: UpdateInfo) => void;
 }
 
@@ -402,6 +426,16 @@ export function SettingsDialog({
   availableUpdate,
   lastCheckedInfo,
   pendingUpdate,
+  quickUpdateStatus,
+  downloadProgress,
+  downloadResult,
+  installResult,
+  updateFailure,
+  onStartDownload,
+  onCancelDownload,
+  onRetryInstall,
+  onInstallPending,
+  onDismissFinished,
   onUpdateChecked,
 }: SettingsDialogProps) {
   const updateSettings = useSettingsStore((s) => s.updateSettings);
@@ -766,6 +800,16 @@ export function SettingsDialog({
                 availableUpdate={availableUpdate}
                 lastCheckedInfo={lastCheckedInfo}
                 pendingUpdate={pendingUpdate}
+                externalStatus={quickUpdateStatus}
+                externalProgress={downloadProgress}
+                externalDownloadResult={downloadResult}
+                externalInstallResult={installResult}
+                externalFailure={updateFailure}
+                onStartDownload={onStartDownload}
+                onCancelDownload={onCancelDownload}
+                onRetryInstall={onRetryInstall}
+                onInstallPending={onInstallPending}
+                onDismissFinished={onDismissFinished}
                 onUpdateChecked={onUpdateChecked}
               />
             )}

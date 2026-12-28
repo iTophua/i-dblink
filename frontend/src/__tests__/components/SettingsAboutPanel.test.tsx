@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { Browser, Events } from '@wailsio/runtime';
 import {
   mockCheckForUpdate,
@@ -8,13 +9,39 @@ import {
   mockInstallPendingUpdate,
   mockGetReleaseHistory,
   mockSetShortcutRecording,
+  mockCancelUpdateDownload,
 } from '../setupTests';
 import '../../i18n';
 import { SettingsDialog } from '../../components/SettingsDialog';
 import { useSettingsStore, normalizeSettingsTab, getGridRowHeight } from '../../stores/settingsStore';
+import { useAppUpdater } from '../../hooks/useAppUpdater';
 import { useMenuShortcuts } from '../../hooks/useMenuShortcuts';
 import { isShortcutRecording } from '../../utils/shortcutRecorder';
 import type { PendingUpdateInfo, ReleaseNoteItem, UpdateInfo } from '../../api';
+
+// 与 MainLayout 相同的接线：下载 / 安装状态统一由 useAppUpdater 维护
+function SettingsDialogWithUpdater(props: ComponentProps<typeof SettingsDialog>) {
+  const updater = useAppUpdater();
+  return (
+    <SettingsDialog
+      {...props}
+      quickUpdateStatus={updater.quickUpdateStatus}
+      downloadProgress={updater.downloadProgress}
+      downloadResult={updater.downloadResult}
+      installResult={updater.installResult}
+      updateFailure={updater.updateFailure}
+      onStartDownload={updater.startUpdateDownload}
+      onCancelDownload={updater.cancelUpdateDownload}
+      onRetryInstall={updater.retryInstallUpdate}
+      onInstallPending={updater.installPendingUpdate}
+      onDismissFinished={updater.resetFinishedUpdate}
+      onUpdateChecked={(info) => {
+        updater.recordCheckedInfo(info);
+        props.onUpdateChecked?.(info);
+      }}
+    />
+  );
+}
 
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
@@ -304,7 +331,7 @@ describe('SettingsDialog 分类重构与关于页', () => {
 
     const onChecked = vi.fn();
     render(
-      <SettingsDialog
+      <SettingsDialogWithUpdater
         open
         onCancel={vi.fn()}
         appVersion="0.1.0"
@@ -393,6 +420,54 @@ describe('SettingsDialog 分类重构与关于页', () => {
     });
   });
 
+  it('关于页切换页签不取消下载，切回后仍显示实时进度', async () => {
+    let progressHandler: ((ev: { data: unknown }) => void) | undefined;
+    vi.mocked(Events.On).mockImplementation((eventName, cb) => {
+      if (eventName === 'update-download-progress') {
+        progressHandler = cb as (ev: { data: unknown }) => void;
+      }
+      return vi.fn();
+    });
+    mockGetReleaseHistory.mockResolvedValue(SAMPLE_RELEASES);
+    mockDownloadUpdate.mockImplementationOnce(() => new Promise(() => {}));
+
+    render(
+      <SettingsDialogWithUpdater
+        open
+        onCancel={vi.fn()}
+        appVersion="0.1.0"
+        availableUpdate={SAMPLE_UPDATE}
+        lastCheckedInfo={SAMPLE_UPDATE}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '关于' }));
+    fireEvent.click(await screen.findByRole('button', { name: /下载并更新|Download & Update/ }));
+
+    act(() => {
+      progressHandler?.({
+        data: {
+          phase: 'downloading',
+          downloaded: 10 * 1024 * 1024,
+          total: 19 * 1024 * 1024,
+          percent: 53,
+          speed_bytes: 4 * 1024 * 1024,
+        },
+      });
+    });
+    expect(screen.getByText(/53%/)).toBeInTheDocument();
+
+    // 切到其它页签再切回来：下载不应被取消，进度仍在
+    fireEvent.click(screen.getByRole('button', { name: '通用' }));
+    expect(mockCancelUpdateDownload).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '关于' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/53%/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /取消下载|Cancel Download/ })).toBeInTheDocument();
+    });
+  });
+
   it('后台已自动下载暂存更新时显示下次启动更新标识，支持一键立即重启更新', async () => {
     const pending: PendingUpdateInfo = {
       version: 'v0.2.0',
@@ -410,7 +485,7 @@ describe('SettingsDialog 分类重构与关于页', () => {
     });
 
     render(
-      <SettingsDialog
+      <SettingsDialogWithUpdater
         open
         onCancel={vi.fn()}
         appVersion="0.1.0"

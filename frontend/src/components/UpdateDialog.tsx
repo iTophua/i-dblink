@@ -11,7 +11,6 @@ import {
 import { useTranslation } from 'react-i18next';
 import {
   api,
-  EventsOn,
   type DownloadUpdateResult,
   type InstallUpdateResult,
   type PendingUpdateInfo,
@@ -21,7 +20,12 @@ import {
 import { MarkdownRenderer } from './AIChatPanel/MarkdownRenderer';
 import { getErrorMessage } from '../utils/getErrorMessage';
 import { compareSemver } from '../utils/versionCompare';
-import type { QuickUpdateStatus } from '../hooks/useAppUpdater';
+import type {
+  QuickUpdateOutcome,
+  QuickUpdateStatus,
+  StartUpdateDownloadInput,
+  UpdateFailure,
+} from '../hooks/useAppUpdater';
 
 const { Text } = Typography;
 
@@ -30,10 +34,19 @@ export interface UpdateDialogProps {
   onClose: () => void;
   /** 状态栏已有可用更新时直接复用，避免再等一轮网络请求 */
   initialInfo?: UpdateInfo | null;
+  /** 最近一次检查结果（含被跳过版本）；缺少初始版本信息时直接展示 */
+  lastCheckedInfo?: UpdateInfo | null;
   pendingUpdate?: PendingUpdateInfo | null;
-  /** 从状态栏一键触发的进行中下载/安装状态（打开弹窗查看进度时直接同步） */
+  /** 下载 / 安装流程状态（由 useAppUpdater 统一维护，关闭弹窗不会丢失进度） */
   externalStatus?: QuickUpdateStatus;
   externalProgress?: UpdateDownloadProgress | null;
+  externalDownloadResult?: DownloadUpdateResult | null;
+  externalInstallResult?: InstallUpdateResult | null;
+  externalFailure?: UpdateFailure | null;
+  onStartDownload?: (input: StartUpdateDownloadInput) => Promise<QuickUpdateOutcome>;
+  onCancelDownload?: () => void;
+  onRetryInstall?: () => Promise<QuickUpdateOutcome>;
+  onInstallPending?: () => Promise<QuickUpdateOutcome>;
   onUpdateChecked?: (info: UpdateInfo) => void;
   onSkipVersion?: (version: string) => void;
 }
@@ -67,9 +80,17 @@ function formatVersion(v: string): string {
 
 interface UpdateDialogBodyProps {
   initialInfo?: UpdateInfo | null;
+  lastCheckedInfo?: UpdateInfo | null;
   pendingUpdate?: PendingUpdateInfo | null;
   externalStatus?: QuickUpdateStatus;
   externalProgress?: UpdateDownloadProgress | null;
+  externalDownloadResult?: DownloadUpdateResult | null;
+  externalInstallResult?: InstallUpdateResult | null;
+  externalFailure?: UpdateFailure | null;
+  onStartDownload?: (input: StartUpdateDownloadInput) => Promise<QuickUpdateOutcome>;
+  onCancelDownload?: () => void;
+  onRetryInstall?: () => Promise<QuickUpdateOutcome>;
+  onInstallPending?: () => Promise<QuickUpdateOutcome>;
   onClose: () => void;
   onUpdateChecked?: (info: UpdateInfo) => void;
   onSkipVersion?: (version: string) => void;
@@ -77,100 +98,96 @@ interface UpdateDialogBodyProps {
 
 function UpdateDialogBody({
   initialInfo,
+  lastCheckedInfo,
   pendingUpdate,
   externalStatus = 'idle',
   externalProgress = null,
+  externalDownloadResult = null,
+  externalInstallResult = null,
+  externalFailure = null,
+  onStartDownload,
+  onCancelDownload,
+  onRetryInstall,
+  onInstallPending,
   onClose,
   onUpdateChecked,
   onSkipVersion,
 }: UpdateDialogBodyProps) {
   const { t } = useTranslation();
-  const hasInitial = Boolean(initialInfo?.has_update);
+  const cachedInfo = initialInfo ?? lastCheckedInfo ?? null;
+  const hasInitial = Boolean(cachedInfo?.has_update);
+  const flowActive = externalStatus !== 'idle';
 
-  const [stage, setStage] = useState<UpdateStage>(() => {
-    if (externalStatus !== 'idle') return externalStatus;
-    return hasInitial ? 'idle' : 'checking';
-  });
-  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(hasInitial ? initialInfo! : null);
-  const [error, setError] = useState('');
-  const [progress, setProgress] = useState<UpdateDownloadProgress | null>(externalProgress);
-  const [downloadResult, setDownloadResult] = useState<DownloadUpdateResult | null>(null);
-  const [installResult, setInstallResult] = useState<InstallUpdateResult | null>(null);
+  const [checking, setChecking] = useState(() => !hasInitial && !flowActive);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(hasInitial ? cachedInfo : null);
+  const [checkError, setCheckError] = useState('');
+  const autoCheckedRef = useRef(false);
 
-  const stageRef = useRef<UpdateStage>(stage);
-  // 区分由弹窗内主动发起的下载与状态栏一键更新发起的下载：关闭弹窗时只取消弹窗自己发起的下载
-  const startedByDialogRef = useRef(false);
+  const onUpdateCheckedRef = useRef(onUpdateChecked);
+  const tRef = useRef(t);
+  const skipCheckRef = useRef(hasInitial || flowActive);
   useEffect(() => {
-    stageRef.current = stage;
-  }, [stage]);
+    onUpdateCheckedRef.current = onUpdateChecked;
+    tRef.current = t;
+    skipCheckRef.current = hasInitial || flowActive;
+  }, [flowActive, hasInitial, onUpdateChecked, t]);
 
-  const runCheck = useCallback(async () => {
-    setStage('checking');
-    setError('');
-    setProgress(null);
-    setDownloadResult(null);
-    setInstallResult(null);
-    try {
-      const result = await api.checkForUpdate();
-      setUpdateInfo(result);
-      setStage('idle');
-      onUpdateChecked?.(result);
-    } catch (err) {
-      setError(getErrorMessage(err) || t('common.updateDialog.checkFailed'));
-      setStage('idle');
-    }
-  }, [onUpdateChecked, t]);
-
-  // 未带已有新版本时，挂载后主动发起一次检查
+  // 未带已有新版本时，挂载后主动发起一次检查。不挂依赖：父组件因 hook 状态变化重渲染时不会打断在途请求；
+  // 请求尚未完成就被清理（如开发模式 StrictMode 的挂载→清理→重挂载）时把标记复位，下一次 effect 会重新发起
   useEffect(() => {
-    if (hasInitial) return;
+    if (autoCheckedRef.current || skipCheckRef.current) return;
+    autoCheckedRef.current = true;
     let active = true;
+    let settled = false;
     api
       .checkForUpdate()
       .then((result) => {
+        settled = true;
         if (!active) return;
         setUpdateInfo(result);
-        setStage('idle');
-        onUpdateChecked?.(result);
+        setChecking(false);
+        onUpdateCheckedRef.current?.(result);
       })
       .catch((err) => {
+        settled = true;
         if (!active) return;
-        setError(getErrorMessage(err) || t('common.updateDialog.checkFailed'));
-        setStage('idle');
+        setCheckError(getErrorMessage(err) || tRef.current('common.updateDialog.checkFailed'));
+        setChecking(false);
       });
     return () => {
       active = false;
-    };
-  }, [hasInitial, onUpdateChecked, t]);
-
-  // 订阅后端下载进度事件
-  useEffect(() => {
-    const off = EventsOn('update-download-progress', (payload) => {
-      const data = payload as UpdateDownloadProgress | undefined;
-      if (!data || !data.phase) return;
-      setProgress(data);
-      if (data.phase === 'downloading') {
-        setStage('downloading');
-      } else if (data.phase === 'verifying') {
-        setStage('verifying');
-      }
-    });
-    return () => {
-      off();
+      if (!settled) autoCheckedRef.current = false;
     };
   }, []);
 
-  // 卸载（关闭弹窗）时仅取消弹窗内自己发起的下载，避免误杀从状态栏一键更新发起的下载
-  useEffect(() => {
-    return () => {
-      if (
-        startedByDialogRef.current &&
-        (stageRef.current === 'downloading' || stageRef.current === 'verifying')
-      ) {
-        void api.cancelUpdateDownload();
-      }
-    };
-  }, []);
+  const runCheck = useCallback(async () => {
+    setChecking(true);
+    setCheckError('');
+    try {
+      const result = await api.checkForUpdate();
+      setUpdateInfo(result);
+      onUpdateChecked?.(result);
+    } catch (err) {
+      setCheckError(getErrorMessage(err) || t('common.updateDialog.checkFailed'));
+    } finally {
+      setChecking(false);
+    }
+  }, [onUpdateChecked, t]);
+
+  const progress = externalProgress;
+  const downloadResult = externalDownloadResult;
+  const installResult = externalInstallResult;
+
+  const stage: UpdateStage = checking ? 'checking' : flowActive ? externalStatus : 'idle';
+  const error = checkError
+    ? checkError
+    : externalFailure
+      ? `${t(
+          externalFailure.stage === 'install'
+            ? 'common.updateDialog.installFailed'
+            : 'common.updateDialog.downloadFailed'
+        )}: ${externalFailure.message}`
+      : '';
 
   const handleOpenBrowser = useCallback(() => {
     if (updateInfo?.download_url) {
@@ -178,83 +195,32 @@ function UpdateDialogBody({
     }
   }, [updateInfo]);
 
-  const handleStartDownload = useCallback(async () => {
+  const handleStartDownload = useCallback(() => {
     if (!updateInfo) return;
     if (!updateInfo.asset_url) {
       handleOpenBrowser();
       return;
     }
-    setError('');
-    setInstallResult(null);
-    startedByDialogRef.current = true;
-    setProgress({
-      phase: 'downloading',
-      downloaded: 0,
-      total: updateInfo.asset_size || 0,
-      percent: 0,
-      speed_bytes: 0,
+    setCheckError('');
+    void onStartDownload?.({
+      assetUrl: updateInfo.asset_url,
+      assetName: updateInfo.asset_name || '',
+      checksumUrl: updateInfo.checksum_url || '',
+      assetSize: updateInfo.asset_size || 0,
     });
-    setStage('downloading');
-    try {
-      const result = await api.downloadUpdate(
-        updateInfo.asset_url,
-        updateInfo.asset_name || '',
-        updateInfo.checksum_url || ''
-      );
-      setDownloadResult(result);
-      // 用户主动点击下载：校验通过后直接触发安装更新，无需再次点击
-      setStage('installing');
-      try {
-        const installed = await api.installUpdate(result.file_path);
-        setInstallResult(installed);
-        setStage('installed');
-      } catch (installErr) {
-        setError(`${t('common.updateDialog.installFailed')}: ${getErrorMessage(installErr)}`);
-        setStage('ready');
-      }
-    } catch (err) {
-      const msg = getErrorMessage(err);
-      if (msg.toLowerCase().includes('canceled') || msg.toLowerCase().includes('cancelled')) {
-        setError('');
-        setProgress(null);
-        setStage('idle');
-        return;
-      }
-      setError(`${t('common.updateDialog.downloadFailed')}: ${msg}`);
-      setStage('idle');
-    }
-  }, [handleOpenBrowser, t, updateInfo]);
+  }, [handleOpenBrowser, onStartDownload, updateInfo]);
 
   const handleCancelDownload = useCallback(() => {
-    void api.cancelUpdateDownload();
-  }, []);
+    onCancelDownload?.();
+  }, [onCancelDownload]);
 
-  const handleInstall = useCallback(async () => {
-    if (!downloadResult?.file_path) return;
-    setError('');
-    setStage('installing');
-    try {
-      const result = await api.installUpdate(downloadResult.file_path);
-      setInstallResult(result);
-      setStage('installed');
-    } catch (err) {
-      setError(`${t('common.updateDialog.installFailed')}: ${getErrorMessage(err)}`);
-      setStage('ready');
-    }
-  }, [downloadResult, t]);
+  const handleInstall = useCallback(() => {
+    void onRetryInstall?.();
+  }, [onRetryInstall]);
 
-  const handleInstallPending = useCallback(async () => {
-    setError('');
-    setStage('installing');
-    try {
-      const result = await api.installPendingUpdate();
-      setInstallResult(result);
-      setStage('installed');
-    } catch (err) {
-      setError(`${t('common.updateDialog.installFailed')}: ${getErrorMessage(err)}`);
-      setStage('idle');
-    }
-  }, [t]);
+  const handleInstallPending = useCallback(() => {
+    void onInstallPending?.();
+  }, [onInstallPending]);
 
   const hasMatchingPending = Boolean(
     pendingUpdate?.version &&
@@ -320,11 +286,7 @@ function UpdateDialogBody({
           </Button>
         )}
         {updateInfo?.has_update && stage === 'idle' && hasMatchingPending ? (
-          <Button
-            type="primary"
-            icon={<ReloadOutlined />}
-            onClick={() => void handleInstallPending()}
-          >
+          <Button type="primary" icon={<ReloadOutlined />} onClick={handleInstallPending}>
             {t('common.updateDialog.restartToUpdate')}
           </Button>
         ) : (
@@ -333,7 +295,7 @@ function UpdateDialogBody({
             <Button
               type="primary"
               icon={updateInfo.asset_url ? <DownloadOutlined /> : <LinkOutlined />}
-              onClick={() => void handleStartDownload()}
+              onClick={handleStartDownload}
             >
               {updateInfo.can_auto_install
                 ? t('common.updateDialog.downloadAndUpdate')
@@ -342,7 +304,7 @@ function UpdateDialogBody({
           )
         )}
         {stage === 'ready' && downloadResult && (
-          <Button type="primary" onClick={() => void handleInstall()}>
+          <Button type="primary" onClick={handleInstall}>
             {installButtonLabel}
           </Button>
         )}
@@ -635,9 +597,17 @@ export function UpdateDialog({
   open,
   onClose,
   initialInfo,
+  lastCheckedInfo,
   pendingUpdate,
   externalStatus,
   externalProgress,
+  externalDownloadResult,
+  externalInstallResult,
+  externalFailure,
+  onStartDownload,
+  onCancelDownload,
+  onRetryInstall,
+  onInstallPending,
   onUpdateChecked,
   onSkipVersion,
 }: UpdateDialogProps) {
@@ -645,9 +615,17 @@ export function UpdateDialog({
   return (
     <UpdateDialogBody
       initialInfo={initialInfo}
+      lastCheckedInfo={lastCheckedInfo}
       pendingUpdate={pendingUpdate}
       externalStatus={externalStatus}
       externalProgress={externalProgress}
+      externalDownloadResult={externalDownloadResult}
+      externalInstallResult={externalInstallResult}
+      externalFailure={externalFailure}
+      onStartDownload={onStartDownload}
+      onCancelDownload={onCancelDownload}
+      onRetryInstall={onRetryInstall}
+      onInstallPending={onInstallPending}
       onClose={onClose}
       onUpdateChecked={onUpdateChecked}
       onSkipVersion={onSkipVersion}

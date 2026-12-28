@@ -1105,6 +1105,16 @@ function MainLayoutComponent() {
         availableUpdate={updater.availableUpdate}
         lastCheckedInfo={updater.lastCheckedInfo}
         pendingUpdate={updater.pendingUpdate}
+        quickUpdateStatus={updater.quickUpdateStatus}
+        downloadProgress={updater.downloadProgress}
+        downloadResult={updater.downloadResult}
+        installResult={updater.installResult}
+        updateFailure={updater.updateFailure}
+        onStartDownload={updater.startUpdateDownload}
+        onCancelDownload={updater.cancelUpdateDownload}
+        onRetryInstall={updater.retryInstallUpdate}
+        onInstallPending={updater.installPendingUpdate}
+        onDismissFinished={updater.resetFinishedUpdate}
         onUpdateChecked={updater.recordCheckedInfo}
       />
 
@@ -1218,11 +1228,22 @@ function MainLayoutComponent() {
 
       <UpdateDialog
         open={layout.updateDialogOpen}
-        onClose={() => layout.setUpdateDialogOpen(false)}
+        onClose={() => {
+          layout.setUpdateDialogOpen(false);
+          updater.resetFinishedUpdate();
+        }}
         initialInfo={updater.availableUpdate}
+        lastCheckedInfo={updater.lastCheckedInfo}
         pendingUpdate={updater.pendingUpdate}
         externalStatus={updater.quickUpdateStatus}
         externalProgress={updater.downloadProgress}
+        externalDownloadResult={updater.downloadResult}
+        externalInstallResult={updater.installResult}
+        externalFailure={updater.updateFailure}
+        onStartDownload={updater.startUpdateDownload}
+        onCancelDownload={updater.cancelUpdateDownload}
+        onRetryInstall={updater.retryInstallUpdate}
+        onInstallPending={updater.installPendingUpdate}
         onUpdateChecked={updater.recordCheckedInfo}
         onSkipVersion={updater.skipVersion}
       />
