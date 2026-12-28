@@ -393,6 +393,38 @@ Wails v3 架构：Go 后端 → Wails TS 绑定 → React 19 前端。无 Rust�
   字段在刚切过来的页签上时校验不保证作用得到它（实测紧接着调、隔一个宏任务调都静默通过，原因在
   表单库内部），要显示错误就把文字当属性传给字段（私钥文件那行红字这么做）；原有的「名称 / 主机」
   那段用的是 `setTimeout(60)`，同样不可靠，没动
+- **SSH 隧道「连接成功」不等于目标可达**（`backend/api/ssh_tunnel.go`，2026-12-28 西南铝 TDengine 实锤）：
+  SSH 握手成功后，sshd 仍可能打不开到目标端口的通道（目标没监听、`AllowTcpForwarding no` / `PermitOpen`
+  不含目标、防火墙）。此前 `StartTunnel` 不检查，失败推迟到第一条查询；转发协程在 `Dial` 失败后直接
+  `Close` 本地连接，而客户端的请求已经进了它的接收缓冲区——**带着未读数据关闭会发 RST**，界面只剩
+  `Post "http://127.0.0.1:端口/rest/sql…": read: connection reset by peer`，`Dial` 的真实错误被丢掉
+  （SSH 通道不传 RST，本地回环上的「reset」基本都是转发端自己制造的）。现在：建隧道时先让 SSH 服务器
+  试连一次目标（`probeRemote`，10 秒上限），连不上就带着 sshd 给的原因报错；转发中途打不开通道时，
+  请求头是 HTTP 请求行的回一条 502 把原因带给客户端（TDengine / ClickHouse / ES 这些 HTTP 驱动能原样
+  显示），其余协议把客户端已发的数据排空再关（读到 EOF 而不是 RST）；通道建好但目标收到请求后一个字
+  没回就断开的，记一条 WARN（客户端先断的不算）。排查隧道类报错先看日志中心的 `ssh tunnel …` 行
+- **`taosRestful` 的 `Ping` 是空操作、建连也不走网络**（`backend/db/tdengine.go` 的 `pingTDengine`，
+  2026-12-28 西南铝 TDengine 实锤）：只靠 Ping 的话 TDengine 的「测试连接」和「连接」无条件成功，
+  密码错误要到连上后的第一条查询才报（用户看到的就是「测试连接通过，连上后报 Authentication failure」）。
+  现在 `Manager.Connect` 对 tdengine 改发一条 `SHOW DATABASES`：认证失败（200 + code `0x0357`
+  Authentication failure、401 + code `0x1105` no auth info input，TDengine 3.x 实测值）归成
+  `authentication failed…`，`doConnectDatabase` 再归成 `PASSWORD_REQUIRED`（桌面端弹密码框）；权限不足
+  （no privilege）不算认证失败；其他错误原样报。驱动的错误码没有导出常量，靠数值和描述文本认。
+  另外驱动在密码为空时会自动用默认密码 `taosdata`，所以 TDengine 连接留空密码不等于「不带密码」
+- **编辑 / 删除已连接的连接，要断开按旧配置建的连接**（`backend/app_connections.go` 的
+  `SaveConnection` / `DeleteConnection`，2026-12-28 同一次实锤）：`ConnectDatabase` 见「活跃」标记直接返回
+  成功、不重连，而此前保存只改存储、不清连接池 / SSH 隧道 / 活跃标记——关掉隧道再保存后，展开连接照样
+  复用旧隧道，查询继续发往旧的本地端口。现在 `dropLiveConnection` 在「连到哪里、怎么连变了」
+  （`sameConnectionTarget`：类型 / 主机 / 端口 / 用户 / 库 / SSL / SSH 字段，或填了不同的密码）时清理这三样，
+  只改名字、分组、颜色、环境、只读时连接保持不动；删除连接同样清理。新增改写连接配置的入口时照这个来
+- **SSH 开关和 SSH 配置是两回事**（`connections.ssh_enabled`，2026-12-28 用户要求）：开关只决定连接时
+  走不走隧道，关掉开关**不清空**已填的主机 / 端口 / 用户 / 密码，以后打开开关即可恢复。此前开关是用
+  「有没有 ssh_host」表示的，关掉只能清空。现在 `SaveConnection` 收到哪些 SSH 字段就存哪些，
+  `SSHEnabled` 单独存（SSH 密码同理，关着也存）；走不走隧道只看开关（`viaSSHTunnel`），别再写成
+  `SSHHost != nil`；导出 JSON 里 `ssh_enabled` 不省略。老库迁移只在补上这一列的那一刻把「填了
+  ssh_host」回填成开启（`addConnectionColumnOnce`），之后关掉的开关不会被迁移改回去；旧版本导出的
+  JSON 没有这一项，导入时按「有 ssh_host 即开启」处理，Navicat 导入同理；MCP
+  `update_connection(ssh_enabled=false)` 也只关开关、保留配置
 - **编辑提交：没碰到行也算失败**（`DataTable/utils.runEditStatement`）：`rows_affected === 0` 说明
   WHERE 一行都没匹配上（主键值在界面上失真，如 BINARY(16) 显示成 `[BLOB: n bytes]`；或数据已被改
   掉），以前照样报成功并清掉编辑标记。MySQL 的 UPDATE 只数「值真的变了」的行，所以 UPDATE 报 0 行时
