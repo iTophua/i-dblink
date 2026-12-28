@@ -36,6 +36,7 @@ func NewConnectionRepository(db *sql.DB) *ConnectionRepository {
 func (r *ConnectionRepository) GetAll() ([]*DbConnection, error) {
 	rows, err := r.db.Query(`
 		SELECT id, name, db_type, host, port, username, database, group_id, color,
+		       COALESCE(ssh_enabled, 0),
 		       ssh_host, ssh_port, ssh_username, ssh_auth_method, ssh_private_key_path,
 		       ssl_enabled, ssl_ca_path, ssl_cert_path, ssl_key_path, ssl_skip_verify,
 		       COALESCE(environment, ''), COALESCE(read_only, 0),
@@ -64,6 +65,7 @@ func (r *ConnectionRepository) GetAll() ([]*DbConnection, error) {
 func (r *ConnectionRepository) GetByID(id string) (*DbConnection, error) {
 	row := r.db.QueryRow(`
 		SELECT id, name, db_type, host, port, username, database, group_id, color,
+		       COALESCE(ssh_enabled, 0),
 		       ssh_host, ssh_port, ssh_username, ssh_auth_method, ssh_private_key_path,
 		       ssl_enabled, ssl_ca_path, ssl_cert_path, ssl_key_path, ssl_skip_verify,
 		       COALESCE(environment, ''), COALESCE(read_only, 0),
@@ -103,14 +105,16 @@ func (r *ConnectionRepository) insert(conn *DbConnection) error {
 	_, err := r.db.Exec(`
 		INSERT INTO connections (
 			id, name, db_type, host, port, username, database, group_id, color,
+			ssh_enabled,
 			ssh_host, ssh_port, ssh_username, ssh_auth_method, ssh_private_key_path,
 			ssl_enabled, ssl_ca_path, ssl_cert_path, ssl_key_path, ssl_skip_verify,
 			environment, read_only,
 			sort_order, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		conn.ID, conn.Name, conn.DbType, conn.Host, conn.Port, conn.Username,
 		conn.Database, conn.GroupID, conn.Color,
+		conn.SSHEnabled,
 		conn.SSHHost, conn.SSHPort, conn.SSHUsername, conn.SSHAuthMethod, conn.SSHPrivateKeyPath,
 		conn.SSLEnabled, conn.SSLCAPath, conn.SSLCertPath, conn.SSLKeyPath, conn.SSLSkipVerify,
 		conn.Environment, conn.ReadOnly,
@@ -127,7 +131,7 @@ func (r *ConnectionRepository) update(conn *DbConnection) error {
 		UPDATE connections SET
 			name = ?, db_type = ?, host = ?, port = ?, username = ?,
 			database = ?, group_id = ?, color = ?,
-			ssh_host = ?, ssh_port = ?, ssh_username = ?, ssh_auth_method = ?, ssh_private_key_path = ?,
+			ssh_enabled = ?, ssh_host = ?, ssh_port = ?, ssh_username = ?, ssh_auth_method = ?, ssh_private_key_path = ?,
 			ssl_enabled = ?, ssl_ca_path = ?, ssl_cert_path = ?, ssl_key_path = ?, ssl_skip_verify = ?,
 			environment = ?, read_only = ?,
 			sort_order = ?, updated_at = ?
@@ -135,7 +139,7 @@ func (r *ConnectionRepository) update(conn *DbConnection) error {
 	`,
 		conn.Name, conn.DbType, conn.Host, conn.Port, conn.Username,
 		conn.Database, conn.GroupID, conn.Color,
-		conn.SSHHost, conn.SSHPort, conn.SSHUsername, conn.SSHAuthMethod, conn.SSHPrivateKeyPath,
+		conn.SSHEnabled, conn.SSHHost, conn.SSHPort, conn.SSHUsername, conn.SSHAuthMethod, conn.SSHPrivateKeyPath,
 		conn.SSLEnabled, conn.SSLCAPath, conn.SSLCertPath, conn.SSLKeyPath, conn.SSLSkipVerify,
 		conn.Environment, conn.ReadOnly,
 		conn.SortOrder, conn.UpdatedAt.Format(time.RFC3339), conn.ID,
@@ -629,6 +633,7 @@ func scanConnection(scanner interface {
 	err := scanner.Scan(
 		&conn.ID, &conn.Name, &conn.DbType, &conn.Host, &conn.Port, &conn.Username,
 		&conn.Database, &conn.GroupID, &conn.Color,
+		&conn.SSHEnabled,
 		&conn.SSHHost, &conn.SSHPort, &conn.SSHUsername, &conn.SSHAuthMethod, &conn.SSHPrivateKeyPath,
 		&conn.SSLEnabled, &conn.SSLCAPath, &conn.SSLCertPath, &conn.SSLKeyPath, &conn.SSLSkipVerify,
 		&conn.Environment, &conn.ReadOnly,

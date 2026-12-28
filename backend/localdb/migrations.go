@@ -18,6 +18,7 @@ func RunMigrations(db *sql.DB) error {
 			database TEXT,
 			group_id TEXT,
 			color TEXT,
+			ssh_enabled BOOLEAN NOT NULL DEFAULT 0,
 			ssh_host TEXT,
 			ssh_port TEXT,
 			ssh_username TEXT,
@@ -152,5 +153,53 @@ func RunMigrations(db *sql.DB) error {
 	db.Exec("ALTER TABLE connection_history ADD COLUMN affected_rows INTEGER NOT NULL DEFAULT 0")
 	db.Exec("CREATE INDEX IF NOT EXISTS idx_connection_history_created_at ON connection_history(created_at DESC)")
 
+	// SSH 开关单独存一列（此前用「有没有 ssh_host」表示开关，关掉开关只能把 SSH 配置清空）。
+	// 老库补这一列时回填一次：填了 SSH 主机的连接一直是走隧道的，按「已开启」处理。
+	// 只在刚加上这一列时回填——之后关掉开关的连接同样留着 SSH 配置，不能再被改回开启
+	if err := addConnectionColumnOnce(db, "ssh_enabled", "BOOLEAN NOT NULL DEFAULT 0",
+		`UPDATE connections SET ssh_enabled = 1 WHERE ssh_host IS NOT NULL AND ssh_host != ''`); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// hasTableColumn 表里有没有这一列
+func hasTableColumn(db *sql.DB, table, column string) (bool, error) {
+	rows, err := db.Query("PRAGMA table_info(" + table + ")")
+	if err != nil {
+		return false, fmt.Errorf("failed to inspect %s: %w", table, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid, notNull, primaryKey int
+		var name, columnType string
+		var defaultValue sql.NullString
+		if err := rows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &primaryKey); err != nil {
+			return false, fmt.Errorf("failed to read %s columns: %w", table, err)
+		}
+		if name == column {
+			return true, rows.Err()
+		}
+	}
+	return false, rows.Err()
+}
+
+// addConnectionColumnOnce 给 connections 补一列。这一列原本不存在时才建，并在建好之后执行一次
+// once（新列的回填）；已经存在时什么都不做
+func addConnectionColumnOnce(db *sql.DB, column, definition, once string) error {
+	present, err := hasTableColumn(db, "connections", column)
+	if err != nil {
+		return err
+	}
+	if present {
+		return nil
+	}
+	if _, err := db.Exec("ALTER TABLE connections ADD COLUMN " + column + " " + definition); err != nil {
+		return fmt.Errorf("add column %s failed: %w", column, err)
+	}
+	if _, err := db.Exec(once); err != nil {
+		return fmt.Errorf("backfill %s failed: %w", column, err)
+	}
 	return nil
 }

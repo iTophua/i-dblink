@@ -102,7 +102,8 @@ func connectArgsOf(conn *localdb.DbConnection, password *string) db.ConnectArgs 
 // viaSSHTunnel 连接启用了 SSH 隧道时，以 key 开一条隧道并把参数改写成走本地端口；
 // 返回的 stop 用来关隧道（没启用隧道时为 nil，参数原样返回）
 func (a *App) viaSSHTunnel(key string, conn *localdb.DbConnection, connectArgs db.ConnectArgs) (db.ConnectArgs, func(), error) {
-	if conn.SSHHost == nil || *conn.SSHHost == "" {
+	// 只认开关：关掉开关时 SSH 配置还留着（关掉不清空），不能拿「有没有 SSH 主机」当成要走隧道
+	if !conn.SSHEnabled || conn.SSHHost == nil || *conn.SSHHost == "" {
 		return connectArgs, nil, nil
 	}
 	sshPort := 22
@@ -323,7 +324,7 @@ func (a *App) GetConnections() ([]ConnectionOutput, error) {
 			GroupID:           conn.GroupID,
 			Color:             conn.Color,
 			Status:            "disconnected",
-			SSHEnabled:        conn.SSHHost != nil,
+			SSHEnabled:        conn.SSHEnabled,
 			SSHHost:           conn.SSHHost,
 			SSHUsername:       conn.SSHUsername,
 			SSHAuthMethod:     conn.SSHAuthMethod,
@@ -409,16 +410,17 @@ func (a *App) SaveConnection(input ConnectionInput) (ConnectionOutput, error) {
 		ReadOnly:    input.ReadOnly,
 	}
 
-	if input.SSHEnabled {
-		conn.SSHHost = input.SSHHost
-		if input.SSHPort != nil {
-			p := fmt.Sprintf("%d", *input.SSHPort)
-			conn.SSHPort = &p
-		}
-		conn.SSHUsername = input.SSHUsername
-		conn.SSHAuthMethod = input.SSHAuthMethod
-		conn.SSHPrivateKeyPath = input.SSHPrivateKeyPath
+	// SSH 开关只决定连接时走不走隧道，配置本身不随开关清空：关着开关也照样存，
+	// 以后打开开关就能直接用（2026-12-28 用户要求）
+	conn.SSHEnabled = input.SSHEnabled
+	conn.SSHHost = input.SSHHost
+	if input.SSHPort != nil {
+		p := fmt.Sprintf("%d", *input.SSHPort)
+		conn.SSHPort = &p
 	}
+	conn.SSHUsername = input.SSHUsername
+	conn.SSHAuthMethod = input.SSHAuthMethod
+	conn.SSHPrivateKeyPath = input.SSHPrivateKeyPath
 
 	sslEnabled := fmt.Sprintf("%t", input.SSLEnabled)
 	conn.SSLEnabled = &sslEnabled
@@ -429,8 +431,12 @@ func (a *App) SaveConnection(input ConnectionInput) (ConnectionOutput, error) {
 	conn.SSLSkipVerify = &sslSkipVerify
 
 	var output ConnectionOutput
+	// 编辑前的那份配置，用来判断这次修改有没有动到「连到哪里、怎么连」
+	var previous *localdb.DbConnection
+	var previousPassword *string
 	if input.ID != "" {
 		conn.ID = input.ID
+		previous, previousPassword, _ = a.storage.GetConnectionWithPassword(input.ID)
 		err := a.storage.UpdateConnection(input.ID, conn, input.Password)
 		if err != nil {
 			return output, fmt.Errorf("failed to update connection: %w", err)
@@ -443,21 +449,28 @@ func (a *App) SaveConnection(input ConnectionInput) (ConnectionOutput, error) {
 	}
 
 	// 持久化 SSH 凭据（与 DB 密码分开加密存储）。
-	// 编辑时未重新输入（两个字段均空 = 对话框不回显机密）则保留已存凭据，避免误清空
-	if input.SSHEnabled {
-		sshPass := ""
-		sshPhrase := ""
-		if input.SSHPassword != nil {
-			sshPass = *input.SSHPassword
+	// 编辑时未重新输入（两个字段均空 = 对话框不回显机密）则保留已存凭据，避免误清空；
+	// SSH 开关关着时也照样存，理由同上。新建且没配 SSH 的连接不建这条凭据记录
+	sshPass, sshPhrase := "", ""
+	if input.SSHPassword != nil {
+		sshPass = *input.SSHPassword
+	}
+	if input.SSHPassphrase != nil {
+		sshPhrase = *input.SSHPassphrase
+	}
+	if (input.ID == "" && strVal(conn.SSHHost) != "") || sshPass != "" || sshPhrase != "" {
+		if err := a.storage.SaveSSHCredentials(conn.ID, sshPass, sshPhrase); err != nil {
+			return output, fmt.Errorf("failed to save ssh credentials: %w", err)
 		}
-		if input.SSHPassphrase != nil {
-			sshPhrase = *input.SSHPassphrase
-		}
-		if input.ID == "" || sshPass != "" || sshPhrase != "" {
-			if err := a.storage.SaveSSHCredentials(conn.ID, sshPass, sshPhrase); err != nil {
-				return output, fmt.Errorf("failed to save ssh credentials: %w", err)
-			}
-		}
+	}
+
+	// 连到哪里、怎么连变了：按旧配置建好的连接池和 SSH 隧道不能再留。留着的话「活跃」
+	// 标记还在，下次展开直接复用旧连接池——改了地址、关掉隧道之后仍连着旧的，直到手动
+	// 断开或重启应用（2026-12-28 西南铝 TDengine 关隧道后仍报旧隧道的错）。只改名字、
+	// 颜色这类不影响连接的字段时连接保持不动
+	if previous != nil &&
+		(!sameConnectionTarget(previous, conn) || passwordChanged(input.Password, previousPassword)) {
+		a.dropLiveConnection(input.ID)
 	}
 
 	output = ConnectionOutput{
@@ -471,7 +484,7 @@ func (a *App) SaveConnection(input ConnectionInput) (ConnectionOutput, error) {
 		GroupID:           conn.GroupID,
 		Color:             conn.Color,
 		Status:            "disconnected",
-		SSHEnabled:        conn.SSHHost != nil,
+		SSHEnabled:        conn.SSHEnabled,
 		SSHHost:           conn.SSHHost,
 		SSHUsername:       conn.SSHUsername,
 		SSHAuthMethod:     conn.SSHAuthMethod,
@@ -491,6 +504,44 @@ func (a *App) SaveConnection(input ConnectionInput) (ConnectionOutput, error) {
 	}
 	a.fireConnectionsChanged()
 	return output, nil
+}
+
+// sameConnectionTarget 比较两份配置连的是不是同一个地方：只看会影响连接怎么建立的字段，
+// 名字、分组、颜色、环境标签、只读标记不在其内
+func sameConnectionTarget(a, b *localdb.DbConnection) bool {
+	eq := func(x, y *string) bool { return strVal(x) == strVal(y) }
+	return a.DbType == b.DbType && a.Host == b.Host && a.Port == b.Port &&
+		a.Username == b.Username && eq(a.Database, b.Database) &&
+		a.SSHEnabled == b.SSHEnabled &&
+		eq(a.SSLEnabled, b.SSLEnabled) && eq(a.SSLCAPath, b.SSLCAPath) &&
+		eq(a.SSLCertPath, b.SSLCertPath) && eq(a.SSLKeyPath, b.SSLKeyPath) &&
+		eq(a.SSLSkipVerify, b.SSLSkipVerify) &&
+		eq(a.SSHHost, b.SSHHost) && eq(a.SSHPort, b.SSHPort) &&
+		eq(a.SSHUsername, b.SSHUsername) && eq(a.SSHAuthMethod, b.SSHAuthMethod) &&
+		eq(a.SSHPrivateKeyPath, b.SSHPrivateKeyPath)
+}
+
+// passwordChanged 表单里带了密码、而且和已存的不一样。编辑对话框会把已存密码原样带回，
+// 没改过的密码到这里是相等的
+func passwordChanged(input, stored *string) bool {
+	return input != nil && *input != "" && (stored == nil || *input != *stored)
+}
+
+// dropLiveConnection 断开某个连接现有的连接池、SSH 隧道和「活跃」标记（不记操作日志）。
+// 连接配置被修改、连接被删除之后调用：这些都是按旧配置建的，留着的话下次使用直接复用
+func (a *App) dropLiveConnection(connectionID string) {
+	// 正在连接的先取消并等它收尾，否则它可能在下面清理完之后，又把按旧配置建的连接池登记回来
+	_ = a.dbManager.CancelConnect(connectionID)
+	a.connMu.Lock()
+	flight, connecting := a.connectFlights[connectionID]
+	a.connMu.Unlock()
+	if connecting {
+		<-flight.done
+	}
+	_ = a.tunnel.StopTunnel(connectionID)
+	_ = a.dbManager.Disconnect(connectionID)
+	_ = a.dbManager.CancelConnect(connectionID)
+	a.setActiveConn(connectionID, false)
 }
 
 // DisconnectAllConnections 断开全部连接（托盘菜单入口）。
@@ -532,6 +583,8 @@ func (a *App) disconnectAll() {
 func (a *App) DeleteConnection(id string) error {
 	err := a.storage.DeleteConnection(id)
 	if err == nil {
+		// 连接删了，它占着的连接池和 SSH 隧道也要一起放掉
+		a.dropLiveConnection(id)
 		a.fireConnectionsChanged()
 	}
 	return err
@@ -539,10 +592,19 @@ func (a *App) DeleteConnection(id string) error {
 
 // BatchDeleteConnections 批量删除连接
 func (a *App) BatchDeleteConnections(ids []string) error {
+	var deleted []string
 	for _, id := range ids {
 		if err := a.storage.DeleteConnection(id); err != nil {
+			// 前面已经删掉的那些不能留着旧连接
+			for _, done := range deleted {
+				a.dropLiveConnection(done)
+			}
 			return fmt.Errorf("failed to delete connection %s: %w", id, err)
 		}
+		deleted = append(deleted, id)
+	}
+	for _, id := range deleted {
+		a.dropLiveConnection(id)
 	}
 	a.fireConnectionsChanged()
 	return nil

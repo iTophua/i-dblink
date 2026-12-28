@@ -4,15 +4,19 @@ import "time"
 
 // DbConnection 数据库连接配置
 type DbConnection struct {
-	ID                string    `json:"id" db:"id"`
-	Name              string    `json:"name" db:"name"`
-	DbType            string    `json:"db_type" db:"db_type"`
-	Host              string    `json:"host" db:"host"`
-	Port              int       `json:"port" db:"port"`
-	Username          string    `json:"username" db:"username"`
-	Database          *string   `json:"database,omitempty" db:"database"`
-	GroupID           *string   `json:"group_id,omitempty" db:"group_id"`
-	Color             *string   `json:"color,omitempty" db:"color"`
+	ID       string  `json:"id" db:"id"`
+	Name     string  `json:"name" db:"name"`
+	DbType   string  `json:"db_type" db:"db_type"`
+	Host     string  `json:"host" db:"host"`
+	Port     int     `json:"port" db:"port"`
+	Username string  `json:"username" db:"username"`
+	Database *string `json:"database,omitempty" db:"database"`
+	GroupID  *string `json:"group_id,omitempty" db:"group_id"`
+	Color    *string `json:"color,omitempty" db:"color"`
+	// SSH 开关。关着时下面的 SSH 配置照样保留，以后打开开关就能直接用——
+	// 不能用「有没有 SSHHost」代替它，那样关开关就只能把配置清空。
+	// 导出 JSON 里不省略（false 也写出来）：导入时据此区分旧版本导出的文件
+	SSHEnabled        bool      `json:"ssh_enabled" db:"ssh_enabled"`
 	SSHHost           *string   `json:"ssh_host,omitempty" db:"ssh_host"`
 	SSHPort           *string   `json:"ssh_port,omitempty" db:"ssh_port"`
 	SSHUsername       *string   `json:"ssh_username,omitempty" db:"ssh_username"`

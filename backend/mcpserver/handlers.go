@@ -333,8 +333,14 @@ func applySSHUpdate(args map[string]any, input *backend.ConnectionInput, existin
 		return nil
 	}
 	if sshExplicitlyDisabled(args) {
-		// SSHEnabled=false 时 SaveConnection 不写 SSH 字段，等于清空隧道配置
+		// 只关开关，SSH 配置原样保留：以后只传 ssh_enabled=true 就能恢复隧道
+		// （SaveConnection 收到哪些字段就存哪些，这里不带上的话会被存成空）
 		input.SSHEnabled = false
+		input.SSHHost = existing.SSHHost
+		input.SSHPort = existing.SSHPort
+		input.SSHUsername = existing.SSHUsername
+		input.SSHAuthMethod = existing.SSHAuthMethod
+		input.SSHPrivateKeyPath = existing.SSHPrivateKeyPath
 		return nil
 	}
 

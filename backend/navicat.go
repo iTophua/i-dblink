@@ -137,6 +137,7 @@ func ncxToDbConnection(nc ncxConnection) (*localdb.DbConnection, *string, error)
 	}
 
 	if strings.EqualFold(nc.SSH, "true") {
+		conn.SSHEnabled = true
 		conn.SSHHost = emptyIfNil(nc.SSHHost)
 		if nc.SSHPort != "" {
 			conn.SSHPort = &nc.SSHPort

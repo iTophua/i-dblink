@@ -76,9 +76,10 @@ func marshalExportData(conns []*localdb.DbConnection, groups []*localdb.Connecti
 
 // ImportConnections 从JSON导入连接和分组，返回导入的连接数和分组数
 func (a *App) ImportConnections(jsonStr string, overwrite bool) (int, int, error) {
+	// 连接逐个解析成原始 JSON：ssh_enabled 这一项在不在，决定旧导出文件里「开着隧道」怎么认
 	type ImportData struct {
 		Version     string                     `json:"version"`
-		Connections []*localdb.DbConnection    `json:"connections"`
+		Connections []json.RawMessage          `json:"connections"`
 		Groups      []*localdb.ConnectionGroup `json:"groups"`
 	}
 
@@ -97,14 +98,26 @@ func (a *App) ImportConnections(jsonStr string, overwrite bool) (int, int, error
 		importedGroups++
 	}
 
-	for _, conn := range data.Connections {
+	for _, raw := range data.Connections {
+		var conn localdb.DbConnection
+		if err := json.Unmarshal(raw, &conn); err != nil {
+			continue
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			continue
+		}
+		if _, hasSwitch := fields["ssh_enabled"]; !hasSwitch && conn.SSHHost != nil && *conn.SSHHost != "" {
+			// 旧版本导出的文件没有开关这一项，那时填了 SSH 主机就是开着隧道
+			conn.SSHEnabled = true
+		}
 		if !overwrite {
 			existing, _, err := a.storage.GetConnectionWithPassword(conn.ID)
 			if err == nil && existing != nil {
 				continue
 			}
 		}
-		if err := a.storage.SaveConnection(conn, nil); err != nil {
+		if err := a.storage.SaveConnection(&conn, nil); err != nil {
 			continue
 		}
 		importedConns++

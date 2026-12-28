@@ -121,7 +121,8 @@ func TestApplySSHUpdate(t *testing.T) {
 		}
 	})
 
-	t.Run("ssh_enabled=false disables tunnel", func(t *testing.T) {
+	// 只关开关：SSH 配置原样保留，以后只传 ssh_enabled=true 就能恢复隧道
+	t.Run("ssh_enabled=false disables tunnel but keeps its configuration", func(t *testing.T) {
 		existing := connWithSSH("id1")
 		var input backend.ConnectionInput
 		if err := applySSHUpdate(map[string]any{"ssh_enabled": false}, &input, &existing); err != nil {
@@ -130,8 +131,29 @@ func TestApplySSHUpdate(t *testing.T) {
 		if input.SSHEnabled {
 			t.Fatal("SSH should be disabled")
 		}
-		if input.SSHHost != nil {
-			t.Errorf("host should be cleared, got %v", *input.SSHHost)
+		if input.SSHHost == nil || *input.SSHHost != "jump.example.com" {
+			t.Errorf("host should be kept, got %v", input.SSHHost)
+		}
+		if input.SSHUsername == nil || *input.SSHUsername != *existing.SSHUsername {
+			t.Errorf("username should be kept, got %v", input.SSHUsername)
+		}
+		if input.SSHPrivateKeyPath == nil || *input.SSHPrivateKeyPath != *existing.SSHPrivateKeyPath {
+			t.Errorf("key path should be kept, got %v", input.SSHPrivateKeyPath)
+		}
+	})
+
+	t.Run("ssh_enabled=true restores a tunnel that was switched off", func(t *testing.T) {
+		existing := connWithSSH("id1")
+		existing.SSHEnabled = false // 关着开关、配置还在的已存连接
+		var input backend.ConnectionInput
+		if err := applySSHUpdate(map[string]any{"ssh_enabled": true}, &input, &existing); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !input.SSHEnabled {
+			t.Fatal("SSH should be enabled")
+		}
+		if input.SSHHost == nil || *input.SSHHost != "jump.example.com" {
+			t.Errorf("host should come from the stored configuration, got %v", input.SSHHost)
 		}
 	})
 
